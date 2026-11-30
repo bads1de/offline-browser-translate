@@ -268,6 +268,19 @@ for test in tests/compose-*.mjs; do node "$test" || exit 1; done
 node tests/settings-keys-test.mjs # settings/defaults.js のキーと各スクリプトの参照
 ```
 
+Background のプロンプト組み立て・応答解析と用語集マッチングには次のテストがあります。
+
+```
+node tests/background-prompt-test.mjs   # 応答解析・ID 再割当・切断時の扱い・クリーンアップ
+node tests/background-glossary-test.mjs # 用語の境界一致・対象言語の絞り込み・キャッシュ署名
+```
+
+言語・モデル共通ヘルパーには次のテストがあります。
+
+```
+node tests/languages-test.mjs # リクエスト形式の判定とホスト権限パターン
+```
+
 ## 開発
 
 拡張機能は純粋なバニラ JavaScript です。ビルドは不要です：

@@ -242,6 +242,19 @@ Settings defaults have one guard:
 node tests/settings-keys-test.mjs  # settings/defaults.js keys vs. keys the scripts read
 ```
 
+Background prompt handling and glossary matching have two suites:
+
+```
+node tests/background-prompt-test.mjs   # response parsing, ID remap, truncation, cleanup
+node tests/background-glossary-test.mjs # term boundaries, target gating, cache signature
+```
+
+Shared language/model helpers have one suite:
+
+```
+node tests/languages-test.mjs # request-format detection and host permission patterns
+```
+
 Keyboard shortcuts have one guard:
 
 ```
