@@ -50,7 +50,8 @@ vm.runInContext(source, context);
 const policy = context.LctComposePolicy;
 
 check('compose policy is exported', !!policy && typeof policy.inspect === 'function');
-check('maximum draft length is 3000 code points', policy.MAX_CHARS === 3000);
+check('translation chunk size is 3000 code points', policy.MAX_CHARS === 3000);
+check('whole-draft cap is 12000 code points', policy.MAX_DRAFT_CHARS === 12000);
 
 {
     const field = makeElement('textarea', { value: '日本語の下書き' });
@@ -128,14 +129,26 @@ for (const [name, value] of [
 
 {
     const field = makeElement('textarea', { value: 'あ'.repeat(3001) });
-    check('3001 code point draft is rejected',
-        policy.inspect(field, { targetLanguage: 'en' }).reason === 'too-long');
+    check('drafts longer than one chunk are accepted for splitting',
+        policy.inspect(field, { targetLanguage: 'en' }).ok === true);
 }
 
 {
     const field = makeElement('textarea', { value: 'あ'.repeat(3000) });
     check('3000 code point draft is accepted',
         policy.inspect(field, { targetLanguage: 'en' }).ok === true);
+}
+
+{
+    const field = makeElement('textarea', { value: 'あ'.repeat(12000) });
+    check('12000 code point draft is accepted',
+        policy.inspect(field, { targetLanguage: 'en' }).ok === true);
+}
+
+{
+    const field = makeElement('textarea', { value: 'あ'.repeat(12001) });
+    check('12001 code point draft is rejected',
+        policy.inspect(field, { targetLanguage: 'en' }).reason === 'too-long');
 }
 
 {

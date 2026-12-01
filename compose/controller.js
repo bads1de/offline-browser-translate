@@ -35,6 +35,8 @@
         const sessionFactory = options.sessionFactory || root.LctComposeSession;
         const textarea = options.textarea || root.LctComposeTextarea;
         const contenteditable = options.contenteditable || root.LctComposeContenteditable;
+        const splitter = options.splitter || root.LctComposeSplit;
+        const chunkChars = policy && policy.MAX_CHARS || 3000;
         const defer = options.defer || (fn => setTimeout(fn, 0));
         const allowContentEditable = !!options.allowContentEditable;
         const send = options.send || (message => {
@@ -74,6 +76,16 @@
                 sessions.set(field, sessionFactory.createSession());
             }
             return sessions.get(field);
+        }
+
+        // A single request still carries one chunk; longer drafts are cut on
+        // paragraph/sentence boundaries so each request stays model-sized.
+        function splitDraft(text) {
+            if (!splitter || typeof splitter.split !== 'function') {
+                return [{ text, trailing: '' }];
+            }
+            const pieces = splitter.split(text, chunkChars);
+            return pieces && pieces.length ? pieces : [{ text, trailing: '' }];
         }
 
         function inspect(field) {
@@ -267,32 +279,66 @@
                 sourceLanguage: settings.composeSourceLanguage,
                 targetLanguage: settings.composeTargetLanguage
             });
-            ui.showLoading(field, {
+            const pieces = splitDraft(result.text);
+            const total = pieces.length;
+            const loadingState = () => ({
                 targetLanguage: settings.composeTargetLanguage,
                 targetLabel: targetLabel()
+            });
+            ui.showLoading(field, {
+                ...loadingState(),
+                progress: total > 1 ? { done: 0, total } : null
             });
             updateTrigger();
 
             try {
-                const response = await send({
-                    type: 'TRANSLATE',
-                    texts: [{ id: 1, text: result.text }],
-                    sourceLanguage: settings.composeSourceLanguage,
-                    targetLanguage: settings.composeTargetLanguage,
-                    silentPartials: true
-                });
-                if (!response || response.error) {
-                    throw new Error(response && response.error || 'Translation failed');
+                const translated = [];
+                let done = 0;
+                for (const piece of pieces) {
+                    if (!piece.text) {
+                        translated.push(piece.trailing);
+                        continue;
+                    }
+                    // Stop before sending the next chunk once the draft changed
+                    // or the feature was turned off mid-translation.
+                    if (!enabled() || !started || activeField !== field
+                        || session.status().generation !== request.generation) {
+                        session.invalidate({ clearUndo: true });
+                        snapshots.delete(field);
+                        copyText = '';
+                        ui.hidePanel();
+                        return { ok: false, stale: true };
+                    }
+                    const response = await send({
+                        type: 'TRANSLATE',
+                        texts: [{ id: 1, text: piece.text }],
+                        sourceLanguage: settings.composeSourceLanguage,
+                        targetLanguage: settings.composeTargetLanguage,
+                        silentPartials: true
+                    });
+                    if (!response || response.error) {
+                        throw new Error(response && response.error || 'Translation failed');
+                    }
+                    const item = Array.isArray(response.translations)
+                        ? response.translations.find(entry => entry.id === 1) || response.translations[0]
+                        : null;
+                    if (!item || item.error) {
+                        throw new Error(item && item.error || 'Translation failed');
+                    }
+                    if (typeof item.text !== 'string' || !item.text.trim()) {
+                        throw new Error('Empty translation');
+                    }
+                    done++;
+                    if (total > 1) {
+                        // Models routinely drop the separator that ended a chunk,
+                        // so restore the original whitespace between pieces.
+                        translated.push(item.text.replace(/\s+$/u, '') + piece.trailing);
+                        ui.showLoading(field, { ...loadingState(), progress: { done, total } });
+                    } else {
+                        translated.push(item.text);
+                    }
                 }
-                const item = Array.isArray(response.translations)
-                    ? response.translations.find(entry => entry.id === 1) || response.translations[0]
-                    : null;
-                if (!item || item.error) {
-                    throw new Error(item && item.error || 'Translation failed');
-                }
-                if (typeof item.text !== 'string' || !item.text.trim()) {
-                    throw new Error('Empty translation');
-                }
+                const translation = translated.join('');
                 if (!enabled() || !started || activeField !== field) {
                     session.invalidate({ clearUndo: true });
                     snapshots.delete(field);
@@ -301,16 +347,16 @@
                     return { ok: false, stale: true };
                 }
                 if (field.isConnected === false) session.invalidate({ clearUndo: true });
-                const resolved = session.resolve(request.generation, item.text);
+                const resolved = session.resolve(request.generation, translation);
                 if (!resolved.applied) {
                     snapshots.delete(field);
                     copyText = '';
                     ui.hidePanel();
                     return { ok: false, stale: true };
                 }
-                copyText = item.text;
+                copyText = translation;
                 ui.showPreview(field, {
-                    translation: item.text,
+                    translation,
                     targetLanguage: settings.composeTargetLanguage,
                     targetLabel: targetLabel()
                 });

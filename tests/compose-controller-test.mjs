@@ -291,7 +291,7 @@ function createHarness(overrides = {}) {
             clipboard: { writeText: async text => { clipboard.push(text); } }
         }
     });
-    for (const rel of ['compose/policy.js', 'compose/session.js', 'compose/textarea.js', 'compose/contenteditable.js', 'compose/controller.js']) {
+    for (const rel of ['compose/policy.js', 'compose/session.js', 'compose/split.js', 'compose/textarea.js', 'compose/contenteditable.js', 'compose/controller.js']) {
         vm.runInContext(read(rel), context);
     }
 
@@ -601,6 +601,65 @@ async function run() {
         check('copy fallback still writes the rejected translation', (await h.controller.copy()) === true
             && h.clipboard[0] === 'English reply');
     });
+}
+
+{
+    const h = createHarness();
+    const draft = 'あ'.repeat(2500) + '\n\n' + 'い'.repeat(1500);
+    const field = h.field(draft);
+    field.focus();
+    h.controller.translate();
+    check('long draft starts with only the first chunk', h.pending.length === 1);
+    check('chunk request stays within the per-request limit',
+        h.pending[0].message.texts[0].text.length <= 3000,
+        h.pending[0].message.texts[0].text.length);
+    check('loading UI reports the chunk count', h.lastCall('loading')?.[2].progress?.total === 2,
+        h.lastCall('loading')?.[2]);
+
+    h.pending.shift().resolve({ translations: [{ id: 1, text: 'First part' }] });
+    await new Promise(resolve => setImmediate(resolve));
+    check('the next chunk is sent after the previous one resolves', h.pending.length === 1);
+    check('progress advances between chunks', h.lastCall('loading')?.[2].progress?.done === 1,
+        h.lastCall('loading')?.[2]);
+
+    h.pending.shift().resolve({ translations: [{ id: 1, text: 'Second part' }] });
+    await new Promise(resolve => setImmediate(resolve));
+    check('split chunks open one combined preview',
+        h.lastCall('preview')?.[2].translation === 'First part\n\nSecond part',
+        h.lastCall('preview')?.[2].translation);
+    check('split translation leaves the draft untouched', field.value === draft);
+}
+
+{
+    const h = createHarness();
+    const draft = 'あ'.repeat(2500) + '\n\n' + 'い'.repeat(1500);
+    const field = h.field(draft);
+    field.focus();
+    h.controller.translate();
+    h.pending.shift().resolve({ translations: [{ id: 1, text: 'First part' }] });
+    await new Promise(resolve => setImmediate(resolve));
+    h.pending.shift().reject(new Error('LLM offline'));
+    await new Promise(resolve => setImmediate(resolve));
+    check('a failed chunk reports the error', h.lastCall('error')?.[2].message === 'LLM offline');
+    check('a failed chunk keeps the whole draft', field.value === draft);
+    check('a failed chunk never previews a partial translation',
+        !h.uiCalls.some(call => call[0] === 'preview'));
+}
+
+{
+    const h = createHarness();
+    const draft = 'あ'.repeat(2500) + '\n\n' + 'い'.repeat(1500);
+    const field = h.field(draft);
+    field.focus();
+    h.controller.translate();
+    field.value = '編集した下書き';
+    h.document.dispatch('input', field);
+    h.pending.shift().resolve({ translations: [{ id: 1, text: 'First part' }] });
+    await new Promise(resolve => setImmediate(resolve));
+    check('editing during a split translation stops further chunks', h.pending.length === 0);
+    check('editing during a split translation shows no preview',
+        !h.uiCalls.some(call => call[0] === 'preview'));
+    check('editing during a split translation keeps the new draft', field.value === '編集した下書き');
 }
 
 }

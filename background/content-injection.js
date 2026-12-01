@@ -29,6 +29,7 @@ const CONTENT_SCRIPT_ID = 'llm-translator-content';
 const CONTENT_SCRIPTS = [
     'compose/policy.js',
     'compose/session.js',
+    'compose/split.js',
     'compose/textarea.js',
     'compose/contenteditable.js',
     'compose/ui.js',

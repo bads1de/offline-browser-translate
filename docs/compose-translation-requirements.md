@@ -2,7 +2,7 @@
 
 - 対象: 本リポジトリ (Local LLM Translator / offline-browser-translate v2.0.0)
 - 作成日: 2026-11-24
-- ステータス: **実装済み（Phase 1 / Phase 2）**
+- ステータス: **実装済み（Phase 1 / Phase 2 / 長文分割）**
 - 配布形態: **個人利用**（ローカルで `chrome://extensions` / `about:debugging` に読み込む）。ストア公開は考慮しない
 - 参考: [sakkuto](https://github.com/jammaru/sakutto)（MIT）の入力欄翻訳の発想。**設計のみを参考にし、コード・文案は流用しない**
 
@@ -33,6 +33,7 @@ X、Reddit、ブログのコメント欄など、**サイト上の入力欄で�
 - 進行中リクエストの世代管理、古い結果の破棄、キャンセル
 - パスワード・OTP 等の機密性が高い欄除外
 - 既存の翻訳キャッシュ・用語集・プロバイダー設定の再利用
+- 段落・文境界を優先した長文の分割翻訳（1 リクエスト 3,000 code point、下書き全体は 12,000 code point まで）
 
 ### 2.2 含まない
 
@@ -42,7 +43,7 @@ X、Reddit、ブログのコメント欄など、**サイト上の入力欄で�
 - クロスオリジンの iframe 内
 - closed shadow root 内の入力欄
 - リッチテキストの書式・埋め込みオブジェクトを完全維持した置換
-- 複数段落・長文の自動分割翻訳
+- 12,000 code point を超える下書きの翻訳
 - 翻訳結果の外部送信、クラウド翻訳、テレメトリ
 - サイト固有の DOM セレクターに依存する専用実装
 - Chrome Web Store / AMO 向けの権限最適化・公開作業
@@ -76,7 +77,7 @@ Phase 1 の対象は document 配下の `<textarea>` のみとする。以下の
 - 名前・住所・電話番号・カード番号等の機密入力と判断できる `autocomplete` / `aria-label`
 - `translate="no"`、`data-llm-translator-ignore`、拡張機能自身の UI
 - 文字が 1 文字もない、空白のみ、数字・記号のみ
-- Unicode code point で **3,000 文字を超える**下書き（自動分割しない）
+- Unicode code point で **12,000 文字を超える**下書き（1 リクエストあたり 3,000 文字まで分割して送信する）
 
 判定はサイト固有のクラス名ではなく、要素の種類・属性・表示状態で行う。
 
@@ -94,7 +95,9 @@ Phase 1 の対象は document 配下の `<textarea>` のみとする。以下の
 ### FR-4 翻訳の開始
 
 - ボタンをクリックした時点の下書き・翻訳元・翻訳先をスナップショットとして固定する
-- 既存の `TRANSLATE` を 1 アイテムで呼び出す
+- 下書きを段落・改行・文末・単語境界の優先順で 3,000 code point 以下のチャンクに分割し、既存の `TRANSLATE` を 1 チャンクずつ**順次**呼び出す
+- チャンク間の区切り文字（改行・空白）は分割時に保持し、訳文の連結時に復元する
+- チャンクの翻訳中に下書きが変わった場合、残りのチャンクは送信せず結果を破棄する
 - `silentPartials: true` を指定し、ページ翻訳用の `PARTIAL_TRANSLATION` を流さない
 - `sourceLanguage` は入力欄翻訳用設定（既定 `auto`）、`targetLanguage` は入力欄翻訳用設定（既定 `en`）を使う
 - 翻訳元と翻訳先が同じ言語の場合は翻訳せず、設定変更を案内する
@@ -103,6 +106,7 @@ Phase 1 の対象は document 配下の `<textarea>` のみとする。以下の
 ### FR-5 プレビュー
 
 - 翻訳が完了するまで入力欄の内容は変更しない
+- 分割翻訳中は進捗（例: `翻訳中… 2/3`）を表示する
 - 完了後、欄の近くに訳文プレビューを表示する
 - プレビューには翻訳先言語、訳文、「置き換え」「閉じる」を表示する
 - 訳文は `textContent` 等で描画し、モデル出力を HTML として解釈しない
@@ -195,7 +199,7 @@ Options に以下を表示する。
 
 - 対象判定は focus / input 時に限定し、ページ全体を常時走査しない
 - 1 欄 1 リクエストとし、入力中の連続翻訳を発生させない
-- 3,000 文字超は送信前に拒否し、不要な推論を防ぐ
+- 1 リクエスト 3,000 code point を超える分は分割し、12,000 code point 超は送信前に拒否して不要な推論を防ぐ
 - UI スレッドをブロックしない。翻訳待ちの間も入力・スクロールは継続する
 
 ### NFR-3 信頼性
@@ -232,6 +236,7 @@ Options に以下を表示する。
 | --- | --- |
 | `compose/policy.js` | 対象欄判定・機密欄除外・文字数判定（新規） |
 | `compose/session.js` | idle / loading / preview / replaced / error の状態遷移、世代管理、stale 破棄（新規） |
+| `compose/split.js` | 段落・文・単語境界を優先した下書き分割と区切り文字の保持（新規） |
 | `compose/textarea.js` | textarea の読み書き、native setter、input/change、選択・スクロール復元（新規、Phase 1） |
 | `compose/contenteditable.js` | contenteditable の読み書きと入力イベント（新規、Phase 2） |
 | `compose/ui.js` | トリガー・プレビュー・undo の closed shadow root UI（新規） |
@@ -269,17 +274,19 @@ Options に以下を表示する。
 7. 翻訳中に入力すると、古い翻訳結果は適用されない
 8. IME  composing 中は翻訳が始まらず、確定後は通常どおり翻訳できる
 9. password / OTP / readonly / disabled / 非表示欄にはボタンが出ず、下書きも送信されない
-10. 3,000 文字超の下書きは送信前に拒否される
-11. LLM を停止しても原文・入力機能は維持され、エラーが 1 行表示される
-12. Escape・欄外クリック・機能 OFF でプレビューと進行中結果が無効化される
-13. 機能を無効化しても、floating button / auto-translate が ON なら `<all_urls>` は返却されない
-14. `node tests/compose-*.mjs` と `node tests/settings-keys-test.mjs` がパスする
+10. 3,000 文字超の下書きは複数チャンクに分割され、順次翻訳されて 1 つのプレビューに連結される
+11. 12,000 文字超の下書きは送信前に拒否される
+12. 分割翻訳中は `翻訳中… n/m` の進捗が表示され、途中で下書きを編集すると残りのチャンクは送信されない
+13. LLM を停止しても原文・入力機能は維持され、エラーが 1 行表示される
+14. Escape・欄外クリック・機能 OFF でプレビューと進行中結果が無効化される
+15. 機能を無効化しても、floating button / auto-translate が ON なら `<all_urls>` は返却されない
+16. `node tests/compose-*.mjs` と `node tests/settings-keys-test.mjs` がパスする
 
 ### Phase 2（contenteditable）
 
-15. X / Reddit 等の単一 contenteditable 返信欄でプレビュー・置換・undo ができる
-16. 改行が保持され、訳文が HTML として解釈されない
-17. リッチテキストで安全に置換できない場合、原文を壊さずコピー可能な結果に退避する
+17. X / Reddit 等の単一 contenteditable 返信欄でプレビュー・置換・undo ができる
+18. 改行が保持され、訳文が HTML として解釈されない
+19. リッチテキストで安全に置換できない場合、原文を壊さずコピー可能な結果に退避する
 18. closed shadow root・クロスオリジン iframe では誤動作せず、非対応であることが分かる
 
 ## 8. リスクと対策
@@ -295,7 +302,7 @@ Options に以下を表示する。
 | 全ページへの常設登録 | 不要な permission / 実行コスト | 既定 OFF、optional permission、focus 時だけ判定 |
 | ページ CSP / CSS | UI が表示されない・崩れる | closed shadow root、inline style 依存を最小化、textContent 描画 |
 | X / Reddit の DOM 変更 | 特定サイトだけで壊れる | site-specific selector を使わず generic editable 判定 |
-| 長文翻訳の待ち時間・出力切れ | ユーザー離脱・不完全な訳 | 3,000 文字上限、自動分割なし、失敗時は原文保持 |
+| 長文翻訳の待ち時間・出力切れ | ユーザー離脱・不完全な訳 | 3,000 文字ごとのチャンク分割、12,000 文字上限、途中失敗時は原文保持 |
 
 ## 9. フェーズ計画
 
@@ -303,7 +310,8 @@ Options に以下を表示する。
 - **Phase 1A — プレビュー**: 対象判定、設定・権限、トリガー UI、`TRANSLATE` 呼び出し、プレビュー、stale 破棄
 - **Phase 1B — 置換・undo**: textarea 置換、入力イベント、選択・スクロール復元、1 段階 undo
 - **Phase 2 — contenteditable**: X / Reddit 等のプレーンテキスト欄対応、失敗時のコピー退避
-- **Phase 3 — 任意拡張**: 入力停止後の自動プレビュー、ショートカット、複数 undo、open shadow root、サイト別許可、長文分割
+- **Phase 3 — 任意拡張**: 入力停止後の自動プレビュー、ショートカット、複数 undo、open shadow root、サイト別許可
+- **実装済み（Phase 3 の一部）**: 長文の分割翻訳（`compose/split.js`）
 
 各フェーズは小さく分割し、変更ごとにブラウザフリーテストを追加する。
 
@@ -311,7 +319,7 @@ Options に以下を表示する。
 
 1. **トリガーの配置**: 入力欄の右上に固定表示
 2. **翻訳元言語の既定**: `auto`
-3. **3,000 文字上限**: Unicode code point で固定
+3. **文字数上限**: 1 リクエスト 3,000 code point、下書き全体は 12,000 code point で固定。超過分は段落・文境界で分割する
 4. **contenteditable の書式**: 書式・埋め込みを検出した場合は置換せず、訳文コピーへ退避
 5. **自動プレビュー**: 採用せず、手動操作のみ
 
@@ -335,6 +343,10 @@ Options に以下を表示する。
 - トリガーは置換後に undo アイコンへ切り替わり、クリックで undo を実行する（翻訳のやり直しではない）
 - contenteditable の安全な置換対象はテキスト、`<br>`、装飾のない `div` / `p` / `span`。スタイル属性、書式タグ、埋め込み要素、`contenteditable="false"` はコピー退避の対象
 - サイトが同期的に入力を拒否して原文へ戻した場合は原文を復元し、訳文コピーを表示する
+- 長文は `compose/split.js` が段落（空行）→ 改行 → 文末（`。．！？!?…` / `. `）→ 空白の優先順で 3,000 code point 以下のチャンクに分割する。区切り文字は前のチャンクの `trailing` として保持し、`text + trailing` の連結が元の下書きと一致する
+- サロゲートペアの途中では分割しない。区切りが見つからない場合は上限でのハードカットにフォールバックする
+- チャンクは `TRANSLATE` を 1 件ずつ順次呼び、途中で世代が進んだ場合は残りを送信しない。全チャンク成功時のみ連結した訳文をプレビューへ渡し、1 つでも失敗したら原文を保持する
+- モデルが落としがちなチャンク末尾の区切り文字は、分割時の `trailing` を付加して復元する
 - 翻訳結果・原文はデバッグログへ出力しない
 - ブラウザ検証（2026-11-24）で textarea の React-like tracker 更新、contenteditable の改行・選択位置復元、`beforeinput` / `input` の発火、サイト側同期拒否時の原文復元とコピー退避を確認済み
 - ブラウザ検証（2026-11-24、追加）で Lexical 0.24 / Draft.js 0.11.7 上での置換・複数行・undo 往復・置換直後の Backspace / 追記を確認済み。Lexical はプログラム的 Range 選択を無視してキャレット位置へ挿入するため `beforeinput` 委譲が必須、Draft.js は `beforeinput` をすべて cancel したうえ操作用に `paste` を必要とする

@@ -128,7 +128,7 @@ Turn on **Options → Compose Translation**, choose source and target languages,
 
 - **Manual only.** Draft text is sent to your local LLM only when you click the translate button; typing never sends it automatically.
 - **Scope.** Textareas and plain-text `contenteditable` fields are supported. Rich-text editors are left untouched and offer a copy-only fallback.
-- **Limits.** Drafts longer than 3,000 Unicode code points are rejected rather than split into requests. Undo is one level and is disabled after you edit the replacement again.
+- **Long drafts.** Drafts longer than 3,000 Unicode code points are split on paragraph, line, sentence, and word boundaries, then translated chunk by chunk (up to 12,000 code points total). The panel shows progress such as `Translating… 2/3`, and editing mid-way stops the remaining chunks. Undo is one level and is disabled after you edit the replacement again.
 - **Safety.** Password, OTP, payment, and other sensitive-looking fields, plus hidden, disabled, and read-only fields, are excluded.
 - **Cache.** Existing translation-cache settings apply; with persistent caching enabled, translated drafts may be stored locally in IndexedDB.
 
@@ -262,7 +262,7 @@ node tests/commands-wiring-test.mjs    # manifest commands vs. background/conten
 node tests/commands-background-test.mjs # command listener behaviour against a fake browser API
 ```
 
-Compose translation has browser-free suites for policy, sessions, adapters, UI, controller integration, and script wiring:
+Compose translation has browser-free suites for policy, sessions, long-draft splitting, adapters, UI, controller integration, and script wiring:
 
 ```
 for test in tests/compose-*.mjs; do node "$test" || exit 1; done

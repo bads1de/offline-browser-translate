@@ -1,7 +1,12 @@
 (function (root) {
     'use strict';
 
+    // One request's worth of text. Longer drafts are split into chunks of this
+    // size by compose/split.js, so this is a per-request limit, not a draft cap.
     const MAX_CHARS = 3000;
+    // Hard cap for a whole draft: 12,000 code points is four requests and
+    // keeps a pasted document from turning into an unbounded translation job.
+    const MAX_DRAFT_CHARS = 12000;
     const SENSITIVE_AUTOCOMPLETE = new Set([
         'password',
         'current-password',
@@ -89,7 +94,7 @@
         let length = 0;
         for (const _ of text) {
             length++;
-            if (length > MAX_CHARS) break;
+            if (length > MAX_DRAFT_CHARS) break;
         }
         return length;
     }
@@ -109,7 +114,7 @@
         if (!text.trim() || !/\p{L}/u.test(text)) {
             return { ok: false, reason: 'empty', kind, text: '' };
         }
-        if (codePointLength(text) > MAX_CHARS) {
+        if (codePointLength(text) > MAX_DRAFT_CHARS) {
             return { ok: false, reason: 'too-long', kind, text: '' };
         }
         if (options.sourceLanguage && options.sourceLanguage !== 'auto'
@@ -119,5 +124,5 @@
         return { ok: true, reason: null, kind, text };
     }
 
-    root.LctComposePolicy = { MAX_CHARS, kindOf, read, inspect };
+    root.LctComposePolicy = { MAX_CHARS, MAX_DRAFT_CHARS, kindOf, read, inspect };
 })(typeof window !== 'undefined' ? window : globalThis);

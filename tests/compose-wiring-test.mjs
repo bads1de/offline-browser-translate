@@ -31,6 +31,7 @@ const popupScripts = scriptsFrom(read('popup/popup.js')).map(file => file.replac
 const expected = [
     'compose/policy.js',
     'compose/session.js',
+    'compose/split.js',
     'compose/textarea.js',
     'compose/contenteditable.js',
     'compose/ui.js',

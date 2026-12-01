@@ -16,6 +16,7 @@ const settingsClient = SettingsClient.createSettingsClient(browserAPI);
 const CONTENT_SCRIPTS = [
     '/compose/policy.js',
     '/compose/session.js',
+    '/compose/split.js',
     '/compose/textarea.js',
     '/compose/contenteditable.js',
     '/compose/ui.js',

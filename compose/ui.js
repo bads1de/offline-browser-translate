@@ -257,7 +257,11 @@
 
         function showLoading(field, state = {}) {
             activeField = field;
-            renderPanel(labels.loading, '', [closeAction()]);
+            const progress = state.progress;
+            const title = progress && progress.total > 1
+                ? `${labels.loading} ${progress.done}/${progress.total}`
+                : labels.loading;
+            renderPanel(title, '', [closeAction()]);
         }
 
         function showPreview(field, state = {}) {
