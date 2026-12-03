@@ -22,6 +22,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mj
 const P = window.LctPdfParagraphs;
 const Layout = window.LctPdfLayout;
 const PdfWrite = window.LctPdfWrite;
+const Helpers = window.LctPdfViewerHelpers;
 const store = window.LctPdfStore;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (localStorage.getItem('lctPdfDebug') === '1') console.log('[pdf-viewer]', ...a); };
@@ -50,7 +51,10 @@ const state = {
     mode: 'overlay',
     scale: 1,
     observer: null,
-    resizeTimer: null
+    resizeTimer: null,
+    searchQuery: '',
+    searchMatches: [],
+    searchIndex: -1
 };
 
 init();
@@ -62,7 +66,10 @@ async function init() {
     window.addEventListener('unhandledrejection', e => {
         showBanner('error', 'エラー: ' + ((e.reason && e.reason.message) || e.reason));
     });
-    const id = new URLSearchParams(location.search).get('id');
+    const params = new URLSearchParams(location.search);
+    const errParam = params.get('error');
+    if (errParam) showBanner('error', errParam);
+    const id = params.get('id');
     if (!id) { showEmpty(); return; }
     try {
         const rec = await store.loadPdf(id);
@@ -99,10 +106,16 @@ function setupToolbar() {
     $('openPdfBtn').addEventListener('click', () => $('pdfFileInput').click());
     $('pdfStartBtn').addEventListener('click', startTranslation);
     $('pdfCancelBtn').addEventListener('click', cancelTranslation);
+    $('pdfExportTxtBtn').addEventListener('click', exportTxt);
     $('pdfExportBtn').addEventListener('click', exportPdf);
+    setupSearch();
     window.addEventListener('resize', () => {
         clearTimeout(state.resizeTimer);
-        state.resizeTimer = setTimeout(() => { markUnrendered(); renderVisible(); }, 200);
+        state.resizeTimer = setTimeout(() => {
+            if (!$('pdfSearchBar').hidden) syncSearchBarOffset();
+            markUnrendered();
+            renderVisible();
+        }, 200);
     });
 }
 
@@ -115,6 +128,9 @@ function applyMode(mode, silent) {
     markUnrendered();
     renderVisible();
     if (mode === 'overlay') for (const p of state.pages) if (p.rendered) layoutOverlay(p);
+    if (state.searchMatches.length && state.searchIndex >= 0) {
+        activateMatch(state.searchIndex, { scroll: false });
+    }
 }
 
 function applyTheme(theme, silent) {
@@ -218,6 +234,8 @@ function updateProgressUI() {
 // ---------------------------------------------------------------------------
 async function openDoc(bytes, meta) {
     if (bytes.byteLength > MAX_PDF_BYTES) { showBanner('error', 'PDF が大きすぎます (100MB 超)。読み込めません。'); return; }
+    closeSearch();
+    hideBanner();
     state.doc = null; state.pages = []; state.paraMap = new Map(); state.totalParas = 0;
     state.generation++; state.translating = false;
     $('pdfPages').innerHTML = '';
@@ -315,7 +333,7 @@ async function buildPages(doc) {
             if (p.bbox) positionBox(box, p.bbox, vp);
             overlay.appendChild(box);
 
-            const ref = { key, orig, trans, box, bbox: p.bbox, fontSize: p.fontSize || 10, page: null };
+            const ref = { key, orig, trans, box, paraEl, bbox: p.bbox, fontSize: p.fontSize || 10, page: null };
             paras.push(ref);
             state.paraMap.set(key, ref);
         });
@@ -443,15 +461,178 @@ function layoutOverlay(p) {
 }
 
 // ---------------------------------------------------------------------------
+// Search
+// ---------------------------------------------------------------------------
+function setupSearch() {
+    $('pdfSearchToggle').addEventListener('click', () => {
+        if (!state.doc) return;
+        const bar = $('pdfSearchBar');
+        if (bar.hidden) openSearch();
+        else closeSearch();
+    });
+    $('pdfSearchClose').addEventListener('click', closeSearch);
+    $('pdfSearchInput').addEventListener('input', e => runSearch(e.target.value, { scroll: true }));
+    $('pdfSearchInput').addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            jumpToMatch(e.shiftKey ? -1 : 1);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            closeSearch();
+        }
+    });
+    $('pdfSearchPrev').addEventListener('click', () => jumpToMatch(-1));
+    $('pdfSearchNext').addEventListener('click', () => jumpToMatch(1));
+    window.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && state.doc) {
+            e.preventDefault();
+            openSearch();
+        }
+    });
+}
+
+function syncSearchBarOffset() {
+    const toolbar = document.querySelector('.pdf-toolbar');
+    const bar = $('pdfSearchBar');
+    if (toolbar && bar) bar.style.top = toolbar.offsetHeight + 'px';
+}
+
+function openSearch() {
+    const bar = $('pdfSearchBar');
+    bar.hidden = false;
+    syncSearchBarOffset();
+    const input = $('pdfSearchInput');
+    input.focus();
+    input.select();
+    if (input.value) runSearch(input.value, { scroll: false });
+}
+
+function closeSearch() {
+    const bar = $('pdfSearchBar');
+    if (bar) bar.hidden = true;
+    const input = $('pdfSearchInput');
+    if (input) input.value = '';
+    const count = $('pdfSearchCount');
+    if (count) count.textContent = '';
+    state.searchQuery = '';
+    state.searchMatches = [];
+    state.searchIndex = -1;
+    clearSearchHighlights();
+}
+
+function clearSearchHighlights() {
+    for (const el of document.querySelectorAll('.pdf-search-match, .pdf-search-active')) {
+        el.classList.remove('pdf-search-match', 'pdf-search-active');
+    }
+}
+
+function runSearch(query, { keepActiveKey = false, scroll = true } = {}) {
+    const prevKey = (keepActiveKey && state.searchIndex >= 0 && state.searchMatches[state.searchIndex])
+        ? state.searchMatches[state.searchIndex].key
+        : null;
+    state.searchQuery = query;
+    clearSearchHighlights();
+    const matches = Helpers.findParagraphMatches(toHelperPages(), query);
+    state.searchMatches = matches;
+
+    for (const m of matches) {
+        const ref = state.paraMap.get(m.key);
+        if (!ref) continue;
+        if (ref.box) ref.box.classList.add('pdf-search-match');
+        if (ref.paraEl) ref.paraEl.classList.add('pdf-search-match');
+    }
+
+    const countEl = $('pdfSearchCount');
+    if (!matches.length) {
+        state.searchIndex = -1;
+        if (countEl) countEl.textContent = (typeof query === 'string' && query.trim()) ? '0 件' : '';
+        return;
+    }
+
+    let nextIdx = 0;
+    if (prevKey) {
+        const found = matches.findIndex(m => m.key === prevKey);
+        if (found >= 0) nextIdx = found;
+    }
+    activateMatch(nextIdx, { scroll });
+}
+
+function jumpToMatch(delta) {
+    if (!state.searchMatches.length) return;
+    const next = state.searchIndex < 0 ? 0 : state.searchIndex + delta;
+    activateMatch(next, { scroll: true });
+}
+
+function activateMatch(idx, { scroll = true } = {}) {
+    const len = state.searchMatches.length;
+    if (!len) return;
+    const normalized = ((idx % len) + len) % len;
+    state.searchIndex = normalized;
+
+    for (const el of document.querySelectorAll('.pdf-search-active')) {
+        el.classList.remove('pdf-search-active');
+    }
+
+    const match = state.searchMatches[normalized];
+    const ref = state.paraMap.get(match.key);
+    const countEl = $('pdfSearchCount');
+    if (countEl) countEl.textContent = `${normalized + 1} / ${len}`;
+    if (!ref) return;
+
+    const boxVisible = state.mode === 'overlay'
+        && !!ref.box
+        && ref.trans.dataset.state !== 'pending'
+        && !!ref.bbox
+        && ref.box.style.display !== 'none';
+
+    if (ref.box) ref.box.classList.add('pdf-search-active');
+    if (ref.paraEl) ref.paraEl.classList.add('pdf-search-active');
+    if (!boxVisible) {
+        if (ref.page && ref.page.sheet) ref.page.sheet.classList.add('pdf-search-active');
+    }
+
+    if (scroll && ref.page) {
+        renderPage(ref.page);
+        let target = ref.page.el;
+        if (state.mode === 'bilingual' && ref.paraEl) target = ref.paraEl;
+        else if (boxVisible) target = ref.box;
+        if (target && typeof target.scrollIntoView === 'function') {
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Translation
 // ---------------------------------------------------------------------------
-function buildQueue() {
-    const queue = [];
-    for (const p of state.pages) for (const ref of p.paras) {
-        if (ref.trans.dataset.state === 'done') continue;
-        queue.push({ key: ref.key, text: ref.orig.textContent });
+function toHelperPages() {
+    return state.pages.map(p => ({
+        pageNumber: p.i,
+        paras: p.paras.map(r => ({
+            key: r.key,
+            text: r.orig.textContent,
+            original: r.orig.textContent,
+            translation: r.trans.textContent,
+            state: r.trans.dataset.state
+        }))
+    }));
+}
+
+function getAnchorPageNumber() {
+    if (!state.pages.length) return 1;
+    const mid = (window.innerHeight || 0) / 2;
+    let bestPage = state.pages[0].i;
+    let bestDist = Infinity;
+    for (const p of state.pages) {
+        const rect = p.el.getBoundingClientRect();
+        if (rect.height === 0 && rect.width === 0) continue;
+        const dist = Math.abs((rect.top + rect.bottom) / 2 - mid);
+        if (dist < bestDist) {
+            bestDist = dist;
+            bestPage = p.i;
+        }
     }
-    return queue;
+    return bestPage;
 }
 
 async function getSettings() {
@@ -468,17 +649,23 @@ async function startTranslation() {
     try { settings = await getSettings(); }
     catch (e) { showBanner('error', '設定を取得できませんでした: ' + (e && e.message || e)); return; }
     if (!settings || !settings.selectedModel) { showBanner('error', 'モデルが選択されていません。拡張機能のポップアップでモデルを選んでください。'); return; }
-    const queue = buildQueue();
-    if (!queue.length) { updateProgressUI(); return; }
+    const initialRemaining = Helpers.pickNextChunk(toHelperPages(), getAnchorPageNumber(), state.totalParas || 1);
+    if (!initialRemaining.length) { updateProgressUI(); return; }
 
     state.translating = true;
     state.consecutiveFailures = 0;
     const gen = ++state.generation;
+    const attempted = new Set();
     updateProgressUI();
 
-    for (let i = 0; i < queue.length; i += CHUNK_SIZE) {
-        if (gen !== state.generation) break;
-        const chunk = queue.slice(i, i + CHUNK_SIZE);
+    let chunkIdx = 0;
+    while (gen === state.generation) {
+        const anchor = getAnchorPageNumber();
+        const chunk = Helpers.pickNextChunk(toHelperPages(), anchor, CHUNK_SIZE, attempted);
+        if (!chunk.length) break;
+        for (const c of chunk) attempted.add(c.key);
+        chunkIdx++;
+
         let resp = null;
         try {
             resp = await browserAPI.runtime.sendMessage({
@@ -506,15 +693,18 @@ async function startTranslation() {
             for (const c of chunk) { const ref = state.paraMap.get(c.key); if (ref) { markFailed(ref); touched.add(ref.page); } }
         }
         for (const pg of touched) layoutOverlay(pg);
+        if (state.searchQuery) runSearch(state.searchQuery, { keepActiveKey: true, scroll: false });
         state.consecutiveFailures = (failed === chunk.length) ? state.consecutiveFailures + 1 : 0;
         if (state.consecutiveFailures >= 2) { state.llmFailBanner = true; showBanner('error', '翻訳に失敗しました。ローカル LLM を確認してください。'); }
         else if (state.llmFailBanner && failed < chunk.length) { state.llmFailBanner = false; hideBanner(); }
         updateProgressUI();
-        dbg(`chunk ${i / CHUNK_SIZE + 1}: ${chunk.length - failed}/${chunk.length} ok`);
+        dbg(`chunk ${chunkIdx}: ${chunk.length - failed}/${chunk.length} ok`);
     }
-    state.translating = false;
-    updateProgressUI();
-    for (const p of state.pages) layoutOverlay(p);
+    if (gen === state.generation) {
+        state.translating = false;
+        updateProgressUI();
+        for (const p of state.pages) layoutOverlay(p);
+    }
 }
 
 function markFailed(ref) {
@@ -533,8 +723,32 @@ function cancelTranslation() {
 // ---------------------------------------------------------------------------
 // Export: paint Japanese onto each page and write a PDF (no dependencies)
 // ---------------------------------------------------------------------------
+async function exportTxt() {
+    if (!state.doc) return;
+    if (!state.settings && hasExt) {
+        try { await getSettings(); } catch (_) {}
+    }
+    const text = Helpers.formatPagesAsText(toHelperPages(), { mode: state.mode });
+    if (!text) {
+        showBanner('info', '保存できるテキストがありません。');
+        return;
+    }
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = Helpers.buildExportFilename(state.meta.name, state.settings && state.settings.targetLanguage, 'txt');
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    setProgressText('テキストを保存しました');
+}
+
 async function exportPdf() {
     if (!state.doc) return;
+    if (!state.settings && hasExt) {
+        try { await getSettings(); } catch (_) {}
+    }
     const btn = $('pdfExportBtn');
     btn.disabled = true;
     const gen = state.generation;
@@ -580,9 +794,8 @@ async function exportPdf() {
         const pdf = PdfWrite.buildPdfFromImages(pages);
         const blob = new Blob([pdf], { type: 'application/pdf' });
         const a = document.createElement('a');
-        const base = (state.meta.name || 'document.pdf').replace(/\.pdf$/i, '');
         a.href = URL.createObjectURL(blob);
-        a.download = base + '-ja.pdf';
+        a.download = Helpers.buildExportFilename(state.meta.name, state.settings && state.settings.targetLanguage, 'pdf');
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -597,4 +810,4 @@ async function exportPdf() {
 }
 
 // Debug-only test hook (set localStorage.lctPdfDebug='1').
-if (localStorage.getItem('lctPdfDebug') === '1') window.__pdfViewer = { state, exportPdf, applyMode, layoutOverlay };
+if (localStorage.getItem('lctPdfDebug') === '1') window.__pdfViewer = { state, exportPdf, exportTxt, applyMode, layoutOverlay, runSearch, getAnchorPageNumber };

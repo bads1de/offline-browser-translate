@@ -23,11 +23,21 @@
         <span id="zoomLabel">100%</span>
         <button type="button" id="zoomIn" title="拡大">+</button>
       </div>
+      <button type="button" id="pdfSearchToggle" title="PDF 内を検索 (Ctrl+F)">🔍 検索</button>
+      <button type="button" id="pdfExportTxtBtn" title="現在の表示モードでテキストを保存">TXT 保存</button>
       <button type="button" id="pdfExportBtn" title="日本語を重ねた PDF を保存">訳 PDF を保存</button>
       <button type="button" id="themeToggle" title="テーマ切替">🌙</button>
       <button type="button" id="openPdfBtn">PDF を開く</button>
     </div>
   </header>
+
+  <div id="pdfSearchBar" class="pdf-search-bar" hidden>
+    <input type="search" id="pdfSearchInput" placeholder="原文・訳文を検索…" autocomplete="off">
+    <span id="pdfSearchCount" class="pdf-search-count"></span>
+    <button type="button" id="pdfSearchPrev" title="前へ (Shift+Enter)">▲</button>
+    <button type="button" id="pdfSearchNext" title="次へ (Enter)">▼</button>
+    <button type="button" id="pdfSearchClose" title="閉じる (Esc)">✕</button>
+  </div>
 
   <div id="pdfBanner" class="pdf-banner" hidden></div>
 
@@ -54,6 +64,7 @@
   <script src="../pdf/layout.js"></script>
   <script src="../pdf/pdf-write.js"></script>
   <script src="../pdf/pdf-store.js"></script>
+  <script src="../pdf/viewer-helpers.js"></script>
   <script type="module" src="viewer.js"></script>
 </body>
 </html>

@@ -116,9 +116,10 @@
                 <button class="translate-btn" id="translateBtn">
                     <span class="btn-text" data-i18n="translate.label">Translate</span>
                     <span class="btn-loading" hidden>
-                        <span class="spinner"></span> <span data-i18n="translate.loading">Translating...</span>
+                        <span class="spinner"></span> <span id="translateLoadingText" data-i18n="translate.loading">Translating...</span>
                     </span>
                 </button>
+                <button class="cancel-btn" id="cancelBtn" type="button" data-i18n="translate.cancel" hidden>Cancel</button>
                 <span class="keyboard-hint">Ctrl + Enter</span>
             </div>
         </main>
@@ -140,6 +141,7 @@
     <script src="../languages.js"></script>
     <script src="../i18n.js"></script>
     <script src="../toast.js"></script>
+    <script src="../compose/split.js"></script>
     <script src="i18n.js"></script>
     <script src="translator.js"></script>
 </body>

@@ -11,7 +11,8 @@ const settingsClient = SettingsClient.createSettingsClient(browserAPI);
 // Configuration
 // ============================================================================
 
-const PINNED_LANGUAGES = ['en', 'es', 'fr', 'de', 'zh', 'ja'];
+const DEFAULT_PINNED_LANGUAGES = ['en', 'es', 'fr', 'de', 'zh', 'ja'];
+const TRANSLATOR_CHUNK_MAX_CHARS = 3000;
 
 // DEFAULT_SETTINGS lives in ../settings/defaults.js, shared with the other pages.
 
@@ -23,6 +24,7 @@ let currentSettings = { ...DEFAULT_SETTINGS };
 let sourceLanguage = 'auto';
 let targetLanguage = 'es';
 let isTranslating = false;
+let translateGeneration = 0;
 let selectedModel = null;
 let selectedModelProvider = null;
 
@@ -68,6 +70,8 @@ const els = {
     // Actions
     swapBtn: document.getElementById('swapBtn'),
     translateBtn: document.getElementById('translateBtn'),
+    translateLoadingText: document.getElementById('translateLoadingText'),
+    cancelBtn: document.getElementById('cancelBtn'),
 
     // Toast
     toast: document.getElementById('toast')
@@ -110,6 +114,18 @@ function langDisplayName(code) {
     return code === AUTO_SOURCE_CODE ? t('lang.autoDetect') : (LANGUAGES[code] || code);
 }
 
+function resolvePinnedLanguages(pinned) {
+    if (!Array.isArray(pinned) || pinned.length === 0) return DEFAULT_PINNED_LANGUAGES;
+    const valid = [];
+    const seen = new Set();
+    for (const code of pinned) {
+        if (typeof code !== 'string' || !LANGUAGES[code] || seen.has(code)) continue;
+        seen.add(code);
+        valid.push(code);
+    }
+    return valid.length > 0 ? valid : DEFAULT_PINNED_LANGUAGES;
+}
+
 function buildLanguageSelector(type) {
     const pinnedContainer = type === 'source' ? els.sourceLangPinned : els.targetLangPinned;
     const listContainer = type === 'source' ? els.sourceLangList : els.targetLangList;
@@ -145,7 +161,7 @@ function buildLanguageSelector(type) {
     }
 
     // Pinned chips
-    for (const code of PINNED_LANGUAGES) {
+    for (const code of resolvePinnedLanguages(currentSettings.pinnedLanguages)) {
         const name = LANGUAGES[code];
         if (!name) continue;
 
@@ -251,6 +267,8 @@ function swapLanguages() {
         return;
     }
 
+    if (isTranslating) cancelTranslation({ silent: true });
+
     const tmpLang = sourceLanguage;
     sourceLanguage = targetLanguage;
     targetLanguage = tmpLang;
@@ -280,6 +298,22 @@ function swapLanguages() {
 // Translation
 // ============================================================================
 
+function splitForTranslator(text, maxChars = TRANSLATOR_CHUNK_MAX_CHARS) {
+    if (!text) return [];
+    if (typeof LctComposeSplit !== 'undefined' && typeof LctComposeSplit.split === 'function') {
+        return LctComposeSplit.split(text, maxChars);
+    }
+    return [{ text, trailing: '' }];
+}
+
+function cancelTranslation({ silent = false } = {}) {
+    if (!isTranslating) return;
+    translateGeneration++;
+    isTranslating = false;
+    setTranslatingUI(false);
+    if (!silent) showToast(t('toast.cancelled'));
+}
+
 async function translateText() {
     const rawText = els.sourceText.value;
     const text = rawText.trim();
@@ -290,59 +324,99 @@ async function translateText() {
         return;
     }
 
+    const pieces = splitForTranslator(text, TRANSLATOR_CHUNK_MAX_CHARS);
+    const totalChunks = pieces.filter(p => p.text).length;
+    if (totalChunks === 0) return;
+
+    const gen = ++translateGeneration;
     isTranslating = true;
-    setTranslatingUI(true);
+    setTranslatingUI(true, totalChunks > 1 ? t('translate.progress', { done: 0, total: totalChunks }) : null);
 
     try {
         const leadingSpace = rawText.match(/^\s*/)[0];
         const trailingSpace = rawText.match(/\s*$/)[0];
+        const translatedParts = [];
+        let done = 0;
 
-        // Build a single text item for the background script
-        const textItems = [{ id: 0, text: text }];
+        for (const piece of pieces) {
+            if (!piece.text) {
+                translatedParts.push(piece.trailing);
+                continue;
+            }
+            if (gen !== translateGeneration) return;
 
-        const response = await browserAPI.runtime.sendMessage({
-            type: 'TRANSLATE',
-            texts: textItems,
-            targetLanguage: targetLanguage,
-            sourceLanguage: sourceLanguage
-        });
+            const response = await browserAPI.runtime.sendMessage({
+                type: 'TRANSLATE',
+                texts: [{ id: 0, text: piece.text }],
+                targetLanguage: targetLanguage,
+                sourceLanguage: sourceLanguage,
+                silentPartials: true
+            });
 
-        if (response.error) {
-            throw new Error(response.error);
-        }
-
-        const translations = response.translations || [];
-        if (translations.length > 0 && translations[0].text) {
-            const trimmedTranslation = (translations[0].text || '').trim();
-            
-            // For spaceless languages (Japanese, Chinese, etc.), add spacing when translating
-            // to spaced languages if there was no original spacing
-            let effectiveTrailingSpace = trailingSpace;
-            if (!effectiveTrailingSpace && trimmedTranslation) {
-                const hasCJK = /[\u3000-\u9fff\uff00-\uffef]/.test(rawText);
-                if (hasCJK) {
-                    effectiveTrailingSpace = ' ';
-                }
+            if (gen !== translateGeneration) return;
+            if (!response) {
+                throw new Error('No response from background');
+            }
+            if (response.error) {
+                throw new Error(response.error);
             }
 
-            const processedText = leadingSpace + trimmedTranslation + effectiveTrailingSpace;
-            showTranslation(processedText);
-        } else {
-            showTranslationError(t('error.noTranslation'));
+            const translations = response.translations || [];
+            const item = translations[0];
+            if (!item || item.error) {
+                throw new Error((item && item.error) || t('error.noTranslation'));
+            }
+            const trimmedChunk = (item.text || '').trim();
+            if (!trimmedChunk) {
+                throw new Error(t('error.noTranslation'));
+            }
+
+            if (totalChunks > 1) {
+                translatedParts.push(trimmedChunk.replace(/\s+$/u, '') + piece.trailing);
+                done++;
+                setTranslatingUI(true, t('translate.progress', { done, total: totalChunks }));
+                showTranslation(leadingSpace + translatedParts.join(''));
+            } else {
+                translatedParts.push(trimmedChunk);
+            }
         }
+
+        if (gen !== translateGeneration) return;
+        const combined = translatedParts.join('');
+
+        // For spaceless languages (Japanese, Chinese, etc.), add spacing when translating
+        // to spaced languages if there was no original spacing
+        let effectiveTrailingSpace = trailingSpace;
+        if (!effectiveTrailingSpace && combined) {
+            const hasCJK = /[\u3000-\u9fff\uff00-\uffef]/.test(rawText);
+            if (hasCJK) {
+                effectiveTrailingSpace = ' ';
+            }
+        }
+
+        showTranslation(leadingSpace + combined + effectiveTrailingSpace);
     } catch (e) {
+        if (gen !== translateGeneration) return;
         console.error('Translation error:', e);
         showTranslationError(e.message);
     } finally {
-        isTranslating = false;
-        setTranslatingUI(false);
+        if (gen === translateGeneration) {
+            isTranslating = false;
+            setTranslatingUI(false);
+        }
     }
 }
 
-function setTranslatingUI(translating) {
+function setTranslatingUI(translating, progressText = null) {
     els.translateBtn.disabled = translating;
     els.translateBtn.querySelector('.btn-text').hidden = translating;
     els.translateBtn.querySelector('.btn-loading').hidden = !translating;
+    if (els.translateLoadingText) {
+        els.translateLoadingText.textContent = progressText || t('translate.loading');
+    }
+    if (els.cancelBtn) {
+        els.cancelBtn.hidden = !translating;
+    }
 }
 
 function showTranslation(text) {
@@ -392,6 +466,7 @@ function updateCharCount() {
 }
 
 function clearSource() {
+    if (isTranslating) cancelTranslation({ silent: true });
     els.sourceText.value = '';
     updateCharCount();
     els.sourceText.focus();
@@ -466,24 +541,18 @@ async function checkStatus() {
 // ============================================================================
 
 /**
- * Smart model auto-selection priority:
- * 1. "translategemma-4b-it" (LMStudio name)
- * 2. "translategemma" (Ollama name)
- * 3. Any model containing "translategemma"
- * 4. Any model with "translat" in the name
- * 5. First available model
+ * Smart model auto-selection priority (aligned with background/providers.js):
+ * 1. Any model with a specialized request format (PLaMo, Hunyuan-MT, TranslateGemma, ...)
+ * 2. Any model with "translat" in the name
+ * 3. First available model
  */
 function autoSelectModel(models) {
     if (!models || models.length === 0) return null;
 
-    const exact4b = models.find(m => m.id.toLowerCase() === 'translategemma-4b-it');
-    if (exact4b) return exact4b;
-
-    const exactTG = models.find(m => m.id.toLowerCase() === 'translategemma');
-    if (exactTG) return exactTG;
-
-    const containsTG = models.find(m => m.id.toLowerCase().includes('translategemma'));
-    if (containsTG) return containsTG;
+    if (typeof detectRequestFormat === 'function') {
+        const specialized = models.find(m => detectRequestFormat(m.id) !== 'default');
+        if (specialized) return specialized;
+    }
 
     const containsTranslat = models.find(m => m.id.toLowerCase().includes('translat'));
     if (containsTranslat) return containsTranslat;
@@ -523,9 +592,11 @@ async function loadModels() {
             // Request format is derived from the model automatically (requestFormat: 'auto')
             // by the background script — no need to set it here.
 
-            // Save the selected model to settings so the background worker uses it
-            currentSettings.selectedModel = chosen.id;
-            currentSettings = await settingsClient.save(currentSettings);
+            // Save the selected model to settings when changed so the background worker uses it
+            if (currentSettings.selectedModel !== chosen.id) {
+                currentSettings.selectedModel = chosen.id;
+                currentSettings = await settingsClient.save(currentSettings);
+            }
         }
     } catch (e) {
         console.error('Failed to load models:', e);
@@ -615,8 +686,11 @@ function setupEventListeners() {
     // Swap
     els.swapBtn.addEventListener('click', swapLanguages);
 
-    // Translate
+    // Translate & Cancel
     els.translateBtn.addEventListener('click', translateText);
+    if (els.cancelBtn) {
+        els.cancelBtn.addEventListener('click', () => cancelTranslation());
+    }
 
     // Ctrl+Enter to translate
     els.sourceText.addEventListener('keydown', (e) => {

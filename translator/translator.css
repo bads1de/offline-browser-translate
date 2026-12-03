@@ -666,6 +666,23 @@ body {
     gap: 0.5rem;
 }
 
+.cancel-btn {
+    padding: 0.85rem 1.5rem;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-sm);
+    color: var(--text-primary);
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.cancel-btn:hover {
+    border-color: var(--red);
+    color: var(--red);
+}
+
 .keyboard-hint {
     font-size: 0.78rem;
     color: var(--text-muted);
@@ -787,7 +804,8 @@ body {
         gap: 0.5rem;
     }
 
-    .translate-btn {
+    .translate-btn,
+    .cancel-btn {
         width: 100%;
     }
 }

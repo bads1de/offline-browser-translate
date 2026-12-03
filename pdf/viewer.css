@@ -66,6 +66,62 @@ body {
 #pdfExportBtn { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 #pdfExportBtn:disabled { opacity: .5; cursor: default; }
 
+/* --- search bar & highlights --------------------------------------------- */
+.pdf-search-bar {
+  position: sticky; top: 45px; z-index: 19;
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px;
+  background: var(--toolbar-bg);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.pdf-search-bar input {
+  flex: 1; max-width: 360px; min-width: 140px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--fg);
+  font-size: 13px;
+}
+.pdf-search-bar input:focus { outline: none; border-color: var(--accent); }
+.pdf-search-count { min-width: 56px; color: var(--muted); font-size: 12px; }
+.pdf-search-bar button {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--fg);
+  border-radius: 6px;
+  padding: 4px 9px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.pdf-search-bar button:hover { border-color: var(--accent); }
+
+.pdf-overlay-box.pdf-search-match {
+  outline: 2px solid rgba(234, 179, 8, 0.85);
+  box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.28);
+}
+.pdf-overlay-box.pdf-search-active {
+  outline: 3px solid var(--accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.28);
+  z-index: 5;
+}
+.pdf-para.pdf-search-match {
+  background: rgba(250, 204, 21, 0.14);
+  border-left: 3px solid rgba(234, 179, 8, 0.85);
+  padding-left: 8px;
+  border-radius: 4px;
+}
+.pdf-para.pdf-search-active {
+  background: rgba(37, 99, 235, 0.12);
+  border-left: 3px solid var(--accent);
+  padding-left: 8px;
+  border-radius: 4px;
+}
+.pdf-sheet.pdf-search-active {
+  outline: 3px solid var(--accent);
+}
+
 /* --- banner -------------------------------------------------------------- */
 .pdf-banner { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 13px; background: var(--banner-bg); color: var(--banner-fg); border-bottom: 1px solid var(--border); }
 .pdf-banner button { border: 1px solid var(--border); background: transparent; color: inherit; border-radius: 5px; padding: 3px 8px; cursor: pointer; font-size: 12px; margin-left: auto; }

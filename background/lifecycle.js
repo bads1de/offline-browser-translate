@@ -13,6 +13,7 @@
     const { autoDetectAndSelectModel } = root.LctBgProviders;
     const { CONTENT_SCRIPTS, syncContentScriptRegistration, translatePageInTab,
         translateSelectionInTab, toggleTranslationInTab, translateComposeInTab } = root.LctBgContent;
+    const { PDF_DOCUMENT_URL_PATTERNS, openPdfInViewer } = root.LctBgPdf;
 
 // On browser startup, wipe the translation cache if the user chose the
 // 'session' mode (keep until the browser closes). onStartup fires when the
@@ -50,6 +51,13 @@ browserAPI.runtime.onInstalled.addListener(async () => {
         title: "Translate YouTube captions",
         contexts: ["page"],
         documentUrlPatterns: ["https://www.youtube.com/*", "https://m.youtube.com/*", "https://youtube.com/*"]
+    }, () => { if (browserAPI.runtime.lastError) {} });
+
+    browserAPI.contextMenus.create({
+        id: "translate-pdf",
+        title: "Translate this PDF",
+        contexts: ["page", "frame"],
+        documentUrlPatterns: PDF_DOCUMENT_URL_PATTERNS
     }, () => { if (browserAPI.runtime.lastError) {} });
 
     // Auto-detect and select a model on fresh install (when none is configured yet)
@@ -102,6 +110,15 @@ browserAPI.contextMenus.onClicked.addListener(async (info, tab) => {
             await translateSelectionInTab(tab.id);
         } catch (e) {
             console.error('[Background] Context menu selection translation failed:', e);
+        }
+    } else if (info.menuItemId === "translate-pdf") {
+        const url = (tab && tab.url) || info.pageUrl;
+        if (!url) return;
+
+        try {
+            await openPdfInViewer(url);
+        } catch (e) {
+            console.error('[Background] Context menu PDF translation failed:', e);
         }
     }
 });

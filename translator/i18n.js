@@ -39,8 +39,11 @@ const TRANSLATOR_I18N = {
         // Translate bar & footer
         'translate.label': 'Translate',
         'translate.loading': 'Translating...',
+        'translate.progress': 'Translating... {done}/{total}',
+        'translate.cancel': 'Cancel',
         'footer.privacy': '🔒 All translations stay on your device — powered by your local LLM',
         'toast.copied': 'Copied!',
+        'toast.cancelled': 'Translation cancelled',
 
         // Runtime strings
         'theme.toLight': 'Switch to light theme',
@@ -102,8 +105,11 @@ const TRANSLATOR_I18N = {
         // 翻訳ボタン & フッター
         'translate.label': '翻訳',
         'translate.loading': '翻訳中...',
+        'translate.progress': '翻訳中... {done}/{total}',
+        'translate.cancel': 'キャンセル',
         'footer.privacy': '🔒 すべての翻訳は端末内で処理されます — ローカル LLM で動作',
         'toast.copied': 'コピーしました！',
+        'toast.cancelled': '翻訳をキャンセルしました',
 
         // 実行時に生成される文字列
         'theme.toLight': 'ライトテーマに切り替え',

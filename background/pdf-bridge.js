@@ -8,9 +8,25 @@
 (function (root) {
     'use strict';
     if (root.LctBgPdf) return;
+    const { browserAPI } = root.LctBgCore || {};
 
 // FR-1/NFR-3: hard cap on PDF bytes we park in IndexedDB (100MB).
 const MAX_PDF_BYTES = 100 * 1024 * 1024;
+
+const PDF_DOCUMENT_URL_PATTERNS = [
+    'http://*/*.pdf',
+    'http://*/*.pdf?*',
+    'https://*/*.pdf',
+    'https://*/*.pdf?*',
+    'http://*/*.PDF',
+    'http://*/*.PDF?*',
+    'https://*/*.PDF',
+    'https://*/*.PDF?*',
+    'https://arxiv.org/pdf/*',
+    'http://arxiv.org/pdf/*',
+    'file:///*.pdf',
+    'file:///*.PDF'
+];
 
 // FR-12: HEAD-probe a URL so the popup can show the PDF button on
 // extensionless URLs that serve application/pdf.
@@ -66,5 +82,33 @@ async function fetchPdf(url, requestedName) {
     }
 }
 
-    root.LctBgPdf = { probePdf, fetchPdf };
+function formatPdfOpenError(url, resp) {
+    if (resp && resp.status === 403) {
+        return 'PDF を取得できませんでした (HTTP 403)。Ctrl+S で保存してから下の枠にドロップしてください。';
+    }
+    if (resp && resp.size) {
+        return 'PDF が大きすぎます (100MB 超)。読み込めません。';
+    }
+    if (url.startsWith('file://') && (!resp || !resp.status)) {
+        return 'ローカル PDF へのアクセスが許可されていません。拡張機能の設定で「ファイルの URL へのアクセス」を許可するか、下の枠にファイルをドロップしてください。';
+    }
+    return 'PDF を取得できませんでした: ' + ((resp && resp.error) || 'unknown error');
+}
+
+async function openPdfInViewer(url, requestedName) {
+    if (!url || !/^(https?|file):/i.test(url)) {
+        return { ok: false, error: 'Not a PDF URL' };
+    }
+    const resp = await fetchPdf(url, requestedName);
+    const base = browserAPI.runtime.getURL('pdf/viewer.html');
+    if (resp && resp.ok) {
+        await browserAPI.tabs.create({ url: base + '?id=' + encodeURIComponent(resp.id) });
+        return resp;
+    }
+    const msg = formatPdfOpenError(url, resp);
+    await browserAPI.tabs.create({ url: base + '?error=' + encodeURIComponent(msg) });
+    return resp;
+}
+
+    root.LctBgPdf = { PDF_DOCUMENT_URL_PATTERNS, probePdf, fetchPdf, openPdfInViewer };
 })(typeof self !== 'undefined' ? self : globalThis);
