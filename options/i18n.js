@@ -19,6 +19,7 @@ const OPTIONS_I18N = {
         'nav.translation': 'Translation',
         'nav.autotranslate': 'Auto-Translate',
         'nav.compose': 'Compose Translation',
+        'nav.pdf': 'PDF',
         'nav.performance': 'Performance',
         'nav.output': 'Output',
         'nav.cache': 'Cache',
@@ -104,6 +105,14 @@ const OPTIONS_I18N = {
         'compose.privacy': 'Typing alone never sends anything. Password, OTP, hidden, disabled, and read-only fields are excluded.',
         'compose.cacheNote': 'If translation caching is enabled, translated drafts may also be stored in that local cache.',
         'compose.scopeNote': 'Supports textareas and plain-text contenteditable fields. Rich-text editors offer copy-only fallback.',
+
+        // PDF section
+        'pdf.sectionTitle': '📄 PDF',
+        'pdf.sectionDesc': 'Configure how online PDF links open with Local LLM Translator.',
+        'pdf.autoRedirectTitle': 'Open online PDFs in translator viewer automatically',
+        'pdf.autoRedirectDesc': 'Redirects browser-viewed online PDFs to the translator viewer automatically. Enabling this asks for permission on all websites.',
+        'pdf.downloadNote': 'File downloads (Content-Disposition: attachment) are left alone when supported. On Firefox, URL matching (.pdf and arXiv /pdf/) is used.',
+        'pdf.nativeViewerNote': 'You can always return to the browser\'s built-in viewer from the "Open in built-in viewer" link inside the translator viewer.',
 
         // Performance section
         'performance.sectionTitle': '⚡ Performance',
@@ -233,6 +242,11 @@ const OPTIONS_I18N = {
         'toast.composeDenied': 'Permission denied. Compose translation not enabled',
         'toast.composeEnabled': 'Compose translation enabled. Reload pages to activate',
         'toast.composeDisabled': 'Compose translation disabled',
+        'toast.pdfRedirectDenied': 'Permission denied. PDF auto-redirect not enabled',
+        'toast.pdfRedirectEnabled': 'PDF auto-redirect enabled',
+        'toast.pdfRedirectEnabledUrlFallback': 'PDF auto-redirect enabled (URL pattern mode)',
+        'toast.pdfRedirectDisabled': 'PDF auto-redirect disabled',
+        'toast.pdfRedirectFailed': 'Failed to enable PDF auto-redirect',
         'toast.alreadyInList': 'Already in the list',
         'toast.invalidHostname': 'Enter a hostname like example.com',
         'confirm.clearGlossary': 'Clear all glossary terms?'
@@ -248,6 +262,7 @@ const OPTIONS_I18N = {
         'nav.translation': '翻訳',
         'nav.autotranslate': '自動翻訳',
         'nav.compose': '入力欄翻訳',
+        'nav.pdf': 'PDF',
         'nav.performance': 'パフォーマンス',
         'nav.output': '出力',
         'nav.cache': 'キャッシュ',
@@ -333,6 +348,14 @@ const OPTIONS_I18N = {
         'compose.privacy': '入力中は何も送信されません。パスワード・OTP・hidden・disabled・readonly の欄は除外されます。',
         'compose.cacheNote': '翻訳キャッシュが有効な場合、翻訳された下書きもそのローカルキャッシュに保存されることがあります。',
         'compose.scopeNote': 'textarea とプレーンテキストの contenteditable に対応します。リッチテキスト欄は訳文コピーに退避します。',
+
+        // PDF
+        'pdf.sectionTitle': '📄 PDF',
+        'pdf.sectionDesc': 'オンラインの PDF リンクを Local LLM Translator で自動で開くかどうかを設定します。',
+        'pdf.autoRedirectTitle': 'オンライン PDF を自動で翻訳ビューアで開く',
+        'pdf.autoRedirectDesc': 'ブラウザーで開いたオンライン PDF を自動的に翻訳ビューアへリダイレクトします。有効化時、すべてのウェブサイトでの実行許可を求めます。',
+        'pdf.downloadNote': '対応ブラウザーでは添付ダウンロード（Content-Disposition: attachment）は横取りしません。Firefox 等では URL パターン（.pdf と arXiv /pdf/）で判定します。',
+        'pdf.nativeViewerNote': '翻訳ビューア内の「元の組み込みビューアで開く」リンクから、いつでもブラウザーの組み込みビューアへ戻れます。',
 
         // パフォーマンス
         'performance.sectionTitle': '⚡ パフォーマンス',
@@ -462,6 +485,11 @@ const OPTIONS_I18N = {
         'toast.composeDenied': '権限が拒否されました。入力欄翻訳は有効化されていません',
         'toast.composeEnabled': '入力欄翻訳を有効化しました。ページを再読み込みすると反映されます',
         'toast.composeDisabled': '入力欄翻訳を無効化しました',
+        'toast.pdfRedirectDenied': '権限が拒否されました。PDF 自動リダイレクトは有効化されていません',
+        'toast.pdfRedirectEnabled': 'PDF 自動リダイレクトを有効化しました',
+        'toast.pdfRedirectEnabledUrlFallback': 'PDF 自動リダイレクトを有効化しました（URL パターン判定）',
+        'toast.pdfRedirectDisabled': 'PDF 自動リダイレクトを無効化しました',
+        'toast.pdfRedirectFailed': 'PDF 自動リダイレクトの有効化に失敗しました',
         'toast.alreadyInList': '既にリストに含まれています',
         'toast.invalidHostname': 'example.com のようなホスト名を入力してください',
         'confirm.clearGlossary': 'すべての用語集の項目を消去しますか？'

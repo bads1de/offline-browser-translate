@@ -43,13 +43,37 @@ async function probePdf(url) {
     }
 }
 
+function extractFilenameFromDisposition(header) {
+    if (typeof header !== 'string' || !header) return '';
+    // RFC 5987: filename*=UTF-8''encoded-name.pdf
+    const star = /filename\*\s*=\s*(?:UTF-8|utf-8)''([^;\r\n]+)/i.exec(header);
+    if (star && star[1]) {
+        try {
+            const decoded = decodeURIComponent(star[1].trim().replace(/^["']|["']$/g, ''));
+            const base = decoded.split(/[\\/]/).pop().trim();
+            if (base) return base;
+        } catch (_) {}
+    }
+    const quoted = /filename\s*=\s*"([^"\r\n]+)"/i.exec(header);
+    if (quoted && quoted[1]) {
+        const base = quoted[1].split(/[\\/]/).pop().trim();
+        if (base) return base;
+    }
+    const bare = /filename\s*=\s*([^;\r\n]+)/i.exec(header);
+    if (bare && bare[1]) {
+        const base = bare[1].trim().replace(/^["']|["']$/g, '').split(/[\\/]/).pop().trim();
+        if (base) return base;
+    }
+    return '';
+}
+
 // FR-1: fetch the PDF bytes with the activeTab grant (invoked from the popup
 // click) and park them in IndexedDB for the viewer page. Never send bytes back
 // through the message.
-async function fetchPdf(url, requestedName) {
+async function fetchPdf(url, requestedName, { fromRedirect = false } = {}) {
     try {
         const Pdf = self.LctPdfParagraphs;
-        let likelyPdf = !!(url && Pdf?.isPdfUrl(url));
+        let likelyPdf = !!(fromRedirect && url && /^https?:/i.test(url)) || !!(url && Pdf?.isPdfUrl(url));
         if (url && !likelyPdf) {
             // FR-12: extensionless URL — HEAD probe for application/pdf.
             try {
@@ -74,7 +98,11 @@ async function fetchPdf(url, requestedName) {
         if (!String.fromCharCode(...head).includes('%PDF-')) {
             return { ok: false, status: 0, error: 'Server did not return a PDF file' };
         }
-        const name = requestedName || (url.split('/').pop() || 'document.pdf').split('?')[0];
+        const dispositionName = extractFilenameFromDisposition(
+            resp.headers && typeof resp.headers.get === 'function' ? resp.headers.get('content-disposition') : ''
+        );
+        const urlName = (url.split('/').pop() || 'document.pdf').split('?')[0];
+        const name = requestedName || dispositionName || urlName || 'document.pdf';
         const id = await LctPdfStore.savePdf(new Uint8Array(buf), { url, name });
         return { ok: true, id, size: buf.byteLength };
     } catch (e) {

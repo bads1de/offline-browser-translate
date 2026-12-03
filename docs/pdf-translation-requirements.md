@@ -2,7 +2,7 @@
 
 - 対象: 本リポジトリ (Local LLM Translator / offline-browser-translate v2.0.0)
 - 作成日: 2026-11-18
-- ステータス: **Phase 1 + 訳文オーバーレイ / 訳 PDF 書き出し / FR-12 実装済み (2026-11-19)** — FR-1〜FR-7 / FR-10 / FR-11 / FR-12 (拡張子なし PDF の HEAD 判定) に加え、原文レイアウトへの訳文オーバーレイと画像ベース PDF 書き出し。OCR 等 Phase 3 以降は未着手
+- ステータス: **Phase 1 + Phase 2 ナビゲーション（目次・サムネイル・ページ移動・検索・TXT 書き出し）+ 訳文オーバーレイ / 訳 PDF 書き出し / FR-12 / FR-13 自動リダイレクト（opt-in）実装済み** — OCR 等 Phase 3 残要素は未着手（`docs/pdf-ocr-requirements.md`）
 - 配布形態: **個人利用** (ローカルで `chrome://extensions` に読み込む)。ストア公開は考慮しない
 - 参考: OnlyTranslate（只译, GPL-3.0, 読み流し + 原文併置 + オプショナル版面モデル）、Translate It!（Apache-2.0, PDF Translator: 双語ビュー・OCR・export）、FluentRead（GPL-3.0, 文書翻訳 + TXT/MD/HTML export）、PDFMathTranslate / BabelDOC（AGPL-3.0, レイアウト保持再組版 — **設計の参照のみ、コードは一切流用しない**）、Mozilla pdf.js（Apache-2.0, ビューアの土台）、本リポジトリの `docs/youtube-captions-requirements.md`（同種の要件定義の書式）
 
@@ -291,3 +291,13 @@
 - **表示バグ修正**: `.pdf-empty` 等の `display:flex` が `hidden` 属性を上書きしていた → `[hidden]{display:none!important}` を追加
 - **テスト**: pdf-bbox (9) / pdf-layout (9) / pdf-write (13) を追加。実 99helpers PDF + 実 PLaMo で 58 段落の日本語オーバーレイと 3 ページ書き出し PDF の生成を確認
 - **制限**: 書き出しはラスター (選択可能テキスト + CJK フォント埋め込みは今後の拡張)。原文より長い訳文は縮小 / クリップされうる
+
+## 14. Phase 2/3 ナビゲーション・FR-13 自動リダイレクト実装メモ
+
+- **ページ番号ジャンプ (`pdf/navigation.js` + `pdf/viewer.html|js|css`)**: ツールバーに現在ページ表示・ページ番号直接入力（全角数字・範囲外クランプ対応）・前後ページ移動ボタンを追加。スクロール時に rAF スロットルで現在ページを自動同期
+- **目次・サムネイルサイドバー (`pdf/sidebar.js`)**: `doc.getOutline()` を解決して折りたたみ可能な目次ツリーを構築（目次がない PDF ではサムネイルタブを初期選択）。サムネイルは `IntersectionObserver` と直列キューで可視分のみ遅延描画し、メイン canvas 描画完了時は `drawImage` でコピーして二重レンダリングを回避
+- **FR-13 オンライン PDF 自動リダイレクト（opt-in、既定 OFF） (`background/pdf-redirect.js`, `options/`)**:
+  - `manifest.json` に `declarativeNetRequestWithHostAccess` と `web_accessible_resources`（`pdf/viewer.html`）を追加し、Options の **PDF** セクションから `<all_urls>` 権限付きで有効化可能にした
+  - Chrome 128+ では `condition.responseHeaders` (`content-type: application/pdf*`) と `excludedResponseHeaders` (`content-disposition: *attachment*`) による判定を使用し、非対応ブラウザ（Firefox 等）では `.pdf` および `arxiv.org/pdf/` の URL パターンルールへ自動フォールバックする
+  - ビューアから「元の組み込みビューアで開く」リンクを押した場合は、`updateSessionRules` で対象 URL に対する `priority: 100` の `allow` セッションルールを登録してから開くことでリダイレクトループを防ぐ
+- **テスト**: `tests/pdf-navigation-test.mjs` / `tests/pdf-redirect-test.mjs` / `tests/pdf-viewer-wiring-test.mjs` を追加・拡張して検証済み

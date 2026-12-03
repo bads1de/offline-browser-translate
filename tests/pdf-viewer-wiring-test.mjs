@@ -24,9 +24,13 @@ console.log('PDF viewer wiring:');
 
 // 1. HTML script load order & UI controls
 const helpersScriptIdx = html.indexOf('../pdf/viewer-helpers.js');
+const navScriptIdx = html.indexOf('../pdf/navigation.js');
+const sidebarScriptIdx = html.indexOf('../pdf/sidebar.js');
 const viewerModuleIdx = html.indexOf('viewer.js');
 check('viewer.html loads ../pdf/viewer-helpers.js before viewer.js',
     helpersScriptIdx !== -1 && viewerModuleIdx !== -1 && helpersScriptIdx < viewerModuleIdx);
+check('viewer.html loads ../pdf/navigation.js before ../pdf/sidebar.js and viewer.js',
+    navScriptIdx !== -1 && sidebarScriptIdx !== -1 && navScriptIdx < sidebarScriptIdx && sidebarScriptIdx < viewerModuleIdx);
 
 for (const id of [
     'pdfExportTxtBtn',
@@ -36,17 +40,37 @@ for (const id of [
     'pdfSearchCount',
     'pdfSearchPrev',
     'pdfSearchNext',
-    'pdfSearchClose'
+    'pdfSearchClose',
+    'pdfSidebarToggle',
+    'pdfPageNav',
+    'pdfPagePrev',
+    'pdfPageInput',
+    'pdfPageTotal',
+    'pdfPageNext',
+    'pdfWorkspace',
+    'pdfSidebar',
+    'pdfTabOutline',
+    'pdfTabThumbnails',
+    'pdfOutlinePanel',
+    'pdfThumbPanel',
+    'pdfSidebarClose'
 ]) {
     check(`viewer.html has #${id}`, html.includes(`id="${id}"`));
 }
 
-// 2. viewer.js wiring to LctPdfViewerHelpers
+// 2. viewer.js wiring to LctPdfViewerHelpers, LctPdfNavigation, LctPdfSidebar
 check('viewer.js references window.LctPdfViewerHelpers', /window\.LctPdfViewerHelpers/.test(js));
+check('viewer.js references window.LctPdfNavigation', /window\.LctPdfNavigation/.test(js));
+check('viewer.js references window.LctPdfSidebar', /window\.LctPdfSidebar/.test(js));
 check('viewer.js calls pickNextChunk', /\.pickNextChunk\s*\(/.test(js));
 check('viewer.js calls buildExportFilename', /\.buildExportFilename\s*\(/.test(js));
 check('viewer.js calls formatPagesAsText', /\.formatPagesAsText\s*\(/.test(js));
 check('viewer.js calls findParagraphMatches', /\.findParagraphMatches\s*\(/.test(js));
+check('viewer.js calls extractRedirectUrl', /\.extractRedirectUrl\s*\(/.test(js));
+check('viewer.js calls parsePageJump', /\.parsePageJump\s*\(/.test(js));
+check('viewer.js calls resolveOutline', /\.resolveOutline\s*\(/.test(js));
+check('viewer.js sends FETCH_PDF with fromRedirect', /fromRedirect\s*:\s*true/.test(js));
+check('viewer.js sends OPEN_ORIGINAL_PDF', /OPEN_ORIGINAL_PDF/.test(js));
 check('viewer.js no longer hardcodes -ja.pdf', !js.includes("'-ja.pdf'") && !js.includes('"-ja.pdf"'));
 check('viewer.js handles ?error= query parameter in init()', /params\.get\(['"]error['"]\)/.test(js));
 check('activateMatch checks pending state and bbox for box visibility',
@@ -58,8 +82,19 @@ check('openDoc clears previous banner via hideBanner()',
 check('syncSearchBarOffset tracks .pdf-toolbar offsetHeight',
     /function syncSearchBarOffset[\s\S]*?\.pdf-toolbar[\s\S]*?offsetHeight/.test(js));
 
-// 3. viewer.css search styles
-for (const cls of ['.pdf-search-bar', '.pdf-search-match', '.pdf-search-active']) {
+// 3. viewer.css search & navigation/sidebar styles
+for (const cls of [
+    '.pdf-search-bar',
+    '.pdf-search-match',
+    '.pdf-search-active',
+    '.pdf-icon-btn',
+    '.pdf-page-nav',
+    '.pdf-workspace',
+    '.pdf-sidebar',
+    '.pdf-outline-list',
+    '.pdf-thumb-grid',
+    '.pdf-thumb-item'
+]) {
     check(`viewer.css defines ${cls}`, css.includes(cls));
 }
 

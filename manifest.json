@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Local LLM Translator",
-  "version": "2.2.4",
+  "version": "2.2.5",
   "description": "Privacy-focused translation using local LLMs (Ollama, LMStudio, or any OpenAI-compatible server such as llama.cpp). Your data never leaves your machine.",
   "permissions": [
     "activeTab",
     "storage",
     "scripting",
-    "contextMenus"
+    "contextMenus",
+    "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
     "http://localhost/*"
@@ -17,7 +18,7 @@
     "extension_pages": "script-src 'self'; object-src 'self'"
   },
   "web_accessible_resources": [{
-    "resources": ["icons/icon48.png"],
+    "resources": ["icons/icon48.png", "pdf/viewer.html"],
     "matches": ["<all_urls>"]
   }],
   "action": {
@@ -45,6 +46,7 @@
       "background/content-injection.js",
       "background/captions-bridge.js",
       "background/pdf-bridge.js",
+      "background/pdf-redirect.js",
       "background/messages.js",
       "background/lifecycle.js",
       "background/entry.js"

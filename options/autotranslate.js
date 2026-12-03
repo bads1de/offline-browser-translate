@@ -28,7 +28,7 @@ async function applyAllSitesFeature(settingKey, enabled) {
 
     // Only hand the permission back when nothing else is still using it.
     if (!enabled && !currentSettings.floatingButton && !currentSettings.autoTranslatePages
-        && !currentSettings.composeTranslationEnabled) {
+        && !currentSettings.composeTranslationEnabled && !currentSettings.pdfAutoRedirect) {
         try {
             await browserAPI.permissions.remove({ origins: ['<all_urls>'] });
         } catch (e) {
@@ -111,6 +111,10 @@ browserAPI.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes.settings) return;
     const updated = changes.settings.newValue;
     if (!updated) return;
+    if (typeof updated.pdfAutoRedirect === 'boolean' && elements.pdfAutoRedirect) {
+        currentSettings.pdfAutoRedirect = updated.pdfAutoRedirect;
+        elements.pdfAutoRedirect.checked = updated.pdfAutoRedirect;
+    }
     const sites = updated.autoTranslateNeverSites;
     if (!Array.isArray(sites)) return;
     const current = currentSettings.autoTranslateNeverSites || [];
@@ -147,6 +151,53 @@ document.addEventListener('DOMContentLoaded', () => {
             ? t('toast.composeEnabled')
             : t('toast.composeDisabled'));
     });
+
+    if (elements.pdfAutoRedirect) {
+        elements.pdfAutoRedirect.addEventListener('change', async (e) => {
+            const enabled = e.target.checked;
+            if (enabled) {
+                const granted = await browserAPI.permissions.request({ origins: ['<all_urls>'] });
+                if (!granted) {
+                    elements.pdfAutoRedirect.checked = false;
+                    showToast(t('toast.pdfRedirectDenied'), 'error');
+                    return;
+                }
+            }
+
+            currentSettings.pdfAutoRedirect = enabled;
+            currentSettings = await settingsClient.save(currentSettings);
+            const syncRes = await browserAPI.runtime.sendMessage({ type: 'SYNC_PDF_REDIRECT' });
+
+            if (enabled && (!syncRes || !syncRes.ok)) {
+                currentSettings.pdfAutoRedirect = false;
+                currentSettings = await settingsClient.save(currentSettings);
+                elements.pdfAutoRedirect.checked = false;
+                if (!currentSettings.floatingButton && !currentSettings.autoTranslatePages
+                    && !currentSettings.composeTranslationEnabled) {
+                    try { await browserAPI.permissions.remove({ origins: ['<all_urls>'] }); } catch (_) {}
+                }
+                showToast(t('toast.pdfRedirectFailed'), 'error');
+                return;
+            }
+
+            if (!enabled && !currentSettings.floatingButton && !currentSettings.autoTranslatePages
+                && !currentSettings.composeTranslationEnabled) {
+                try {
+                    await browserAPI.permissions.remove({ origins: ['<all_urls>'] });
+                } catch (err) {
+                    // Permission may already be absent
+                }
+            }
+
+            if (!enabled) {
+                showToast(t('toast.pdfRedirectDisabled'));
+            } else if (syncRes && syncRes.mode === 'url-pattern') {
+                showToast(t('toast.pdfRedirectEnabledUrlFallback'));
+            } else {
+                showToast(t('toast.pdfRedirectEnabled'));
+            }
+        });
+    }
 
     elements.floatingButton.addEventListener('change', async (e) => {
         const enabled = e.target.checked;

@@ -33,6 +33,9 @@
                 <li><a href="#section-compose" class="nav-link" data-section="section-compose">
                         <span class="nav-icon">文</span> <span data-i18n="nav.compose">Compose Translation</span>
                     </a></li>
+                <li><a href="#section-pdf" class="nav-link" data-section="section-pdf">
+                        <span class="nav-icon">📄</span> <span data-i18n="nav.pdf">PDF</span>
+                    </a></li>
                 <li><a href="#section-performance" class="nav-link" data-section="section-performance">
                         <span class="nav-icon">⚡</span> <span data-i18n="nav.performance">Performance</span>
                     </a></li>
@@ -397,6 +400,38 @@
                             Supports textareas and plain-text contenteditable fields. Rich-text editors offer copy-only fallback.
                         </p>
                     </div>
+                </section>
+
+                <!-- PDF Settings -->
+                <section class="settings-section" id="section-pdf">
+                    <div class="section-header">
+                        <h2 data-i18n="pdf.sectionTitle">📄 PDF</h2>
+                        <p class="section-description" data-i18n="pdf.sectionDesc">
+                            Configure how online PDF links open with Local LLM Translator.
+                        </p>
+                    </div>
+
+                    <div class="toggle-card">
+                        <div class="toggle-card-header">
+                            <div>
+                                <div class="toggle-card-title" data-i18n="pdf.autoRedirectTitle">Open online PDFs in translator viewer automatically</div>
+                                <div class="toggle-card-desc" data-i18n="pdf.autoRedirectDesc">
+                                    Redirects browser-viewed online PDFs to the translator viewer automatically. Enabling this asks for permission on all websites.
+                                </div>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" id="pdfAutoRedirect">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <p class="hint" data-i18n="pdf.downloadNote">
+                        File downloads (Content-Disposition: attachment) are left alone when supported. On Firefox, URL matching (.pdf and arXiv /pdf/) is used.
+                    </p>
+                    <p class="hint" data-i18n="pdf.nativeViewerNote">
+                        You can always return to the browser's built-in viewer from the "Open in built-in viewer" link inside the translator viewer.
+                    </p>
                 </section>
 
                 <!-- Performance Settings -->

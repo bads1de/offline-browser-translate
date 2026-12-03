@@ -106,6 +106,7 @@ const elements = {
     composeTargetLanguageTriggerLabel: document.getElementById('composeTargetLanguageTriggerLabel'),
     composeTargetLanguageMenu: document.getElementById('composeTargetLanguageMenu'),
     composeTargetLanguageList: document.getElementById('composeTargetLanguageList'),
+    pdfAutoRedirect: document.getElementById('pdfAutoRedirect'),
     neverLanguagePickerEl: document.getElementById('neverLanguagePickerEl'),
     neverLanguageTrigger: document.getElementById('neverLanguageTrigger'),
     neverLanguageTriggerLabel: document.getElementById('neverLanguageTriggerLabel'),
@@ -530,6 +531,9 @@ function applySettingsToUI() {
     composeSourceLanguagePicker.setValue(currentSettings.composeSourceLanguage || 'auto');
     composeTargetLanguagePicker.setValue(currentSettings.composeTargetLanguage || 'en');
     updateComposeVisibility();
+    if (elements.pdfAutoRedirect) {
+        elements.pdfAutoRedirect.checked = !!currentSettings.pdfAutoRedirect;
+    }
     renderAutoTranslateLists();
 
     // Pickers constructed before the saved UI language was resolved painted
@@ -586,6 +590,7 @@ async function saveCurrentSettings() {
         composeTranslationEnabled: elements.composeTranslationEnabled.checked,
         composeSourceLanguage: composeSourceLanguagePicker.getValue(),
         composeTargetLanguage: composeTargetLanguagePicker.getValue(),
+        pdfAutoRedirect: elements.pdfAutoRedirect ? elements.pdfAutoRedirect.checked : false,
         // Merge in this session's prompt edits, keyed by the format each one belongs to.
         customPrompts: { ...currentSettings.customPrompts, ...promptDrafts }
     };

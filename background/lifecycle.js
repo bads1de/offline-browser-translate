@@ -9,11 +9,22 @@
     'use strict';
     if (root.LctBgLifecycle) return;
     const { browserAPI, debugLog } = root.LctBgCore;
-    const { getSettings } = root.LctBgSettings;
+    const { getSettings, saveSettings } = root.LctBgSettings;
     const { autoDetectAndSelectModel } = root.LctBgProviders;
     const { CONTENT_SCRIPTS, syncContentScriptRegistration, translatePageInTab,
         translateSelectionInTab, toggleTranslationInTab, translateComposeInTab } = root.LctBgContent;
     const { PDF_DOCUMENT_URL_PATTERNS, openPdfInViewer } = root.LctBgPdf;
+
+async function syncPdfRedirectSafe() {
+    const redirectMod = root.LctBgPdfRedirect;
+    if (redirectMod && typeof redirectMod.syncPdfRedirectRules === 'function') {
+        try {
+            await redirectMod.syncPdfRedirectRules();
+        } catch (e) {
+            debugLog('[Background] PDF redirect rule sync failed:', e);
+        }
+    }
+}
 
 // On browser startup, wipe the translation cache if the user chose the
 // 'session' mode (keep until the browser closes). onStartup fires when the
@@ -28,6 +39,7 @@ browserAPI.runtime.onStartup.addListener(async () => {
     } catch (e) {
         // Best-effort; a failed clear just leaves the previous session's cache.
     }
+    await syncPdfRedirectSafe();
 });
 // ============================================================================
 // Context Menu
@@ -66,7 +78,25 @@ browserAPI.runtime.onInstalled.addListener(async () => {
     // Re-register content script auto-injection if a feature still needs it.
     // registerContentScripts() registrations are cleared on extension update/reinstall.
     await syncContentScriptRegistration();
+    await syncPdfRedirectSafe();
 });
+
+if (browserAPI.permissions && browserAPI.permissions.onRemoved
+    && typeof browserAPI.permissions.onRemoved.addListener === 'function') {
+    browserAPI.permissions.onRemoved.addListener(async (permissions) => {
+        const origins = (permissions && permissions.origins) || [];
+        if (!origins.includes('<all_urls>')) return;
+        try {
+            const settings = await getSettings();
+            if (settings && settings.pdfAutoRedirect && typeof saveSettings === 'function') {
+                await saveSettings({ pdfAutoRedirect: false });
+            }
+        } catch (e) {
+            debugLog('[Background] Failed to reset pdfAutoRedirect on permission removal:', e);
+        }
+        await syncPdfRedirectSafe();
+    });
+}
 
 browserAPI.contextMenus.onClicked.addListener(async (info, tab) => {
     if (info.menuItemId === "translate-page") {

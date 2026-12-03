@@ -55,7 +55,8 @@ const DEFAULT_SETTINGS = {
     youtubeCaptionMode: 'replace', // 'replace': translated line only / 'bilingual': original + translation
     composeTranslationEnabled: false,
     composeSourceLanguage: 'auto',
-    composeTargetLanguage: 'en'
+    composeTargetLanguage: 'en',
+    pdfAutoRedirect: false
 };
 
 // Export for the other classic scripts. The background worker shares this

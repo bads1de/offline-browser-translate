@@ -23,6 +23,8 @@ const P = window.LctPdfParagraphs;
 const Layout = window.LctPdfLayout;
 const PdfWrite = window.LctPdfWrite;
 const Helpers = window.LctPdfViewerHelpers;
+const Nav = window.LctPdfNavigation;
+const Sidebar = window.LctPdfSidebar;
 const store = window.LctPdfStore;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (localStorage.getItem('lctPdfDebug') === '1') console.log('[pdf-viewer]', ...a); };
@@ -50,6 +52,10 @@ const state = {
     settings: null,
     mode: 'overlay',
     scale: 1,
+    currentPage: 1,
+    sidebar: null,
+    scrollTicking: false,
+    redirected: false,
     observer: null,
     resizeTimer: null,
     searchQuery: '',
@@ -69,12 +75,20 @@ async function init() {
     const params = new URLSearchParams(location.search);
     const errParam = params.get('error');
     if (errParam) showBanner('error', errParam);
+
+    const redirectUrl = Nav ? Nav.extractRedirectUrl(location.search) : null;
+    if (redirectUrl) {
+        await handleRedirectLanding(redirectUrl);
+        return;
+    }
+
     const id = params.get('id');
+    const redirected = params.get('redirected') === '1';
     if (!id) { showEmpty(); return; }
     try {
         const rec = await store.loadPdf(id);
         if (!rec) { showBanner('error', 'PDF が見つかりません。もう一度開いてください。'); showEmpty(); return; }
-        await openDoc(rec.bytes, { name: rec.name || '', url: rec.url || '' });
+        await openDoc(rec.bytes, { name: rec.name || '', url: rec.url || '', redirected });
     } catch (e) {
         showBanner('error', 'PDF を読み込めませんでした: ' + (e && e.message || e));
         showEmpty();
@@ -108,15 +122,233 @@ function setupToolbar() {
     $('pdfCancelBtn').addEventListener('click', cancelTranslation);
     $('pdfExportTxtBtn').addEventListener('click', exportTxt);
     $('pdfExportBtn').addEventListener('click', exportPdf);
+    $('pdfOriginalLink').addEventListener('click', e => {
+        if (!hasExt || !state.meta.url || !/^https?:/i.test(state.meta.url)) return;
+        e.preventDefault();
+        openOriginalInBrowser(state.meta.url, { sameTab: false });
+    });
+    setupSidebar();
+    setupPageNav();
     setupSearch();
+    syncLayoutOffsets();
     window.addEventListener('resize', () => {
         clearTimeout(state.resizeTimer);
         state.resizeTimer = setTimeout(() => {
-            if (!$('pdfSearchBar').hidden) syncSearchBarOffset();
+            syncLayoutOffsets();
             markUnrendered();
             renderVisible();
         }, 200);
     });
+}
+
+function syncLayoutOffsets() {
+    const toolbar = document.querySelector('.pdf-toolbar');
+    const bar = $('pdfSearchBar');
+    if (toolbar && bar && !bar.hidden) syncSearchBarOffset();
+    const toolbarH = toolbar ? toolbar.offsetHeight : 0;
+    const searchH = (bar && !bar.hidden) ? bar.offsetHeight : 0;
+    const total = toolbarH + searchH;
+    document.documentElement.style.setProperty('--pdf-header-offset', total + 'px');
+    document.documentElement.style.setProperty('--pdf-scroll-offset', (total + 12) + 'px');
+}
+
+function setupSidebar() {
+    if (!Sidebar) return;
+    state.sidebar = Sidebar.createSidebar({
+        els: {
+            sidebar: $('pdfSidebar'),
+            toggleBtn: $('pdfSidebarToggle'),
+            closeBtn: $('pdfSidebarClose'),
+            tabOutline: $('pdfTabOutline'),
+            tabThumbs: $('pdfTabThumbnails'),
+            outlinePanel: $('pdfOutlinePanel'),
+            thumbPanel: $('pdfThumbPanel')
+        },
+        onSelectPage: pageNum => goToPage(pageNum),
+        onToggle: () => {
+            markUnrendered();
+            renderVisible();
+        },
+        renderThumbnail: renderPageThumbnail
+    });
+}
+
+async function renderPageThumbnail(pageObj, canvas, width, height) {
+    if (!pageObj || !canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    canvas.width = width;
+    canvas.height = height;
+    if (pageObj.rendered && pageObj.canvas && pageObj.canvas.width > 0) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(pageObj.canvas, 0, 0, width, height);
+        return;
+    }
+    const scale = width / pageObj.vp.width;
+    const viewport = pageObj.page.getViewport({ scale });
+    const tmp = document.createElement('canvas');
+    tmp.width = width;
+    tmp.height = height;
+    await pageObj.page.render({ canvasContext: tmp.getContext('2d'), viewport }).promise;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(tmp, 0, 0, width, height);
+}
+
+function setupPageNav() {
+    const input = $('pdfPageInput');
+    $('pdfPagePrev').addEventListener('click', () => goToPage(state.currentPage - 1));
+    $('pdfPageNext').addEventListener('click', () => goToPage(state.currentPage + 1));
+
+    const commitInput = () => {
+        if (!state.pages.length || !Nav) return;
+        const parsed = Nav.parsePageJump(input.value, state.pages.length);
+        if (parsed === null) {
+            input.value = String(state.currentPage);
+            return;
+        }
+        goToPage(parsed);
+    };
+
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            commitInput();
+            input.blur();
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            input.value = String(state.currentPage);
+            input.blur();
+        }
+    });
+    input.addEventListener('change', commitInput);
+    input.addEventListener('blur', () => {
+        if (state.pages.length && input.value.trim() !== String(state.currentPage)) {
+            commitInput();
+        }
+    });
+    input.addEventListener('focus', () => input.select());
+
+    window.addEventListener('scroll', () => {
+        if (!state.doc || !state.pages.length || state.scrollTicking) return;
+        state.scrollTicking = true;
+        requestAnimationFrame(() => {
+            state.scrollTicking = false;
+            if (!state.doc || !state.pages.length) return;
+            const anchor = getAnchorPageNumber();
+            if (anchor !== state.currentPage) updateCurrentPageUI(anchor);
+        });
+    }, { passive: true });
+}
+
+function updateCurrentPageUI(pageNum) {
+    const total = state.pages.length;
+    if (!total) return;
+    const n = Math.min(total, Math.max(1, Math.floor(Number(pageNum) || 1)));
+    state.currentPage = n;
+    $('pdfPagePrev').disabled = n <= 1;
+    $('pdfPageNext').disabled = n >= total;
+    const input = $('pdfPageInput');
+    if (document.activeElement !== input) {
+        input.value = String(n);
+    }
+    if (state.sidebar) state.sidebar.setActivePage(n);
+}
+
+function goToPage(pageNumber, { behavior = 'smooth' } = {}) {
+    const total = state.pages.length;
+    if (!total) return;
+    const n = Math.min(total, Math.max(1, Math.floor(Number(pageNumber) || 1)));
+    const pageObj = state.pages[n - 1];
+    if (!pageObj) return;
+    renderPage(pageObj);
+    if (pageObj.el && typeof pageObj.el.scrollIntoView === 'function') {
+        pageObj.el.scrollIntoView({ behavior, block: 'start' });
+    }
+    updateCurrentPageUI(n);
+}
+
+function setOriginalLink(url, redirected) {
+    const link = $('pdfOriginalLink');
+    if (!link) return;
+    if (url && /^https?:/.test(url)) {
+        link.href = url;
+        link.textContent = redirected ? '元の組み込みビューアで開く' : '元の PDF';
+        link.hidden = false;
+    } else {
+        link.hidden = true;
+    }
+}
+
+async function openOriginalInBrowser(url, { sameTab = false } = {}) {
+    if (!url || !/^https?:/i.test(url)) return;
+    if (!hasExt) {
+        if (sameTab) location.href = url;
+        else window.open(url, '_blank', 'noopener');
+        return;
+    }
+    try {
+        const resp = await browserAPI.runtime.sendMessage({
+            type: 'OPEN_ORIGINAL_PDF',
+            url,
+            sameTab
+        });
+        if (!resp || !resp.ok) {
+            if (sameTab) location.href = url;
+            else window.open(url, '_blank', 'noopener');
+        }
+    } catch (_) {
+        if (sameTab) location.href = url;
+        else window.open(url, '_blank', 'noopener');
+    }
+}
+
+async function handleRedirectLanding(redirectUrl) {
+    state.meta = { name: '', url: redirectUrl };
+    state.redirected = true;
+    setOriginalLink(redirectUrl, true);
+    if (!hasExt) {
+        showBanner('error', '拡張機能の外ではリダイレクトされた PDF を読み込めません。');
+        return;
+    }
+    setProgressText('PDF を取得しています…');
+    $('pdfProgress').hidden = false;
+    $('pdfStartBtn').hidden = true;
+    $('pdfCancelBtn').hidden = true;
+    try {
+        const resp = await browserAPI.runtime.sendMessage({
+            type: 'FETCH_PDF',
+            url: redirectUrl,
+            fromRedirect: true
+        });
+        if (!resp || !resp.ok || !resp.id) {
+            const err = (resp && resp.error) || 'unknown error';
+            showBanner('error', 'PDF を取得できませんでした: ' + err, {
+                label: '元のページをそのまま開く',
+                onClick: () => openOriginalInBrowser(redirectUrl, { sameTab: true })
+            });
+            $('pdfProgress').hidden = true;
+            return;
+        }
+        history.replaceState(null, '', '?id=' + encodeURIComponent(resp.id) + '&redirected=1');
+        const rec = await store.loadPdf(resp.id);
+        if (!rec) {
+            showBanner('error', 'PDF が見つかりません。もう一度開いてください。', {
+                label: '元のページをそのまま開く',
+                onClick: () => openOriginalInBrowser(redirectUrl, { sameTab: true })
+            });
+            $('pdfProgress').hidden = true;
+            return;
+        }
+        await openDoc(rec.bytes, { name: rec.name || '', url: rec.url || redirectUrl, redirected: true });
+    } catch (e) {
+        showBanner('error', 'PDF を取得できませんでした: ' + ((e && e.message) || e), {
+            label: '元のページをそのまま開く',
+            onClick: () => openOriginalInBrowser(redirectUrl, { sameTab: true })
+        });
+        $('pdfProgress').hidden = true;
+    }
 }
 
 function applyMode(mode, silent) {
@@ -185,8 +417,10 @@ function showEmpty() {
     $('pdfEmpty').hidden = false;
     $('pdfPages').hidden = true;
     $('pdfProgress').hidden = true;
+    $('pdfPageNav').hidden = true;
     $('pdfTitle').textContent = 'PDF 翻訳';
     $('pdfOriginalLink').hidden = true;
+    if (state.sidebar) state.sidebar.clear();
 }
 
 function showBanner(kind, message, action) {
@@ -238,13 +472,14 @@ async function openDoc(bytes, meta) {
     hideBanner();
     state.doc = null; state.pages = []; state.paraMap = new Map(); state.totalParas = 0;
     state.generation++; state.translating = false;
+    state.currentPage = 1;
+    state.redirected = !!(meta && meta.redirected);
     $('pdfPages').innerHTML = '';
     $('pdfEmpty').hidden = true;
     $('pdfPages').hidden = false;
     state.meta = meta;
     $('pdfTitle').textContent = meta.name || 'PDF';
-    const link = $('pdfOriginalLink');
-    if (meta.url && /^https?:/.test(meta.url)) { link.href = meta.url; link.hidden = false; } else link.hidden = true;
+    setOriginalLink(meta.url, state.redirected);
     setProgressText('PDF を読み込んでいます…');
     $('pdfProgress').hidden = false;
     $('pdfStartBtn').hidden = true;
@@ -266,7 +501,7 @@ async function openDoc(bytes, meta) {
     state.doc = doc;
     try { await buildPages(doc); }
     catch (e) { showBanner('error', 'ページの処理に失敗しました: ' + ((e && e.message) || e)); }
-    afterLoad();
+    await afterLoad();
 }
 
 function positionBox(box, bbox, vp) {
@@ -347,7 +582,26 @@ async function buildPages(doc) {
     }
 }
 
-function afterLoad() {
+async function afterLoad() {
+    let outline = [];
+    if (state.doc && typeof state.doc.getOutline === 'function' && Nav) {
+        try {
+            const rawOutline = await state.doc.getOutline();
+            outline = await Nav.resolveOutline(rawOutline, state.doc, state.pages.length);
+        } catch (e) {
+            dbg('getOutline failed:', e && e.message);
+            outline = [];
+        }
+    }
+    if (state.sidebar) state.sidebar.setDocument(state.pages, outline);
+    if (state.pages.length) {
+        $('pdfPageNav').hidden = false;
+        $('pdfPageTotal').textContent = '/ ' + state.pages.length;
+        updateCurrentPageUI(1);
+    } else {
+        $('pdfPageNav').hidden = true;
+    }
+    syncLayoutOffsets();
     applyMode(state.mode, true);
     setupObserver();
     updateProgressUI();
@@ -408,6 +662,7 @@ async function renderPage(p) {
         p.ctx.drawImage(tmp, 0, 0);
         p.rendered = true;
         layoutOverlay(p);
+        if (state.sidebar) state.sidebar.syncThumbnailFromMain(p);
     } catch (e) {
         if (e && e.name === 'RenderingCancelledException') return;
         dbg('render failed for page', p.i, e && e.message);
@@ -500,7 +755,7 @@ function syncSearchBarOffset() {
 function openSearch() {
     const bar = $('pdfSearchBar');
     bar.hidden = false;
-    syncSearchBarOffset();
+    syncLayoutOffsets();
     const input = $('pdfSearchInput');
     input.focus();
     input.select();
@@ -510,6 +765,7 @@ function openSearch() {
 function closeSearch() {
     const bar = $('pdfSearchBar');
     if (bar) bar.hidden = true;
+    syncLayoutOffsets();
     const input = $('pdfSearchInput');
     if (input) input.value = '';
     const count = $('pdfSearchCount');

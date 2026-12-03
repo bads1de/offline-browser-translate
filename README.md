@@ -176,6 +176,7 @@ Whole-segment matches take priority over the translation cache, and loading or c
 │   ├── content-injection.js # Content script registration, entry points
 │   ├── captions-bridge.js # YouTube caption bridge
 │   ├── pdf-bridge.js  # PDF probe/fetch
+│   ├── pdf-redirect.js # Optional PDF auto-redirect (opt-in)
 │   ├── messages.js    # Runtime message router
 │   └── lifecycle.js   # Install, context menu, shortcuts
 ├── content/           # Content script fragments (loaded in order)
@@ -201,6 +202,9 @@ Whole-segment matches take priority over the translation cache, and loading or c
 ├── pdf/               # PDF translation viewer
 │   ├── viewer.html    # Viewer page (drop zone, toolbar, progress)
 │   ├── viewer.js      # pdf.js wiring, translation queue, modes
+│   ├── navigation.js  # Page jump parsing, outline resolution, redirect URL helper
+│   ├── sidebar.js     # Outline tree and lazy thumbnail sidebar
+│   ├── viewer-helpers.js # Pure viewer helpers (queue priority, search, export)
 │   ├── viewer.css     # Viewer styles
 │   ├── layout.js      # CJK wrapping + fit-to-box font sizing
 │   ├── pdf-write.js   # Dependency-free JPEG-per-page PDF writer

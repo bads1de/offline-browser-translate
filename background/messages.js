@@ -18,6 +18,7 @@
     const { syncContentScriptRegistration } = root.LctBgContent;
     const { getPlayerCaptionsFromPage, captureCaptionsViaPlayer, fetchTimedtextInPage } = root.LctBgCaptions;
     const { probePdf, fetchPdf } = root.LctBgPdf;
+    const { syncPdfRedirectRules, openOriginalPdf } = root.LctBgPdfRedirect || {};
 
 browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // console.log('[Background] Received message:', message.type);
@@ -129,7 +130,26 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     // FR-1: fetch the PDF bytes with the activeTab grant (invoked
                     // from the popup click) and park them in IndexedDB for the
                     // viewer page. Never send bytes back through the message.
-                    sendResponse(await fetchPdf(message.url, message.name));
+                    sendResponse(await fetchPdf(message.url, message.name, { fromRedirect: !!message.fromRedirect }));
+                    break;
+                }
+
+                case 'SYNC_PDF_REDIRECT': {
+                    if (typeof syncPdfRedirectRules === 'function') {
+                        sendResponse(await syncPdfRedirectRules());
+                    } else {
+                        sendResponse({ ok: false, enabled: false, mode: 'unsupported' });
+                    }
+                    break;
+                }
+
+                case 'OPEN_ORIGINAL_PDF': {
+                    if (typeof openOriginalPdf === 'function') {
+                        const tabId = sender && sender.tab && sender.tab.id;
+                        sendResponse(await openOriginalPdf(message.url, { tabId, sameTab: !!message.sameTab }));
+                    } else {
+                        sendResponse({ ok: false, error: 'Redirect module unavailable' });
+                    }
                     break;
                 }
 

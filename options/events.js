@@ -65,8 +65,9 @@ function setupEventListeners() {
         activePromptFormat = null;
         currentSettings = await settingsClient.save(currentSettings);
         await browserAPI.runtime.sendMessage({ type: 'SYNC_CONTENT_SCRIPT' });
+        await browserAPI.runtime.sendMessage({ type: 'SYNC_PDF_REDIRECT' });
         if (!currentSettings.floatingButton && !currentSettings.autoTranslatePages
-            && !currentSettings.composeTranslationEnabled) {
+            && !currentSettings.composeTranslationEnabled && !currentSettings.pdfAutoRedirect) {
             try {
                 await browserAPI.permissions.remove({ origins: ['<all_urls>'] });
             } catch (e) {

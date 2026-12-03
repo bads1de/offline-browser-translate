@@ -32,6 +32,7 @@ if (typeof importScripts === 'function') {
         '/background/content-injection.js',
         '/background/captions-bridge.js',
         '/background/pdf-bridge.js',
+        '/background/pdf-redirect.js',
         '/background/messages.js',
         '/background/lifecycle.js'
     );
