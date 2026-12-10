@@ -58,15 +58,26 @@ function needsContentScript(settings) {
 async function syncContentScriptRegistration() {
     const settings = await getSettings();
     if (needsContentScript(settings)) {
+        const scriptDef = {
+            id: CONTENT_SCRIPT_ID,
+            matches: ['http://*/*', 'https://*/*'],
+            js: CONTENT_SCRIPTS,
+            runAt: 'document_idle'
+        };
         try {
-            await browserAPI.scripting.registerContentScripts([{
-                id: CONTENT_SCRIPT_ID,
-                matches: ['http://*/*', 'https://*/*'],
-                js: CONTENT_SCRIPTS,
-                runAt: 'document_idle'
-            }]);
+            await browserAPI.scripting.registerContentScripts([scriptDef]);
         } catch (e) {
-            // Already registered — not an error
+            // Already registered — update so the registered file list stays current.
+            try {
+                if (typeof browserAPI.scripting.updateContentScripts === 'function') {
+                    await browserAPI.scripting.updateContentScripts([scriptDef]);
+                } else {
+                    await browserAPI.scripting.unregisterContentScripts({ ids: [CONTENT_SCRIPT_ID] });
+                    await browserAPI.scripting.registerContentScripts([scriptDef]);
+                }
+            } catch (_) {
+                // Best-effort update
+            }
         }
         return true;
     }
@@ -88,17 +99,27 @@ async function syncContentScriptRegistration() {
 
 // Resolve 'auto' into the language the page declares, so the model gets a real
 // source language instead of guessing.
-async function detectTabLanguage(tabId) {
+async function detectTabLanguage(tabId, frameId) {
+    const readLangFunc = () => {
+        const htmlLang = document.documentElement.lang || document.querySelector('html')?.getAttribute('lang');
+        if (htmlLang) return htmlLang.split('-')[0].toLowerCase();
+        const metaLang = document.querySelector('meta[http-equiv="content-language"]')?.getAttribute('content');
+        if (metaLang) return metaLang.split('-')[0].toLowerCase();
+        return null;
+    };
     try {
+        if (typeof frameId === 'number') {
+            const frameResult = await browserAPI.scripting.executeScript({
+                target: { tabId, frameIds: [frameId] },
+                func: readLangFunc
+            });
+            const frameLang = frameResult && frameResult[0] ? frameResult[0].result : null;
+            if (frameLang) return frameLang;
+            if (frameId === 0) return null;
+        }
         const result = await browserAPI.scripting.executeScript({
             target: { tabId },
-            func: () => {
-                const htmlLang = document.documentElement.lang || document.querySelector('html')?.getAttribute('lang');
-                if (htmlLang) return htmlLang.split('-')[0].toLowerCase();
-                const metaLang = document.querySelector('meta[http-equiv="content-language"]')?.getAttribute('content');
-                if (metaLang) return metaLang.split('-')[0].toLowerCase();
-                return null;
-            }
+            func: readLangFunc
         });
         return result && result[0] ? result[0].result : null;
     } catch (e) {
@@ -107,24 +128,99 @@ async function detectTabLanguage(tabId) {
     }
 }
 
-async function resolveSourceLanguage(tabId, settings) {
+async function resolveSourceLanguage(tabId, settings, frameId) {
     const configured = settings.sourceLanguage;
     if (configured && configured !== 'auto') return configured;
-    const detected = await detectTabLanguage(tabId);
+    const detected = await detectTabLanguage(tabId, frameId);
     if (detected) debugLog(`[Background] Detected page language: ${detected}`);
     return detected || 'auto';
 }
 
+function isConnectionError(err) {
+    return /Receiving end does not exist|Could not establish connection|message port closed|Extension context/i
+        .test(String(err && err.message || err));
+}
+
 // The content script is only registered up front when a page-wide feature is
 // on, so every entry point has to be able to inject it on demand.
-async function sendToContent(tabId, message) {
+async function sendToContent(tabId, message, options = {}) {
+    const hasFrameId = typeof options.frameId === 'number';
+    const sendMsg = (payload) => (hasFrameId
+        ? browserAPI.tabs.sendMessage(tabId, payload, { frameId: options.frameId })
+        : browserAPI.tabs.sendMessage(tabId, payload));
+
     try {
-        return await browserAPI.tabs.sendMessage(tabId, message);
+        return await sendMsg(message);
     } catch (e) {
         debugLog('[Background] Content script not ready, injecting:', e);
-        await browserAPI.scripting.executeScript({ target: { tabId }, files: CONTENT_SCRIPTS });
-        await new Promise(resolve => setTimeout(resolve, 200));
-        return browserAPI.tabs.sendMessage(tabId, message);
+        const target = hasFrameId ? { tabId, frameIds: [options.frameId] } : { tabId };
+        await browserAPI.scripting.executeScript({ target, files: CONTENT_SCRIPTS });
+
+        // Retry directly (without a separate PING) so a normal single-retry path
+        // keeps tabs.sendMessage calls minimal while tolerating startup lag.
+        await new Promise(resolve => setTimeout(resolve, 50));
+        let lastErr = null;
+        for (let attempt = 0; attempt < 10; attempt++) {
+            try {
+                return await sendMsg(message);
+            } catch (retryErr) {
+                lastErr = retryErr;
+                if (!isConnectionError(retryErr) || attempt === 9) throw retryErr;
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+        }
+        throw lastErr;
+    }
+}
+
+async function findSelectionFrameId(tabId) {
+    try {
+        const results = await browserAPI.scripting.executeScript({
+            target: { tabId, allFrames: true },
+            func: () => {
+                const hasText = (str) => typeof str === 'string' && str.trim().length > 0;
+                const sel = window.getSelection();
+                if (sel && (!sel.isCollapsed || hasText(sel.toString()))) return true;
+                if (sel && typeof sel.getComposedRanges === 'function') {
+                    try {
+                        const roots = [];
+                        const queue = [document.documentElement];
+                        while (queue.length && roots.length < 500) {
+                            const el = queue.shift();
+                            if (!el) continue;
+                            if (el.shadowRoot) {
+                                roots.push(el.shadowRoot);
+                                queue.push(el.shadowRoot);
+                            }
+                            for (const child of el.children || []) queue.push(child);
+                        }
+                        if (roots.length) {
+                            let composed;
+                            try { composed = sel.getComposedRanges({ shadowRoots: roots }); }
+                            catch (_) { composed = sel.getComposedRanges(...roots); }
+                            if (Array.isArray(composed) && composed.some(r => r && !r.collapsed)) return true;
+                        }
+                    } catch (_) {}
+                }
+                const active = document.activeElement;
+                if (active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')
+                    && typeof active.selectionStart === 'number' && typeof active.selectionEnd === 'number'
+                    && active.selectionEnd > active.selectionStart) {
+                    return true;
+                }
+                if (active && active.shadowRoot && typeof active.shadowRoot.getSelection === 'function') {
+                    const srSel = active.shadowRoot.getSelection();
+                    if (srSel && (!srSel.isCollapsed || hasText(srSel.toString()))) return true;
+                }
+                return false;
+            }
+        });
+        if (!Array.isArray(results)) return null;
+        const hit = results.find(r => r && r.result === true && typeof r.frameId === 'number' && r.frameId > 0);
+        return hit ? hit.frameId : null;
+    } catch (e) {
+        debugLog('[Background] Could not scan frames for selection:', e);
+        return null;
     }
 }
 
@@ -139,15 +235,34 @@ async function translatePageInTab(tabId) {
     });
 }
 
-async function translateSelectionInTab(tabId) {
+async function translateSelectionInTab(tabId, options = {}) {
     const settings = await getSettings();
-    return sendToContent(tabId, {
+    const hasExplicitFrame = typeof options.frameId === 'number';
+    const fallbackText = typeof options.selectionText === 'string' ? options.selectionText : '';
+
+    const buildMsg = async (frameId, silentNoSelection) => ({
         type: 'TRANSLATE_SELECTION',
         targetLanguage: settings.targetLanguage,
-        sourceLanguage: await resolveSourceLanguage(tabId, settings),
+        sourceLanguage: await resolveSourceLanguage(tabId, settings, frameId),
         showGlow: settings.showGlow,
-        maxConcurrentRequests: settings.maxConcurrentRequests || 4
+        maxConcurrentRequests: settings.maxConcurrentRequests || 4,
+        ...(fallbackText ? { fallbackText } : {}),
+        ...(silentNoSelection ? { silentNoSelection: true } : {})
     });
+
+    if (hasExplicitFrame) {
+        return sendToContent(tabId, await buildMsg(options.frameId, false), { frameId: options.frameId });
+    }
+
+    const res = await sendToContent(tabId, await buildMsg(undefined, true));
+    if (res && res.started === false && res.reason === 'no-selection') {
+        const subFrameId = await findSelectionFrameId(tabId);
+        if (typeof subFrameId === 'number') {
+            return sendToContent(tabId, await buildMsg(subFrameId, false), { frameId: subFrameId });
+        }
+        await sendToContent(tabId, { type: 'SHOW_TOAST', message: 'No text selected', isError: true });
+    }
+    return res;
 }
 
 // Alt+B: translated <-> original. With nothing translated and no cache there is

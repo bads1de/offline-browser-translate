@@ -26,26 +26,7 @@ async function syncPdfRedirectSafe() {
     }
 }
 
-// On browser startup, wipe the translation cache if the user chose the
-// 'session' mode (keep until the browser closes). onStartup fires when the
-// profile launches but not on extension reload/update, so within-session
-// worker restarts don't lose the cache — only a real browser restart does.
-browserAPI.runtime.onStartup.addListener(async () => {
-    try {
-        const settings = await getSettings();
-        if (settings.cacheMode === 'session' && typeof cacheClear === 'function') {
-            await cacheClear();
-        }
-    } catch (e) {
-        // Best-effort; a failed clear just leaves the previous session's cache.
-    }
-    await syncPdfRedirectSafe();
-});
-// ============================================================================
-// Context Menu
-// ============================================================================
-
-browserAPI.runtime.onInstalled.addListener(async () => {
+function ensureContextMenus() {
     browserAPI.contextMenus.create({
         id: "translate-page",
         title: "Translate Page",
@@ -71,6 +52,30 @@ browserAPI.runtime.onInstalled.addListener(async () => {
         contexts: ["page", "frame"],
         documentUrlPatterns: PDF_DOCUMENT_URL_PATTERNS
     }, () => { if (browserAPI.runtime.lastError) {} });
+}
+
+// On browser startup, wipe the translation cache if the user chose the
+// 'session' mode (keep until the browser closes). onStartup fires when the
+// profile launches but not on extension reload/update, so within-session
+// worker restarts don't lose the cache — only a real browser restart does.
+browserAPI.runtime.onStartup.addListener(async () => {
+    ensureContextMenus();
+    try {
+        const settings = await getSettings();
+        if (settings.cacheMode === 'session' && typeof cacheClear === 'function') {
+            await cacheClear();
+        }
+    } catch (e) {
+        // Best-effort; a failed clear just leaves the previous session's cache.
+    }
+    await syncPdfRedirectSafe();
+});
+// ============================================================================
+// Context Menu
+// ============================================================================
+
+browserAPI.runtime.onInstalled.addListener(async () => {
+    ensureContextMenus();
 
     // Auto-detect and select a model on fresh install (when none is configured yet)
     await autoDetectAndSelectModel();
@@ -137,7 +142,10 @@ browserAPI.contextMenus.onClicked.addListener(async (info, tab) => {
         if (!tab || !tab.id) return;
 
         try {
-            await translateSelectionInTab(tab.id);
+            await translateSelectionInTab(tab.id, {
+                frameId: typeof info.frameId === 'number' ? info.frameId : undefined,
+                selectionText: typeof info.selectionText === 'string' ? info.selectionText : ''
+            });
         } catch (e) {
             console.error('[Background] Context menu selection translation failed:', e);
         }

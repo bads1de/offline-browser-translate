@@ -62,12 +62,17 @@ async function maybeAutoTranslatePage(settings) {
     await translatePage(target, pageLang, true, { auto: true });
 }
 
+function isNonRetryableError(message) {
+    return /No model selected|CORS|403|Could not detect model provider|Failed to connect|timed out/i
+        .test(String(message || ''));
+}
+
 /**
  * Translate a batch of text items with retry logic
- * Returns { applied: number, failed: Array } 
+ * Returns { applied: number, failed: Array, error: string|null }
  */
 async function translateBatch(textItems, targetLanguage, sourceLanguage = 'auto', retries = 3) {
-    if (textItems.length === 0) return { applied: 0, failed: [] };
+    if (textItems.length === 0) return { applied: 0, failed: [], error: null };
 
     debugLog(`[Translator] translateBatch called for ${textItems.length} items:`, textItems);
 
@@ -145,13 +150,18 @@ async function translateBatch(textItems, targetLanguage, sourceLanguage = 'auto'
                 applied, failed,
                 fromCache: response.fromCache || 0,
                 total: (typeof response.total === 'number') ? response.total : textItems.length,
-                cacheActive: !!response.cacheActive
+                cacheActive: !!response.cacheActive,
+                error: null
             };
 
         } catch (e) {
             lastError = e;
             console.warn(`[Translator] Attempt ${attempt + 1}/${retries} failed:`, e.message);
             debugWarn(`[Translator] Batch translation failed with exception:`, e, 'on items:', textItems);
+
+            if (isNonRetryableError(e.message)) {
+                break;
+            }
 
             // Wait before retry (exponential backoff)
             if (attempt < retries - 1) {
@@ -162,7 +172,14 @@ async function translateBatch(textItems, targetLanguage, sourceLanguage = 'auto'
 
     // All retries failed - return all items as failed
     console.error(`[Translator] All retries failed for batch of ${textItems.length} items. Last error: ${lastError?.message}`);
-    return { applied: 0, failed: textItems, fromCache: 0, total: textItems.length, cacheActive: false };
+    return {
+        applied: 0,
+        failed: textItems,
+        fromCache: 0,
+        total: textItems.length,
+        cacheActive: false,
+        error: lastError ? lastError.message : null
+    };
 }
 
 
@@ -446,21 +463,11 @@ async function translatePendingNodes() {
     }
 }
 
-async function translateSelection(targetLanguage, sourceLanguage = 'auto') {
-    if (translationInProgress) {
-        showToast('Translation already in progress...', true);
-        return;
-    }
-
-    const selection = window.getSelection();
-    if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
-        showToast('No text selected', true);
-        return;
-    }
-
+async function runSelectionTranslation(selection, fallbackText, targetLanguage, sourceLanguage = 'auto') {
     currentTargetLanguage = targetLanguage;
     translationInProgress = true;
     translationCancelled = false;
+    suppressCancelMessage = false;
     perfRunStartTs = performance.now();
     streamedAppliedCount = 0;
     const stopKeepAlive = startKeepAlive();
@@ -468,46 +475,88 @@ async function translateSelection(targetLanguage, sourceLanguage = 'auto') {
     startProgressWidget({ message: 'Extracting selected text...' });
 
     try {
-        const textItems = extractSelectionTextNodes(selection);
+        const textItems = selection ? extractSelectionTextNodes(selection) : [];
 
-        if (textItems.length === 0) {
-            completeWidget('No translatable text in selection', true);
+        if (textItems.length > 0) {
+            updateProgressWidget(0, `Translating ${textItems.length} selected elements...`);
+
+            let totalApplied = 0;
+            let lastError = null;
+            const batchSize = 8;
+            const failedItems = [];
+
+            // Started alongside (not before) the real requests below - LM Studio
+            // only starts loading once one of those requests actually lands.
+            stopModelWatch = watchModelLoading(() => {
+                updateProgressWidget(0, `Translating ${textItems.length} selected elements...`);
+            });
+
+            for (let i = 0; i < textItems.length && !translationCancelled; i += batchSize) {
+                const batch = textItems.slice(i, i + batchSize);
+                const result = await translateBatch(batch, targetLanguage, sourceLanguage);
+                stopModelWatch(); // a response landed, so the model is answering - stop polling its load state
+                totalApplied += result.applied;
+                if (result.error) lastError = result.error;
+                if (result.failed && result.failed.length > 0) failedItems.push(...result.failed);
+                const percent = Math.min(100, Math.round(((i + batch.length) / textItems.length) * 100));
+                updateProgressWidget(percent, `Translating selection ${percent}%`);
+            }
+
+            if (totalApplied > 0) {
+                hasTranslationCache = true;
+                isShowingTranslations = true;
+            }
+
+            if (!translationCancelled && totalApplied === 0 && lastError) {
+                completeWidget(`Error: ${lastError}`, true);
+            } else {
+                let statusMsg = translationCancelled
+                    ? `Translation cancelled - ${totalApplied}/${textItems.length} selected elements translated`
+                    : `Translated ${totalApplied}/${textItems.length} selected elements`;
+                if (failedItems.length > 0) statusMsg += ` - ${failedItems.length} failed`;
+                completeWidget(statusMsg);
+            }
             return;
         }
 
-        updateProgressWidget(0, `Translating ${textItems.length} selected elements...`);
+        if (isTranslatableText(fallbackText)) {
+            updateProgressWidget(0, 'Translating selection...');
+            stopModelWatch = watchModelLoading(() => {
+                updateProgressWidget(0, 'Translating selection...');
+            });
 
-        let totalApplied = 0;
-        const batchSize = 8;
-        const failedItems = [];
+            const resolvedSource = (sourceLanguage && sourceLanguage !== 'auto')
+                ? sourceLanguage
+                : getPageLanguage();
 
-        // Started alongside (not before) the real requests below - LM Studio
-        // only starts loading once one of those requests actually lands.
-        stopModelWatch = watchModelLoading(() => {
-            updateProgressWidget(0, `Translating ${textItems.length} selected elements...`);
-        });
+            const response = await browserAPI.runtime.sendMessage({
+                type: 'TRANSLATE',
+                texts: [{ id: 0, text: fallbackText }],
+                targetLanguage,
+                sourceLanguage: resolvedSource,
+                silentPartials: true
+            });
+            stopModelWatch();
 
-        for (let i = 0; i < textItems.length && !translationCancelled; i += batchSize) {
-            const batch = textItems.slice(i, i + batchSize);
-            const result = await translateBatch(batch, targetLanguage, sourceLanguage);
-            stopModelWatch(); // a response landed, so the model is answering - stop polling its load state
-            totalApplied += result.applied;
-            if (result.failed && result.failed.length > 0) failedItems.push(...result.failed);
-            const percent = Math.min(100, Math.round(((i + batch.length) / textItems.length) * 100));
-            updateProgressWidget(percent, `Translating selection ${percent}%`);
+            if (!response) {
+                completeWidget('Error: No response from background', true);
+                return;
+            }
+            if (response.error) {
+                completeWidget(`Error: ${response.error}`, true);
+                return;
+            }
+            const first = Array.isArray(response.translations) ? response.translations[0] : null;
+            if (!first || first.error || !first.text) {
+                completeWidget(`Error: ${(first && first.error) || 'Translation failed'}`, true);
+                return;
+            }
+            showSelectionResultPopup({ originalText: fallbackText, translatedText: first.text });
+            completeWidget('Selection translated');
+            return;
         }
 
-        if (totalApplied > 0) {
-            hasTranslationCache = true;
-            isShowingTranslations = true;
-        }
-
-        let statusMsg = translationCancelled
-            ? `Translation cancelled - ${totalApplied}/${textItems.length} selected elements translated`
-            : `Translated ${totalApplied}/${textItems.length} selected elements`;
-        if (failedItems.length > 0) statusMsg += ` - ${failedItems.length} failed`;
-        completeWidget(statusMsg);
-
+        completeWidget('No translatable text in selection', true);
     } catch (e) {
         console.error('[Translator] Selection translation error:', e);
         completeWidget(`Error: ${e.message}`, true);
@@ -520,4 +569,32 @@ async function translateSelection(targetLanguage, sourceLanguage = 'auto') {
         suppressFloatingBtn = true;
         setTimeout(() => { suppressFloatingBtn = false; }, 1000);
     }
+}
+
+function startSelectionTranslation(targetLanguage, sourceLanguage = 'auto', options = {}) {
+    if (translationInProgress) {
+        showToast('Translation already in progress...', true);
+        return { started: false, reason: 'busy' };
+    }
+
+    const selection = window.getSelection();
+    const domSelectionPresent = !!(selection && (!selection.isCollapsed || getSelectionRanges(selection).length > 0));
+    const inputSelectedText = getSelectedInputText();
+    const fallbackText = (typeof options.fallbackText === 'string' ? options.fallbackText.trim() : '')
+        || inputSelectedText
+        || (selection ? selection.toString().trim() : '');
+
+    if (!domSelectionPresent && !isTranslatableText(fallbackText)) {
+        if (!options.silentNoSelection) {
+            showToast('No text selected', true);
+        }
+        return { started: false, reason: 'no-selection' };
+    }
+
+    runSelectionTranslation(selection, fallbackText, targetLanguage, sourceLanguage);
+    return { started: true };
+}
+
+function translateSelection(targetLanguage, sourceLanguage = 'auto', options = {}) {
+    return startSelectionTranslation(targetLanguage, sourceLanguage, options);
 }

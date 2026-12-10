@@ -58,10 +58,14 @@ function hashString(str) {
 function makePartialReporter(sender) {
     const tabId = sender && sender.tab && sender.tab.id;
     if (typeof tabId !== 'number') return null;
+    const frameId = sender && typeof sender.frameId === 'number' ? sender.frameId : null;
     return (partial) => {
         try {
-            browserAPI.tabs.sendMessage(tabId, { type: 'PARTIAL_TRANSLATION', translations: [partial] })
-                .catch(() => { /* tab closed or unloaded mid-run */ });
+            const msg = { type: 'PARTIAL_TRANSLATION', translations: [partial] };
+            const req = frameId !== null
+                ? browserAPI.tabs.sendMessage(tabId, msg, { frameId })
+                : browserAPI.tabs.sendMessage(tabId, msg);
+            req.catch(() => { /* tab closed or unloaded mid-run */ });
         } catch (e) { /* never let streaming break translation */ }
     };
 }

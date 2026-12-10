@@ -62,7 +62,9 @@ check('background falls back to the active tab when a command has none',
 check('context menu translates the page through the shared helper',
     /menuItemId === "translate-page"[\s\S]{0,200}?await translatePageInTab\(tab\.id\)/.test(background));
 check('context menu translates the selection through the shared helper',
-    /menuItemId === "translate-selection"[\s\S]{0,200}?await translateSelectionInTab\(tab\.id\)/.test(background));
+    /menuItemId === "translate-selection"[\s\S]{0,200}?await translateSelectionInTab\(tab\.id\b/.test(background));
+check('context menu selection passes frameId and selectionText',
+    /menuItemId === "translate-selection"[\s\S]{0,250}?frameId[\s\S]{0,100}?selectionText/.test(background));
 
 const content = readContentSources();
 check('content script handles the compose shortcut', content.includes("case 'TRANSLATE_COMPOSE':"));

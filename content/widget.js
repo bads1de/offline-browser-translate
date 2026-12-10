@@ -105,6 +105,29 @@ function ensureWidgetStyles() {
             font-size: 11px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity 0.15s ease;
         }
         #llm-translator-status.ltw-minimized .ltw-mini-pct { opacity: 1; }
+        #llm-translator-selection-popup {
+            position: fixed; bottom: 72px; right: 20px; z-index: 999999;
+            width: min(380px, calc(100vw - 40px)); max-height: 260px;
+            background: #2D353B; color: #D3C6AA; border: 1px solid #4F585E;
+            border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+            font-family: system-ui, -apple-system, sans-serif; font-size: 13px; line-height: 1.5;
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+        #llm-translator-selection-popup .ltsp-header {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            padding: 8px 10px; background: #232A2E; border-bottom: 1px solid #3D484D;
+            font-size: 12px; font-weight: 600; color: #A7C080;
+        }
+        #llm-translator-selection-popup .ltsp-actions { display: flex; align-items: center; gap: 6px; }
+        #llm-translator-selection-popup .ltsp-btn {
+            background: #3D484D; color: #D3C6AA; border: 1px solid #56635F;
+            border-radius: 5px; padding: 2px 8px; font-size: 11px; cursor: pointer;
+        }
+        #llm-translator-selection-popup .ltsp-btn:hover { background: #4F585E; }
+        #llm-translator-selection-popup .ltsp-body {
+            padding: 10px 12px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
+            user-select: text;
+        }
     `;
     document.head.appendChild(style);
 }
@@ -417,4 +440,84 @@ function getDeclaredPageLanguage() {
 
 function getPageLanguage() {
     return getDeclaredPageLanguage() || 'en'; // Default fallback for translation source
+}
+
+let selectionResultPopupEl = null;
+let selectionPopupKeyListenerInstalled = false;
+
+function hideSelectionResultPopup() {
+    if (selectionResultPopupEl) {
+        selectionResultPopupEl.hidden = true;
+        selectionResultPopupEl.style.display = 'none';
+    }
+}
+
+function showSelectionResultPopup({ originalText = '', translatedText = '' } = {}) {
+    ensureWidgetStyles();
+    if (!selectionResultPopupEl) {
+        const popup = document.createElement('div');
+        popup.id = 'llm-translator-selection-popup';
+        popup.setAttribute('translate', 'no');
+
+        const header = document.createElement('div');
+        header.className = 'ltsp-header';
+
+        const title = document.createElement('span');
+        title.textContent = 'Translation';
+
+        const actions = document.createElement('div');
+        actions.className = 'ltsp-actions';
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'ltsp-btn ltsp-copy';
+        copyBtn.textContent = 'Copy';
+        copyBtn.addEventListener('click', async () => {
+            const bodyEl = popup.querySelector('.ltsp-body');
+            const text = bodyEl ? bodyEl.textContent : '';
+            if (!text || !navigator.clipboard || !navigator.clipboard.writeText) return;
+            try {
+                await navigator.clipboard.writeText(text);
+                copyBtn.textContent = 'Copied';
+                setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1200);
+            } catch (_) {}
+        });
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'ltsp-btn ltsp-close';
+        closeBtn.textContent = '×';
+        closeBtn.setAttribute('aria-label', 'Close');
+        closeBtn.addEventListener('click', hideSelectionResultPopup);
+
+        actions.appendChild(copyBtn);
+        actions.appendChild(closeBtn);
+        header.appendChild(title);
+        header.appendChild(actions);
+
+        const bodyEl = document.createElement('div');
+        bodyEl.className = 'ltsp-body';
+
+        popup.appendChild(header);
+        popup.appendChild(bodyEl);
+        document.body.appendChild(popup);
+        selectionResultPopupEl = popup;
+    }
+
+    if (!selectionPopupKeyListenerInstalled) {
+        selectionPopupKeyListenerInstalled = true;
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && selectionResultPopupEl && !selectionResultPopupEl.hidden) {
+                hideSelectionResultPopup();
+            }
+        });
+    }
+
+    const bodyEl = selectionResultPopupEl.querySelector('.ltsp-body');
+    if (bodyEl) bodyEl.textContent = String(translatedText || originalText || '');
+    const copyBtn = selectionResultPopupEl.querySelector('.ltsp-copy');
+    if (copyBtn) copyBtn.textContent = 'Copy';
+    selectionResultPopupEl.hidden = false;
+    selectionResultPopupEl.style.display = 'flex';
+    return selectionResultPopupEl;
 }

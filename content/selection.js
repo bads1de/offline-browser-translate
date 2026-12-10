@@ -13,6 +13,7 @@
 
 let floatingTranslateBtn = null;
 let suppressFloatingBtn = false;
+let hideFloatingBtnTimer = null;
 
 function getLanguageName(code) {
     try {
@@ -48,11 +49,15 @@ function getFloatingTranslateBtn() {
     btn.addEventListener('mouseenter', () => { btn.style.opacity = '1'; });
     btn.addEventListener('mouseleave', () => { btn.style.opacity = '0.65'; });
     btn.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
+    btn.addEventListener('mouseup', (e) => { e.stopPropagation(); });
     btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
         hideFloatingBtn();
-        translateSelection(currentTargetLanguage, getPageLanguage());
+        const srcLang = (typeof currentSourceLanguage === 'string' && currentSourceLanguage && currentSourceLanguage !== 'auto')
+            ? currentSourceLanguage
+            : getPageLanguage();
+        translateSelection(currentTargetLanguage, srcLang);
     });
 
     document.body.appendChild(btn);
@@ -62,33 +67,79 @@ function getFloatingTranslateBtn() {
 
 function showFloatingBtn(selection) {
     if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
+    if (hideFloatingBtnTimer) {
+        clearTimeout(hideFloatingBtnTimer);
+        hideFloatingBtnTimer = null;
+    }
     const range = selection.getRangeAt(selection.rangeCount - 1);
     const rects = range.getClientRects();
     const rect = rects.length > 0 ? rects[rects.length - 1] : range.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) return;
 
     const btn = getFloatingTranslateBtn();
-    btn.style.left = (rect.right + window.scrollX + 4) + 'px';
-    btn.style.top = (rect.bottom + window.scrollY + 4) + 'px';
+    const btnSize = 36;
+    const minLeft = window.scrollX + 8;
+    const maxLeft = window.scrollX + Math.max(8, (window.innerWidth || 0) - btnSize - 8);
+    const left = Math.max(minLeft, Math.min(rect.right + window.scrollX + 4, maxLeft));
+    const minTop = window.scrollY + 8;
+    const top = Math.max(minTop, rect.bottom + window.scrollY + 4);
+
+    btn.style.left = left + 'px';
+    btn.style.top = top + 'px';
     btn.style.display = 'flex';
     requestAnimationFrame(() => { btn.style.opacity = '0.65'; btn.style.transform = 'scale(1)'; });
 }
 
 function hideFloatingBtn() {
     if (!floatingTranslateBtn) return;
+    if (hideFloatingBtnTimer) clearTimeout(hideFloatingBtnTimer);
     floatingTranslateBtn.style.opacity = '0';
     floatingTranslateBtn.style.transform = 'scale(0.8)';
-    setTimeout(() => { if (floatingTranslateBtn) floatingTranslateBtn.style.display = 'none'; }, 80);
+    hideFloatingBtnTimer = setTimeout(() => {
+        hideFloatingBtnTimer = null;
+        if (floatingTranslateBtn) floatingTranslateBtn.style.display = 'none';
+    }, 80);
+}
+
+function isSelectionLikelySameLanguage(selectedText, targetLang, declaredPageLang) {
+    const target = String(targetLang || '').split('-')[0].toLowerCase();
+    if (!declaredPageLang || !target || declaredPageLang !== target) return false;
+
+    const text = String(selectedText || '');
+    const hasLatin = /[A-Za-z]/.test(text);
+    const hasKana = /[\u3040-\u30ff]/.test(text);
+    const hasHan = /[\u4e00-\u9fff]/.test(text);
+    const hasHangul = /[\uac00-\ud7af]/.test(text);
+    const hasCyrillic = /[\u0400-\u04ff]/.test(text);
+    const hasArabic = /[\u0600-\u06ff]/.test(text);
+    const hasHebrew = /[\u0590-\u05ff]/.test(text);
+    const hasThai = /[\u0e00-\u0e7f]/.test(text);
+    const hasGreek = /[\u0370-\u03ff]/.test(text);
+
+    if (target === 'ja') return !(!hasKana && hasLatin);
+    if (target === 'zh') return !(!hasHan && hasLatin);
+    if (target === 'ko') return !(!hasHangul && hasLatin);
+    if (target === 'ru' || target === 'uk' || target === 'bg' || target === 'sr' || target === 'be' || target === 'mk') {
+        return !(!hasCyrillic && hasLatin);
+    }
+    if (target === 'ar' || target === 'fa' || target === 'ur') return !(!hasArabic && hasLatin);
+    if (target === 'he') return !(!hasHebrew && hasLatin);
+    if (target === 'th') return !(!hasThai && hasLatin);
+    if (target === 'el') return !(!hasGreek && hasLatin);
+
+    // For Latin-script targets (en, fr, de, es, ...), don't suppress when selection contains non-Latin scripts.
+    if (hasKana || hasHan || hasHangul || hasCyrillic || hasArabic || hasHebrew || hasThai || hasGreek) {
+        return false;
+    }
+    return true;
 }
 
 function tryShowFloatingBtn() {
     if (!floatingButtonEnabled) return;
     const selection = window.getSelection();
     const selectedText = selection?.toString().trim() || '';
-    // Only suppress when the page *explicitly* declares the target language; an
-    // undeclared page (null) is treated as unknown so the button still appears.
     const declaredLang = getDeclaredPageLanguage();
-    const sameLanguage = declaredLang !== null && declaredLang === currentTargetLanguage;
+    const sameLanguage = isSelectionLikelySameLanguage(selectedText, currentTargetLanguage, declaredLang);
     if (selection && !selection.isCollapsed && selectedText.length >= MIN_TEXT_LENGTH
             && !sameLanguage && !translationInProgress && !suppressFloatingBtn) {
         showFloatingBtn(selection);

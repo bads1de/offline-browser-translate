@@ -28,13 +28,22 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
             sendResponse({ started: true });
             break;
 
-        case 'TRANSLATE_SELECTION':
+        case 'TRANSLATE_SELECTION': {
             if (message.showGlow !== undefined) showGlow = message.showGlow;
             if (message.maxConcurrentRequests !== undefined) {
                 maxConcurrentRequests = Math.max(1, Math.min(32, message.maxConcurrentRequests));
             }
-            translateSelection(message.targetLanguage, message.sourceLanguage);
-            sendResponse({ started: true });
+            const result = startSelectionTranslation(message.targetLanguage, message.sourceLanguage, {
+                fallbackText: message.fallbackText,
+                silentNoSelection: !!message.silentNoSelection
+            });
+            sendResponse(result);
+            break;
+        }
+
+        case 'SHOW_TOAST':
+            showToast(message.message, !!message.isError);
+            sendResponse({ ok: true });
             break;
 
         case 'SET_GLOW':

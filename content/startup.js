@@ -17,6 +17,11 @@ browserAPI.runtime.sendMessage({ type: 'GET_SETTINGS' }).then(r => {
     if (r?.settings) {
         debugEnabled = !!r.settings.debug;
         if (r.settings.targetLanguage) currentTargetLanguage = r.settings.targetLanguage;
+        if (r.settings.sourceLanguage) currentSourceLanguage = r.settings.sourceLanguage;
+        if (typeof r.settings.showGlow === 'boolean') showGlow = r.settings.showGlow;
+        if (typeof r.settings.maxConcurrentRequests === 'number') {
+            maxConcurrentRequests = Math.max(1, Math.min(32, r.settings.maxConcurrentRequests));
+        }
         applyCaptionMode(r.settings.youtubeCaptionMode);
         floatingButtonEnabled = !!r.settings.floatingButton;
         configureComposeTranslation(r.settings);
@@ -34,7 +39,16 @@ browserAPI.storage.onChanged.addListener((changes, area) => {
         updateFloatingBtnTitle();
         // A running caption session is pinned to the language it started with.
         // Rebuild it so already-translated cues are redone into the new one.
-        if (captionSession().status().enabled) rebuildCaptionSessionForLanguage(newLang);
+        if (captionSession()?.status()?.enabled) rebuildCaptionSessionForLanguage(newLang);
+    }
+    if (newSettings?.sourceLanguage) {
+        currentSourceLanguage = newSettings.sourceLanguage;
+    }
+    if (typeof newSettings?.showGlow === 'boolean') {
+        showGlow = newSettings.showGlow;
+    }
+    if (typeof newSettings?.maxConcurrentRequests === 'number') {
+        maxConcurrentRequests = Math.max(1, Math.min(32, newSettings.maxConcurrentRequests));
     }
     if (typeof newSettings?.floatingButton === 'boolean') {
         floatingButtonEnabled = newSettings.floatingButton;

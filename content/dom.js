@@ -18,6 +18,7 @@ let translationCancelled = false;  // Flag to cancel ongoing translation
 let nextNodeId = 0;
 let nextSegmentId = 0;
 let currentTargetLanguage = 'en';
+let currentSourceLanguage = 'auto';
 let maxConcurrentRequests = 4; // Default parallel requests (1-32, tunable in Settings > Performance)
 let autoTranslateEnabled = false;
 let showGlow = false; // Setting for glow effect (disabled by default)
@@ -39,11 +40,17 @@ let scrollDebounceTimer = null;
 let perfRunStartTs = 0;
 let streamedAppliedCount = 0;
 
-// Elements to skip
+// Elements to skip during full-page translation
 const SKIP_TAGS = new Set([
     'SCRIPT', 'STYLE', 'NOSCRIPT', 'IFRAME', 'OBJECT', 'EMBED',
     'SVG', 'CANVAS', 'VIDEO', 'AUDIO', 'CODE', 'PRE', 'KBD',
     'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON']);
+
+// Elements that must still be skipped even for explicit user selections
+const SELECTION_SKIP_TAGS = new Set([
+    'SCRIPT', 'STYLE', 'NOSCRIPT', 'IFRAME', 'OBJECT', 'EMBED',
+    'SVG', 'CANVAS', 'VIDEO', 'AUDIO',
+    'INPUT', 'TEXTAREA', 'SELECT']);
 
 // Minimum text length to consider for translation
 const MIN_TEXT_LENGTH = 2;
@@ -51,25 +58,29 @@ const MIN_TEXT_LENGTH = 2;
 /**
  * Check if an element should be skipped
  */
-function shouldSkipElement(element) {
+function shouldSkipElement(element, { forSelection = false } = {}) {
     if (!element || !element.tagName) return true;
     if (element.isContentEditable) return true;
 
-    // Check element and ancestors for SKIP_TAGS, translate="no", or our extension elements
+    const skipSet = forSelection ? SELECTION_SKIP_TAGS : SKIP_TAGS;
+
+    // Check element and ancestors for skip tags, translate="no", or our extension elements
     let curr = element;
     while (curr) {
-        if (curr.tagName && SKIP_TAGS.has(curr.tagName)) {
+        if (curr.tagName && skipSet.has(curr.tagName)) {
             return true;
         }
-        if (curr.getAttribute && curr.getAttribute('translate') === 'no') {
+        if (!forSelection && curr.getAttribute && curr.getAttribute('translate') === 'no') {
             return true;
         }
-        if (curr.id === 'llm-translator-status' || curr.id === 'llm-translator-float-btn') {
+        if (curr.id === 'llm-translator-status'
+            || curr.id === 'llm-translator-float-btn'
+            || curr.id === 'llm-translator-selection-popup') {
             return true;
         }
-        curr = curr.parentElement;
+        curr = curr.parentElement || (curr.getRootNode && curr.getRootNode().host) || null;
     }
-    
+
     return false;
 }
 
@@ -174,17 +185,13 @@ function calculatePriority(node) {
 }
 
 /**
- * Register a text node: split into segments, add to maps, return text items for translation.
+ * Split text into segments and assign IDs to translatable pieces.
  */
-function registerTextNode(node) {
-    const nodeId = nextNodeId++;
-    const priority = calculatePriority(node);
-    const originalText = node.textContent;
+function buildTranslatedSegments(text, nodeId, priority) {
     const segments = [];
     const textItems = [];
-
-    const rawSegments = originalText.length > 200
-        ? splitIntoSentences(originalText) : [originalText];
+    const rawSegments = text.length > 200
+        ? splitIntoSentences(text) : [text];
 
     for (const rawSeg of rawSegments) {
         if (isTranslatableText(rawSeg)) {
@@ -202,6 +209,18 @@ function registerTextNode(node) {
             });
         }
     }
+
+    return { segments, textItems };
+}
+
+/**
+ * Register a text node: split into segments, add to maps, return text items for translation.
+ */
+function registerTextNode(node) {
+    const nodeId = nextNodeId++;
+    const priority = calculatePriority(node);
+    const originalText = node.textContent;
+    const { segments, textItems } = buildTranslatedSegments(originalText, nodeId, priority);
 
     textNodeMap.set(nodeId, { node, originalText, segments });
     translatedNodeSet.add(node);
@@ -284,34 +303,275 @@ function extractNewTextNodes(addedNodes) {
     return textItems;
 }
 
-function extractSelectionTextNodes(selection) {
-    const textItems = [];
-    const seenNodes = new Set();
+function collectOpenShadowRoots(root = document, limit = 500) {
+    const roots = [];
+    const start = root === document ? (document.documentElement || document.body) : root;
+    if (!start) return roots;
+    const queue = [start];
+    while (queue.length > 0 && roots.length < limit) {
+        const el = queue.shift();
+        if (!el) continue;
+        if (el.shadowRoot) {
+            roots.push(el.shadowRoot);
+            queue.push(el.shadowRoot);
+        }
+        const children = el.children || el.childNodes || [];
+        for (const child of children) {
+            if (child && child.nodeType === Node.ELEMENT_NODE) queue.push(child);
+        }
+    }
+    return roots;
+}
 
+function getSelectionRanges(selection) {
+    if (!selection) return [];
+    const regular = [];
     for (let i = 0; i < selection.rangeCount; i++) {
-        const range = selection.getRangeAt(i);
-        const ancestor = range.commonAncestorContainer;
-        const root = ancestor.nodeType === Node.TEXT_NODE ? ancestor.parentElement : ancestor;
-        if (!root) continue;
+        const r = selection.getRangeAt(i);
+        if (r && !r.collapsed) regular.push(r);
+    }
+
+    if (typeof selection.getComposedRanges === 'function') {
+        try {
+            const shadowRoots = collectOpenShadowRoots(document);
+            let composed;
+            try { composed = selection.getComposedRanges({ shadowRoots }); }
+            catch (_) { composed = selection.getComposedRanges(...shadowRoots); }
+            if (Array.isArray(composed)) {
+                const validComposed = composed.filter(r => r && !r.collapsed && r.startContainer && r.endContainer);
+                const touchesShadow = validComposed.some(r =>
+                    (r.startContainer.getRootNode && r.startContainer.getRootNode() !== document) ||
+                    (r.endContainer.getRootNode && r.endContainer.getRootNode() !== document));
+                if (touchesShadow || (regular.length === 0 && validComposed.length > 0)) {
+                    return validComposed;
+                }
+            }
+        } catch (_) {
+            // Fall back to regular ranges
+        }
+    }
+
+    if (regular.length > 0) return regular;
+
+    const active = document.activeElement;
+    if (active && active.shadowRoot && typeof active.shadowRoot.getSelection === 'function') {
+        const srSel = active.shadowRoot.getSelection();
+        if (srSel && srSel.rangeCount > 0) {
+            const srRanges = [];
+            for (let i = 0; i < srSel.rangeCount; i++) {
+                const r = srSel.getRangeAt(i);
+                if (r && !r.collapsed) srRanges.push(r);
+            }
+            if (srRanges.length > 0) return srRanges;
+        }
+    }
+    return [];
+}
+
+function getNodeSelectionBounds(range, node) {
+    const len = (node.textContent || '').length;
+    const start = (node === range.startContainer) ? Math.max(0, Math.min(len, range.startOffset)) : 0;
+    const end = (node === range.endContainer) ? Math.max(0, Math.min(len, range.endOffset)) : len;
+    if (end <= start) return null;
+    return { start, end };
+}
+
+function isVisibleSelectionNode(node) {
+    const parent = node.parentElement;
+    if (!parent || shouldSkipElement(parent, { forSelection: true })) return false;
+    const style = window.getComputedStyle(parent);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    return true;
+}
+
+function collectTextNodesInRange(range) {
+    const hits = [];
+    if (!range || !range.startContainer || !range.endContainer) return hits;
+
+    if (range.startContainer.nodeType === Node.TEXT_NODE && range.startContainer === range.endContainer) {
+        const node = range.startContainer;
+        const bounds = getNodeSelectionBounds(range, node);
+        if (bounds && isVisibleSelectionNode(node)
+            && isTranslatableText(node.textContent.slice(bounds.start, bounds.end))) {
+            hits.push({ node, start: bounds.start, end: bounds.end });
+        }
+        return hits;
+    }
+
+    const startRoot = range.startContainer.getRootNode ? range.startContainer.getRootNode() : document;
+    const endRoot = range.endContainer.getRootNode ? range.endContainer.getRootNode() : document;
+
+    if (startRoot === endRoot) {
+        let root = range.commonAncestorContainer;
+        if (!root) {
+            root = startRoot === document ? (document.body || document.documentElement) : startRoot;
+        } else if (root.nodeType === Node.TEXT_NODE) {
+            root = root.parentElement;
+        }
+        if (!root) return hits;
+
+        let intersectChecker = range;
+        if (typeof range.intersectsNode !== 'function' && typeof document.createRange === 'function') {
+            const tmp = document.createRange();
+            tmp.setStart(range.startContainer, range.startOffset);
+            tmp.setEnd(range.endContainer, range.endOffset);
+            intersectChecker = tmp;
+        }
 
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
             acceptNode: (node) => {
-                if (seenNodes.has(node)) return NodeFilter.FILTER_REJECT;
-                if (!range.intersectsNode(node)) return NodeFilter.FILTER_REJECT;
-                const parent = node.parentElement;
-                if (!parent || shouldSkipElement(parent)) return NodeFilter.FILTER_REJECT;
-                if (!isTranslatableText(node.textContent)) return NodeFilter.FILTER_REJECT;
-                const style = window.getComputedStyle(parent);
-                if (style.display === 'none' || style.visibility === 'hidden') return NodeFilter.FILTER_REJECT;
+                if (typeof intersectChecker.intersectsNode === 'function' && !intersectChecker.intersectsNode(node)) {
+                    return NodeFilter.FILTER_REJECT;
+                }
+                if (!isVisibleSelectionNode(node)) return NodeFilter.FILTER_REJECT;
                 return NodeFilter.FILTER_ACCEPT;
             }
         });
 
         let node;
         while (node = walker.nextNode()) {
+            const bounds = getNodeSelectionBounds(range, node);
+            if (!bounds) continue;
+            if (isTranslatableText(node.textContent.slice(bounds.start, bounds.end))) {
+                hits.push({ node, start: bounds.start, end: bounds.end });
+            }
+        }
+        return hits;
+    }
+
+    // Cross-tree (Shadow DOM) pre-order traversal
+    const rootNode = document.body || document.documentElement;
+    if (!rootNode) return hits;
+    let started = false;
+    let finished = false;
+    const walkShadow = (curr) => {
+        if (finished || !curr) return;
+        if (curr === range.startContainer) started = true;
+
+        if (curr.nodeType === Node.TEXT_NODE) {
+            if (started) {
+                const bounds = getNodeSelectionBounds(range, curr);
+                if (bounds && isVisibleSelectionNode(curr)
+                    && isTranslatableText(curr.textContent.slice(bounds.start, bounds.end))) {
+                    hits.push({ node: curr, start: bounds.start, end: bounds.end });
+                }
+            }
+            if (curr === range.endContainer) {
+                finished = true;
+                return;
+            }
+        }
+
+        if (curr.shadowRoot) walkShadow(curr.shadowRoot);
+        for (const child of (curr.childNodes || [])) {
+            walkShadow(child);
+            if (finished) return;
+        }
+        if (curr === range.endContainer) finished = true;
+    };
+    walkShadow(rootNode);
+    return hits;
+}
+
+function registerPartialTextNode(node, selStart, selEnd) {
+    const originalText = node.textContent;
+    if (selStart === 0 && selEnd === originalText.length) {
+        return registerTextNode(node);
+    }
+
+    const nodeId = nextNodeId++;
+    const priority = calculatePriority(node);
+    const segments = [];
+    const textItems = [];
+
+    if (selStart > 0) {
+        segments.push({
+            id: null, originalText: originalText.slice(0, selStart),
+            translatedText: null, processedTranslatedText: null, translated: false
+        });
+    }
+
+    const selectedSlice = originalText.slice(selStart, selEnd);
+    const built = buildTranslatedSegments(selectedSlice, nodeId, priority);
+    segments.push(...built.segments);
+    textItems.push(...built.textItems);
+
+    if (selEnd < originalText.length) {
+        segments.push({
+            id: null, originalText: originalText.slice(selEnd),
+            translatedText: null, processedTranslatedText: null, translated: false
+        });
+    }
+
+    textNodeMap.set(nodeId, { node, originalText, segments });
+    translatedNodeSet.add(node);
+    return textItems;
+}
+
+function selectFromExistingEntry(nodeId, entry, selStart, selEnd, priority) {
+    const textItems = [];
+    const newSegments = [];
+    let pos = 0;
+
+    for (const seg of entry.segments) {
+        const rendered = (seg.translated && seg.processedTranslatedText !== null)
+            ? seg.processedTranslatedText
+            : seg.originalText;
+        const segEnd = pos + rendered.length;
+        const overlaps = segEnd > selStart && pos < selEnd;
+
+        if (!overlaps) {
+            newSegments.push(seg);
+        } else if (seg.id !== null) {
+            newSegments.push(seg);
+            textItems.push({
+                id: seg.id,
+                text: seg.originalText.trim(),
+                priority
+            });
+        } else {
+            const ovStart = Math.max(0, selStart - pos);
+            const ovEnd = Math.min(seg.originalText.length, selEnd - pos);
+            const before = seg.originalText.slice(0, ovStart);
+            const selected = seg.originalText.slice(ovStart, ovEnd);
+            const after = seg.originalText.slice(ovEnd);
+
+            if (before) {
+                newSegments.push({
+                    id: null, originalText: before,
+                    translatedText: null, processedTranslatedText: null, translated: false
+                });
+            }
+            if (selected) {
+                const built = buildTranslatedSegments(selected, nodeId, priority);
+                newSegments.push(...built.segments);
+                textItems.push(...built.textItems);
+            }
+            if (after) {
+                newSegments.push({
+                    id: null, originalText: after,
+                    translatedText: null, processedTranslatedText: null, translated: false
+                });
+            }
+        }
+        pos = segEnd;
+    }
+
+    entry.segments = newSegments;
+    return textItems;
+}
+
+function extractSelectionTextNodes(selection) {
+    const textItems = [];
+    const seenNodes = new Set();
+    const ranges = getSelectionRanges(selection);
+
+    for (const range of ranges) {
+        const hits = collectTextNodesInRange(range);
+        for (const { node, start, end } of hits) {
+            if (seenNodes.has(node)) continue;
             seenNodes.add(node);
-            
-            // Reuse existing entry if this node was already registered
+
             let existingNodeId = null;
             let existingEntry = null;
             for (const [nodeId, entry] of textNodeMap) {
@@ -322,27 +582,27 @@ function extractSelectionTextNodes(selection) {
                 }
             }
 
-            const priority = calculatePriority(node);
             if (existingEntry !== null) {
-                // Node already registered, extract its translatable segments
-                for (const seg of existingEntry.segments) {
-                    if (seg.id !== null) {
-                        textItems.push({
-                            id: seg.id,
-                            text: seg.originalText.trim(),
-                            priority
-                        });
-                    }
-                }
+                const priority = calculatePriority(node);
+                textItems.push(...selectFromExistingEntry(existingNodeId, existingEntry, start, end, priority));
             } else {
-                // New node, register it
-                textItems.push(...registerTextNode(node));
+                textItems.push(...registerPartialTextNode(node, start, end));
             }
         }
     }
 
-    textItems.sort((a, b) => b.priority - a.priority);
     return textItems;
+}
+
+function getSelectedInputText() {
+    const el = document.activeElement;
+    if (!el || !el.tagName) return '';
+    const tag = el.tagName.toUpperCase();
+    if (tag !== 'TEXTAREA' && tag !== 'INPUT') return '';
+    if (tag === 'INPUT' && String(el.type || '').toLowerCase() === 'password') return '';
+    if (typeof el.selectionStart !== 'number' || typeof el.selectionEnd !== 'number') return '';
+    if (el.selectionEnd <= el.selectionStart) return '';
+    return String(el.value || '').slice(el.selectionStart, el.selectionEnd).trim();
 }
 
 // Opens a runtime.connect port that keeps the background service worker alive
