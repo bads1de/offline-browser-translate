@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, '..', 'captions', 'session.js'), 'utf8');
+const clientSource = fs.readFileSync(path.join(here, '..', 'translate-client.js'), 'utf8');
 
 const results = [];
 const check = (name, cond, extra) => {
@@ -171,6 +172,7 @@ function createHarness() {
             }
         }
     });
+    vm.runInContext(clientSource, context);
     vm.runInContext(source, context);
 
     return {

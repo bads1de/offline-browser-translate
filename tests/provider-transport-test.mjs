@@ -132,6 +132,19 @@ function check(name, condition, detail) {
 }
 
 {
+    const transport = loadTransport({ fetchImpl: async () => ({ ok: true, json: async () => ({}) }) });
+    check('transport: resolveTemperature keeps an explicit 0',
+        transport.resolveTemperature({ temperature: 0 }) === 0);
+    check('transport: resolveTemperature falls back only when unset',
+        transport.resolveTemperature({}) === 0.3 &&
+        transport.resolveTemperature({ temperature: null }) === 0.3 &&
+        transport.resolveTemperature(null) === 0.3);
+    check('transport: resolveTemperature passes values through',
+        transport.resolveTemperature({ temperature: 0.7 }) === 0.7 &&
+        transport.resolveTemperature({ temperature: 0 }, 0.9) === 0);
+}
+
+{
     const manifest = JSON.parse(read('manifest.json'));
     const scripts = manifest.background.scripts;
     check('wiring: manifest loads provider transport before background',

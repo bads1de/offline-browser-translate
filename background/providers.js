@@ -53,15 +53,15 @@ function normalizeServerUrl(rawUrl) {
     return url;
 }
 
+const PROBE_TIMEOUT_MS = 2000;
+const MODEL_LIST_TIMEOUT_MS = 5000;
+const MODEL_STATE_TIMEOUT_MS = 3000;
+
 async function probeProvider(url, originProbeUrl) {
     try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 2000);
-        const response = await fetch(url, {
-            method: 'GET',
-            signal: controller.signal
-        });
-        clearTimeout(timeout);
+        const response = await ProviderTransport.fetchWithTimeout(url, {
+            method: 'GET'
+        }, { timeoutMs: PROBE_TIMEOUT_MS });
         if (response.ok && originProbeUrl) {
             // A GET sent by an extension carries no Origin header, so a server-side
             // origin check (e.g. Ollama without OLLAMA_ORIGINS) lets the probe
@@ -69,14 +69,10 @@ async function probeProvider(url, originProbeUrl) {
             // Send a cheap POST, which always carries an Origin header, and treat
             // a 403 as "running but blocking the extension".
             try {
-                const controller3 = new AbortController();
-                const timeout3 = setTimeout(() => controller3.abort(), 2000);
-                const originResponse = await fetch(originProbeUrl, {
+                const originResponse = await ProviderTransport.fetchWithTimeout(originProbeUrl, {
                     method: 'POST',
-                    body: '{}',
-                    signal: controller3.signal
-                });
-                clearTimeout(timeout3);
+                    body: '{}'
+                }, { timeoutMs: PROBE_TIMEOUT_MS });
                 if (originResponse.status === 403) {
                     return { ok: false, blocked: true };
                 }
@@ -90,14 +86,10 @@ async function probeProvider(url, originProbeUrl) {
         // Try a no-cors fetch: it gives an opaque response (can't read status/body) but
         // will not throw if the server is reachable, only if it is truly unreachable.
         try {
-            const controller2 = new AbortController();
-            const timeout2 = setTimeout(() => controller2.abort(), 2000);
-            await fetch(url, {
+            await ProviderTransport.fetchWithTimeout(url, {
                 method: 'GET',
-                mode: 'no-cors',
-                signal: controller2.signal
-            });
-            clearTimeout(timeout2);
+                mode: 'no-cors'
+            }, { timeoutMs: PROBE_TIMEOUT_MS });
             return { ok: false, blocked: true };
         } catch (_) {
             return { ok: false, blocked: false };
@@ -126,34 +118,28 @@ async function detectProviders(ollamaUrl, lmstudioUrl, provider = 'auto') {
 
 async function listOllamaModels(url) {
     url = normalizeServerUrl(url);
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
     try {
-        const response = await fetch(`${url}/api/tags`, { signal: controller.signal });
-        clearTimeout(timeoutId);
-        if (!response.ok) throw new Error('Failed to fetch Ollama models');
-        const data = await response.json();
+        const data = await ProviderTransport.requestJson(`${url}/api/tags`, {}, {
+            timeoutMs: MODEL_LIST_TIMEOUT_MS,
+            timeoutMessage: 'Ollama model listing timed out'
+        });
         return (data.models || []).map(m => ({ id: m.name, name: m.name, provider: 'ollama' }));
     } catch (e) {
-        clearTimeout(timeoutId);
-        if (e.name === 'AbortError') throw new Error('Ollama model listing timed out');
+        if (e.status) throw new Error('Failed to fetch Ollama models');
         throw e;
     }
 }
 
 async function listLMStudioModels(url) {
     url = normalizeServerUrl(url);
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
     try {
-        const response = await fetch(`${url}/v1/models`, { signal: controller.signal });
-        clearTimeout(timeoutId);
-        if (!response.ok) throw new Error('Failed to fetch LMStudio models');
-        const data = await response.json();
+        const data = await ProviderTransport.requestJson(`${url}/v1/models`, {}, {
+            timeoutMs: MODEL_LIST_TIMEOUT_MS,
+            timeoutMessage: 'LMStudio model listing timed out'
+        });
         return (data.data || []).map(m => ({ id: m.id, name: m.id, provider: 'lmstudio' }));
     } catch (e) {
-        clearTimeout(timeoutId);
-        if (e.name === 'AbortError') throw new Error('LMStudio model listing timed out');
+        if (e.status) throw new Error('Failed to fetch LMStudio models');
         throw e;
     }
 }
@@ -241,17 +227,14 @@ async function detectModelProvider(modelId, settings) {
 // Studio at all) so callers can just skip the check.
 async function getLMStudioModelState(url, modelId) {
     const path = modelId.split('/').map(encodeURIComponent).join('/');
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
     try {
-        const response = await fetch(`${normalizeServerUrl(url)}/api/v0/models/${path}`, { signal: controller.signal });
-        if (!response.ok) return null;
-        const data = await response.json();
+        const data = await ProviderTransport.requestJson(
+            `${normalizeServerUrl(url)}/api/v0/models/${path}`, {},
+            { timeoutMs: MODEL_STATE_TIMEOUT_MS }
+        );
         return data.state || null;
     } catch (e) {
         return null;
-    } finally {
-        clearTimeout(timeoutId);
     }
 }
 

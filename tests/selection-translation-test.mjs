@@ -454,6 +454,7 @@ function createDomHarness({ htmlLang = 'en', innerWidth = 1000, scrollX = 0, scr
 
     const vmCtx = vm.createContext(ctx);
     const contentOnly = [
+        'translate-client.js',
         'content/core.js',
         'content/dom.js',
         'content/widget.js',

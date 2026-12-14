@@ -39,7 +39,7 @@ async function callOllama(settings, modelId, systemPrompt, userPrompt, jsonOutpu
     body.prompt = systemPrompt ? `${systemPrompt}\n\n${userPrompt}` : userPrompt;
     body.keep_alive = '30m';
     body.options = {};
-    if (settings.temperature !== undefined) body.options.temperature = settings.temperature;
+    body.options.temperature = ProviderTransport.resolveTemperature(settings);
     if (settings.numCtx) body.options.num_ctx = settings.numCtx;
 
     let data;
@@ -78,7 +78,7 @@ async function callLMStudio(settings, modelId, systemPrompt, userPrompt, jsonOut
     const body = {
         model: modelId,
         messages,
-        temperature: settings.temperature || 0.3,
+        temperature: ProviderTransport.resolveTemperature(settings),
         stream: false
     };
 
@@ -151,7 +151,7 @@ async function translatePlamoItem(provider, settings, modelId, text, targetLangC
             messages: [{ role: 'user', content: text }],
             options: {}
         };
-        if (settings.temperature !== undefined) body.options.temperature = settings.temperature;
+        body.options.temperature = ProviderTransport.resolveTemperature(settings);
         if (settings.numCtx) body.options.num_ctx = settings.numCtx;
         body.options.stop = ['<|plamo:tag|>', '<|plamo:bos|>'];
         let data;
@@ -174,7 +174,7 @@ async function translatePlamoItem(provider, settings, modelId, text, targetLangC
     const body = {
         model: modelId,
         messages: [{ role: 'user', content: text }],
-        temperature: settings.temperature !== undefined ? settings.temperature : 0.3,
+        temperature: ProviderTransport.resolveTemperature(settings),
         stream: false,
         stop: ['<|plamo:tag|>', '<|plamo:bos|>'],
         chat_template_kwargs: { target_lang: lang }
@@ -209,8 +209,11 @@ async function translatePlainItem(provider, settings, modelId, text, vars) {
     return cleanTranslationText((content || '').trim());
 }
 
-async function translate(textItems, targetLanguage, settings, onPartial = null) {
-    const translateStartTs = performance.now();
+// Resolve everything a translation run needs before any item is sent:
+// provider (detected when 'auto'), the effective request format, the prompt
+// templates (a saved per-format override wins over the built-in), the shared
+// template variables, and whether structured JSON output is requested.
+async function resolveTranslateContext(targetLanguage, settings) {
     const modelId = settings.selectedModel;
     if (!modelId) throw new Error('No model selected');
 
@@ -251,60 +254,223 @@ async function translate(textItems, targetLanguage, settings, onPartial = null) 
     // Whether to request schema-constrained JSON for this (structured) format.
     const wantJson = !!settings.useStructuredOutput && !isPlainText;
 
-    // Run one batched request for the given subset of items, returning a Map of
-    // id -> good translation text (suspicious/empty results are dropped).
-    const requestBatch = async (items) => {
-        if (plamoMode) return new Map();
-        // Map items to 0-indexed sequential IDs for the prompt to avoid confusing the LLM
-        const mappedItems = items.map((item, index) => ({ id: index, text: item.text, originalId: item.id }));
-        
-        const vars = { ...baseVars, texts: formatTextsForPrompt(mappedItems) };
-        let userPrompt = buildPrompt(userTemplate, vars);
-        const systemPrompt = buildPrompt(systemTemplate, vars);
+    return {
+        modelId, provider, format, isPlainText, plamoMode,
+        systemTemplate, userTemplate, baseVars, sourceLangCode, wantJson
+    };
+}
 
-        // Prepend matching glossary terms so the model keeps proper nouns
-        // consistent. Empty when the glossary is off/unmatched (prompt unchanged).
-        // Skipped for plain-text formats (TranslateGemma, Hunyuan-MT): those
-        // models expect a fixed prompt shape and would treat an extra instruction
-        // block as text to translate. Whole-segment mappings still apply to them.
-        if (!isPlainText) {
-            const glossaryBlock = await buildGlossaryBlock(settings, mappedItems.map(m => m.text).join('\n'), targetLanguage);
-            if (glossaryBlock) userPrompt = `${glossaryBlock}\n\n${userPrompt}`;
-        }
-        const llmStartTs = performance.now();
-        const { content: raw, finishReason } = await callProvider(provider, settings, modelId, systemPrompt, userPrompt, wantJson);
-        perfMark('bg.llm', performance.now() - llmStartTs, { n: items.length });
-        debugLog(`[Background] Raw LLM response (first 300 chars):`, (raw || '').substring(0, 300));
+// Run one batched request for the given subset of items, returning a Map of
+// id -> good translation text (suspicious/empty results are dropped).
+async function requestBatch(ctx, settings, targetLanguage, items) {
+    if (ctx.plamoMode) return new Map();
+    // Map items to 0-indexed sequential IDs for the prompt to avoid confusing the LLM
+    const mappedItems = items.map((item, index) => ({ id: index, text: item.text, originalId: item.id }));
 
-        // Parse using the mapped items so it expects 0, 1, 2...
-        const parseStartTs = performance.now();
-        const parsed = parseTranslationResponse(raw, mappedItems, finishReason);
-        perfMark('bg.parse', performance.now() - parseStartTs, { n: items.length });
-        const good = new Map();
-        for (const t of parsed) {
-            if (t && t.text && !t.error && !isSuspiciousTranslation(t.text)) {
-                // Find the original item to get its real ID
-                const originalItem = mappedItems.find(m => m.id === t.id);
-                if (originalItem) {
-                    good.set(originalItem.originalId, t.text);
-                }
+    const vars = { ...ctx.baseVars, texts: formatTextsForPrompt(mappedItems) };
+    let userPrompt = buildPrompt(ctx.userTemplate, vars);
+    const systemPrompt = buildPrompt(ctx.systemTemplate, vars);
+
+    // Prepend matching glossary terms so the model keeps proper nouns
+    // consistent. Empty when the glossary is off/unmatched (prompt unchanged).
+    // Skipped for plain-text formats (TranslateGemma, Hunyuan-MT): those
+    // models expect a fixed prompt shape and would treat an extra instruction
+    // block as text to translate. Whole-segment mappings still apply to them.
+    if (!ctx.isPlainText) {
+        const glossaryBlock = await buildGlossaryBlock(settings, mappedItems.map(m => m.text).join('\n'), targetLanguage);
+        if (glossaryBlock) userPrompt = `${glossaryBlock}\n\n${userPrompt}`;
+    }
+    const llmStartTs = performance.now();
+    const { content: raw, finishReason } = await callProvider(ctx.provider, settings, ctx.modelId, systemPrompt, userPrompt, ctx.wantJson);
+    perfMark('bg.llm', performance.now() - llmStartTs, { n: items.length });
+    debugLog(`[Background] Raw LLM response (first 300 chars):`, (raw || '').substring(0, 300));
+
+    // Parse using the mapped items so it expects 0, 1, 2...
+    const parseStartTs = performance.now();
+    const parsed = parseTranslationResponse(raw, mappedItems, finishReason);
+    perfMark('bg.parse', performance.now() - parseStartTs, { n: items.length });
+    const good = new Map();
+    for (const t of parsed) {
+        if (t && t.text && !t.error && !isSuspiciousTranslation(t.text)) {
+            // Find the original item to get its real ID
+            const originalItem = mappedItems.find(m => m.id === t.id);
+            if (originalItem) {
+                good.set(originalItem.originalId, t.text);
             }
         }
-        return good;
-    };
+    }
+    return good;
+}
 
-    // Translate one item on its own, using the format's own template with a single
-    // unmarked segment — the shape these models were trained on. There is no batch
-    // structure to parse, so the result cannot land on the wrong item.
-    const requestOne = async (text) => {
-        if (plamoMode) {
-            return await translatePlamoItem(provider, settings, modelId, text, targetLanguage);
+// Translate one item on its own, using the format's own template with a single
+// unmarked segment — the shape these models were trained on. There is no batch
+// structure to parse, so the result cannot land on the wrong item.
+async function requestOne(ctx, settings, targetLanguage, text) {
+    if (ctx.plamoMode) {
+        return await translatePlamoItem(ctx.provider, settings, ctx.modelId, text, targetLanguage);
+    }
+    const vars = { ...ctx.baseVars, texts: text };
+    const { content } = await callProvider(ctx.provider, settings, ctx.modelId,
+        buildPrompt(ctx.systemTemplate, vars), buildPrompt(ctx.userTemplate, vars), false);
+    return cleanTranslationText((content || '').trim());
+}
+
+async function lookupCache({ cacheEnabled, unresolvedGroups, groups, textItems, results, translateStartTs }) {
+    let cacheHitCount = 0;      // unique source strings served from cache
+    let fromCacheItems = 0;     // text elements served from cache (incl. duplicates)
+    let missGroups;
+    if (cacheEnabled) {
+        try {
+            const found = await cacheGetMany(unresolvedGroups.map(g => g.key));
+            missGroups = [];
+            for (const g of unresolvedGroups) {
+                const cached = found.get(g.key);
+                if (cached !== undefined) {
+                    results.set(g.item.id, cached);
+                    cacheHitCount++;
+                    fromCacheItems += g.ids.length;
+                } else {
+                    missGroups.push(g);
+                }
+            }
+        } catch (e) {
+            debugWarn('[Background] cache read failed, translating all:', e && e.message);
+            missGroups = unresolvedGroups;
         }
-        const vars = { ...baseVars, texts: text };
-        const { content } = await callProvider(provider, settings, modelId,
-            buildPrompt(systemTemplate, vars), buildPrompt(userTemplate, vars), false);
-        return cleanTranslationText((content || '').trim());
-    };
+    } else {
+        missGroups = unresolvedGroups;
+    }
+    debugLog(`[Background] cache: ${cacheHitCount} hit / ${missGroups.length} miss (${groups.size} unique of ${textItems.length} total)`);
+    perfMark('bg.cache', performance.now() - translateStartTs, { n: textItems.length });
+    return { missGroups, fromCacheItems };
+}
+
+// Attempt the batched request, retrying only the items that came back
+// missing or malformed. maxOutputRetries extra attempts after the first.
+async function runBatchAttempts(ctx, settings, targetLanguage, pending, results) {
+    const maxRetries = Number.isInteger(settings.maxOutputRetries) ? settings.maxOutputRetries : 2;
+    for (let attempt = 0; attempt <= maxRetries && pending.length > 0; attempt++) {
+        let good;
+        try {
+            good = await requestBatch(ctx, settings, targetLanguage, pending);
+        } catch (e) {
+            if (attempt === maxRetries) throw e; // bubble transport errors on last try
+            debugWarn(`[Background] batch attempt ${attempt + 1} threw:`, e.message);
+            continue;
+        }
+        for (const item of pending) {
+            const text = good.get(item.id);
+            if (text !== undefined) results.set(item.id, text);
+        }
+        pending = pending.filter(item => !results.has(item.id));
+        if (pending.length) {
+            debugWarn(`[Background] ${pending.length} item(s) malformed/missing after attempt ${attempt + 1}`);
+        }
+        // Nothing usable at all from a multi-item batch means the response could not
+        // be aligned. Re-sending identical input to a near-deterministic model just
+        // reproduces the same failure, so skip the remaining retries and let the
+        // per-item fallback below resolve it.
+        if (good.size === 0 && pending.length > 1) {
+            debugWarn(`[Background] batch unusable - skipping remaining retries`);
+            break;
+        }
+    }
+    return pending;
+}
+
+// Run the PLaMo block batches, resolving what it can in `results` and
+// returning the items that still need the exact per-item path.
+async function runPlamoBatches(ctx, settings, targetLanguage, pending, results, onPartial) {
+    const leftover = [];
+    const batchable = [];
+    for (const item of pending) {
+        // An item containing its own newline would break the 1 line = 1 item
+        // mapping; keep those on the exact per-item path.
+        (String(item.text).includes('\n') ? leftover : batchable).push(item);
+    }
+    const chunks = [];
+    let chunk = [];
+    let chunkChars = 0;
+    for (const item of batchable) {
+        const len = String(item.text).length;
+        if (chunk.length > 0 && (chunk.length >= PLAMO_BATCH_MAX_ITEMS || chunkChars + len > PLAMO_BATCH_MAX_CHARS)) {
+            chunks.push(chunk);
+            chunk = [];
+            chunkChars = 0;
+        }
+        chunk.push(item);
+        chunkChars += len;
+    }
+    if (chunk.length) chunks.push(chunk);
+
+    for (const group of chunks) {
+        const batchStartTs = performance.now();
+        try {
+            const text = await translatePlamoItem(ctx.provider, settings, ctx.modelId,
+                group.map(i => i.text).join('\n'), targetLanguage);
+            const lines = text.split('\n').map(l => l.trim());
+            if (lines.length !== group.length) {
+                debugWarn(`[Background] PLaMo batch returned ${lines.length} line(s) for ${group.length} item(s) - falling back to per-item`);
+                leftover.push(...group);
+                continue;
+            }
+            perfMark('bg.plamo_batch', performance.now() - batchStartTs, { n: group.length });
+            group.forEach((item, index) => {
+                const translated = lines[index];
+                if (!translated || isSuspiciousTranslation(translated)) {
+                    leftover.push(item);
+                    return;
+                }
+                results.set(item.id, translated);
+                if (onPartial) {
+                    try { onPartial({ id: item.id, text: translated }); } catch (e) { /* streaming is best-effort */ }
+                }
+            });
+        } catch (e) {
+            debugWarn(`[Background] PLaMo batch failed (${e.message}) - falling back to per-item`);
+            leftover.push(...group);
+        }
+    }
+    return leftover;
+}
+
+async function runPerItemFallback(ctx, settings, targetLanguage, pending, results, onPartial) {
+    debugWarn(`[Background] Falling back to per-item translation for ${pending.length} item(s)`);
+    for (const item of pending) {
+        try {
+            const text = ctx.isPlainText
+                ? await requestOne(ctx, settings, targetLanguage, item.text)
+                : await translatePlainItem(ctx.provider, settings, ctx.modelId, item.text, ctx.baseVars);
+            if (text && !isSuspiciousTranslation(text)) {
+                results.set(item.id, text);
+                if (onPartial) {
+                    try { onPartial({ id: item.id, text }); } catch (e) { /* streaming is best-effort */ }
+                }
+            }
+        } catch (e) {
+            debugWarn(`[Background] per-item fallback failed for id ${item.id}:`, e.message);
+        }
+    }
+}
+
+// Persist freshly produced translations. Awaited so an MV3 service worker
+// isn't torn down before the IndexedDB write commits.
+async function persistResults(cacheEnabled, missGroups, results) {
+    if (!cacheEnabled) return;
+    const entries = [];
+    for (const g of missGroups) {
+        if (results.has(g.item.id)) entries.push([g.key, results.get(g.item.id)]);
+    }
+    if (entries.length) {
+        try { await cacheSetMany(entries); }
+        catch (e) { debugWarn('[Background] cache write failed:', e && e.message); }
+    }
+}
+
+async function translate(textItems, targetLanguage, settings, onPartial = null) {
+    const translateStartTs = performance.now();
+    const ctx = await resolveTranslateContext(targetLanguage, settings);
+    const { modelId, provider, format, plamoMode, systemTemplate, userTemplate, sourceLangCode, wantJson } = ctx;
 
     const results = new Map();          // originalId -> final translated text
 
@@ -358,66 +524,17 @@ async function translate(textItems, targetLanguage, settings, onPartial = null) 
         : [...groups.values()];
 
     // Serve cache hits up front; only unresolved groups go to the model.
-    let cacheHitCount = 0;      // unique source strings served from cache
-    let fromCacheItems = 0;     // text elements served from cache (incl. duplicates)
-    let missGroups;
-    if (cacheEnabled) {
-        try {
-            const found = await cacheGetMany(unresolvedGroups.map(g => g.key));
-            missGroups = [];
-            for (const g of unresolvedGroups) {
-                const cached = found.get(g.key);
-                if (cached !== undefined) {
-                    results.set(g.item.id, cached);
-                    cacheHitCount++;
-                    fromCacheItems += g.ids.length;
-                } else {
-                    missGroups.push(g);
-                }
-            }
-        } catch (e) {
-            debugWarn('[Background] cache read failed, translating all:', e && e.message);
-            missGroups = unresolvedGroups;
-        }
-    } else {
-        missGroups = unresolvedGroups;
-    }
-    debugLog(`[Background] cache: ${cacheHitCount} hit / ${missGroups.length} miss (${groups.size} unique of ${textItems.length} total)`);
-    perfMark('bg.cache', performance.now() - translateStartTs, { n: textItems.length });
+    const cacheLookup = await lookupCache({
+        cacheEnabled, unresolvedGroups, groups, textItems, results, translateStartTs
+    });
+    const missGroups = cacheLookup.missGroups;
+    const fromCacheItems = cacheLookup.fromCacheItems;
 
     let pending = missGroups.map(g => g.item);   // representative item per unresolved group
 
-    // Attempt the batched request, retrying only the items that came back
-    // missing or malformed. maxOutputRetries extra attempts after the first.
-    const maxRetries = Number.isInteger(settings.maxOutputRetries) ? settings.maxOutputRetries : 2;
     debugLog(`[Background] translate: provider=${provider} model=${modelId} format=${format} items=${textItems.length} json=${wantJson}`);
     if (!plamoMode) {
-        for (let attempt = 0; attempt <= maxRetries && pending.length > 0; attempt++) {
-            let good;
-            try {
-                good = await requestBatch(pending);
-            } catch (e) {
-                if (attempt === maxRetries) throw e; // bubble transport errors on last try
-                debugWarn(`[Background] batch attempt ${attempt + 1} threw:`, e.message);
-                continue;
-            }
-            for (const item of pending) {
-                const text = good.get(item.id);
-                if (text !== undefined) results.set(item.id, text);
-            }
-            pending = pending.filter(item => !results.has(item.id));
-            if (pending.length) {
-                debugWarn(`[Background] ${pending.length} item(s) malformed/missing after attempt ${attempt + 1}`);
-            }
-            // Nothing usable at all from a multi-item batch means the response could not
-            // be aligned. Re-sending identical input to a near-deterministic model just
-            // reproduces the same failure, so skip the remaining retries and let the
-            // per-item fallback below resolve it.
-            if (good.size === 0 && pending.length > 1) {
-                debugWarn(`[Background] batch unusable - skipping remaining retries`);
-                break;
-            }
-        }
+        pending = await runBatchAttempts(ctx, settings, targetLanguage, pending, results);
     }
 
     // PLaMo is a plain-text model whose per-item path is its main path, so one
@@ -427,57 +544,7 @@ async function translate(textItems, targetLanguage, settings, onPartial = null) 
     // discarded and those items fall through to the per-item loop below, so a
     // misaligned answer can never land on the wrong element.
     if (plamoMode && pending.length > 1 && settings.plainTextFallback !== false) {
-        const leftover = [];
-        const batchable = [];
-        for (const item of pending) {
-            // An item containing its own newline would break the 1 line = 1 item
-            // mapping; keep those on the exact per-item path.
-            (String(item.text).includes('\n') ? leftover : batchable).push(item);
-        }
-        const chunks = [];
-        let chunk = [];
-        let chunkChars = 0;
-        for (const item of batchable) {
-            const len = String(item.text).length;
-            if (chunk.length > 0 && (chunk.length >= PLAMO_BATCH_MAX_ITEMS || chunkChars + len > PLAMO_BATCH_MAX_CHARS)) {
-                chunks.push(chunk);
-                chunk = [];
-                chunkChars = 0;
-            }
-            chunk.push(item);
-            chunkChars += len;
-        }
-        if (chunk.length) chunks.push(chunk);
-
-        for (const group of chunks) {
-            const batchStartTs = performance.now();
-            try {
-                const text = await translatePlamoItem(provider, settings, modelId,
-                    group.map(i => i.text).join('\n'), targetLanguage);
-                const lines = text.split('\n').map(l => l.trim());
-                if (lines.length !== group.length) {
-                    debugWarn(`[Background] PLaMo batch returned ${lines.length} line(s) for ${group.length} item(s) - falling back to per-item`);
-                    leftover.push(...group);
-                    continue;
-                }
-                perfMark('bg.plamo_batch', performance.now() - batchStartTs, { n: group.length });
-                group.forEach((item, index) => {
-                    const translated = lines[index];
-                    if (!translated || isSuspiciousTranslation(translated)) {
-                        leftover.push(item);
-                        return;
-                    }
-                    results.set(item.id, translated);
-                    if (onPartial) {
-                        try { onPartial({ id: item.id, text: translated }); } catch (e) { /* streaming is best-effort */ }
-                    }
-                });
-            } catch (e) {
-                debugWarn(`[Background] PLaMo batch failed (${e.message}) - falling back to per-item`);
-                leftover.push(...group);
-            }
-        }
-        pending = leftover;
+        pending = await runPlamoBatches(ctx, settings, targetLanguage, pending, results, onPartial);
     }
 
     // Per-item fallback: translate the still-failing items one at a time, with no
@@ -486,38 +553,10 @@ async function translate(textItems, targetLanguage, settings, onPartial = null) 
     // Each finished item is streamed to the tab immediately (onPartial) instead of
     // waiting for the whole batch.
     if (pending.length > 0 && settings.plainTextFallback !== false) {
-        debugWarn(`[Background] Falling back to per-item translation for ${pending.length} item(s)`);
-        let perItemLastError = null;
-        for (const item of pending) {
-            try {
-                const text = isPlainText
-                    ? await requestOne(item.text)
-                    : await translatePlainItem(provider, settings, modelId, item.text, baseVars);
-                if (text && !isSuspiciousTranslation(text)) {
-                    results.set(item.id, text);
-                    if (onPartial) {
-                        try { onPartial({ id: item.id, text }); } catch (e) { /* streaming is best-effort */ }
-                    }
-                }
-            } catch (e) {
-                perItemLastError = e;
-                debugWarn(`[Background] per-item fallback failed for id ${item.id}:`, e.message);
-            }
-        }
+        await runPerItemFallback(ctx, settings, targetLanguage, pending, results, onPartial);
     }
 
-    // Persist freshly produced translations. Awaited so an MV3 service worker
-    // isn't torn down before the IndexedDB write commits.
-    if (cacheEnabled) {
-        const entries = [];
-        for (const g of missGroups) {
-            if (results.has(g.item.id)) entries.push([g.key, results.get(g.item.id)]);
-        }
-        if (entries.length) {
-            try { await cacheSetMany(entries); }
-            catch (e) { debugWarn('[Background] cache write failed:', e && e.message); }
-        }
-    }
+    await persistResults(cacheEnabled, missGroups, results);
 
     // Fan each group's translation out to every member sharing its source text.
     for (const g of groups.values()) {

@@ -27,6 +27,7 @@ const CONTENT_SCRIPT_ID = 'llm-translator-content';
 // controller. The content/*.js fragments share one global scope and must stay
 // in this order. Caption modules attach to window and are wired at the end.
 const CONTENT_SCRIPTS = [
+    'translate-client.js',
     'compose/policy.js',
     'compose/session.js',
     'compose/split.js',

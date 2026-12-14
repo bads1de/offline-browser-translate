@@ -579,7 +579,7 @@ async function saveCurrentSettings() {
         maxTokensPerBatch: parseInt(elements.maxTokens.value) || 2000,
         maxItemsPerBatch: parseInt(elements.maxItems.value) || 8,
         maxConcurrentRequests: parseInt(elements.maxConcurrent?.value) || 4,
-        temperature: parseFloat(elements.temperature.value) || 0.3,
+        temperature: (() => { const v = parseFloat(elements.temperature.value); return Number.isNaN(v) ? 0.3 : v; })(),
         useStructuredOutput: elements.useStructuredOutput.checked,
         plainTextFallback: elements.plainTextFallback ? elements.plainTextFallback.checked : true,
         showGlow: elements.showGlow.checked,

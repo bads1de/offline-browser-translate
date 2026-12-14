@@ -26,8 +26,7 @@ function check(name, condition, detail) {
 const warnings = [];
 const context = vm.createContext({
     console,
-    debugWarn: message => warnings.push(message),
-    debugLog: () => {}
+    LctBgCore: { debugWarn: message => warnings.push(message) }
 });
 vm.runInContext(source, context);
 const prompt = context.LctBgPrompt;

@@ -345,27 +345,15 @@ async function translateText() {
             }
             if (gen !== translateGeneration) return;
 
-            const response = await browserAPI.runtime.sendMessage({
-                type: 'TRANSLATE',
-                texts: [{ id: 0, text: piece.text }],
-                targetLanguage: targetLanguage,
-                sourceLanguage: sourceLanguage,
-                silentPartials: true
-            });
+            const response = await LctTranslateClient.translate(
+                message => browserAPI.runtime.sendMessage(message),
+                [{ id: 0, text: piece.text }],
+                { targetLanguage, sourceLanguage }
+            );
 
             if (gen !== translateGeneration) return;
-            if (!response) {
-                throw new Error('No response from background');
-            }
-            if (response.error) {
-                throw new Error(response.error);
-            }
 
-            const translations = response.translations || [];
-            const item = translations[0];
-            if (!item || item.error) {
-                throw new Error((item && item.error) || t('error.noTranslation'));
-            }
+            const item = LctTranslateClient.firstTranslation(response, 0, t('error.noTranslation'));
             const trimmedChunk = (item.text || '').trim();
             if (!trimmedChunk) {
                 throw new Error(t('error.noTranslation'));

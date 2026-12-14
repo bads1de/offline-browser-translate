@@ -88,24 +88,16 @@ async function translateBatch(textItems, targetLanguage, sourceLanguage = 'auto'
                 debugLog(`[Translator] Retrying batch, attempt ${attempt + 1}/${retries}`);
             }
             const requestStartTs = performance.now();
-            const response = await browserAPI.runtime.sendMessage({
-                type: 'TRANSLATE',
-                texts: textItems,
-                targetLanguage,
-                sourceLanguage: pageLanguage // Pass detected page language for TranslateGemma
-            });
+            // Pass detected page language for TranslateGemma. Page batches are
+            // not silent: partial results stream in as they finish.
+            const response = await LctTranslateClient.translate(
+                message => browserAPI.runtime.sendMessage(message),
+                textItems,
+                { targetLanguage, sourceLanguage: pageLanguage, silentPartials: false }
+            );
             perfMark('c.request', performance.now() - requestStartTs, { n: textItems.length });
 
             debugLog(`[Translator] translateBatch response:`, response);
-
-            // sendMessage resolves undefined if the background worker was asleep
-            // or a handler returned without responding — treat as retryable.
-            if (!response) {
-                throw new Error('No response from background (worker asleep?)');
-            }
-            if (response.error) {
-                throw new Error(response.error);
-            }
 
             const { translations } = response;
             debugLog(`[Translator] Got ${translations?.length} translations back for ${textItems.length} items`);
@@ -529,28 +521,20 @@ async function runSelectionTranslation(selection, fallbackText, targetLanguage, 
                 ? sourceLanguage
                 : getPageLanguage();
 
-            const response = await browserAPI.runtime.sendMessage({
-                type: 'TRANSLATE',
-                texts: [{ id: 0, text: fallbackText }],
-                targetLanguage,
-                sourceLanguage: resolvedSource,
-                silentPartials: true
-            });
+            let first;
+            try {
+                const response = await LctTranslateClient.translate(
+                    message => browserAPI.runtime.sendMessage(message),
+                    [{ id: 0, text: fallbackText }],
+                    { targetLanguage, sourceLanguage: resolvedSource }
+                );
+                first = LctTranslateClient.firstTranslation(response, 0);
+            } catch (e) {
+                stopModelWatch();
+                completeWidget(`Error: ${e.message}`, true);
+                return;
+            }
             stopModelWatch();
-
-            if (!response) {
-                completeWidget('Error: No response from background', true);
-                return;
-            }
-            if (response.error) {
-                completeWidget(`Error: ${response.error}`, true);
-                return;
-            }
-            const first = Array.isArray(response.translations) ? response.translations[0] : null;
-            if (!first || first.error || !first.text) {
-                completeWidget(`Error: ${(first && first.error) || 'Translation failed'}`, true);
-                return;
-            }
             showSelectionResultPopup({ originalText: fallbackText, translatedText: first.text });
             completeWidget('Selection translated');
             return;

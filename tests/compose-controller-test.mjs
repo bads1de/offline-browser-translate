@@ -291,7 +291,7 @@ function createHarness(overrides = {}) {
             clipboard: { writeText: async text => { clipboard.push(text); } }
         }
     });
-    for (const rel of ['compose/policy.js', 'compose/session.js', 'compose/split.js', 'compose/textarea.js', 'compose/contenteditable.js', 'compose/controller.js']) {
+    for (const rel of ['translate-client.js', 'compose/policy.js', 'compose/session.js', 'compose/split.js', 'compose/textarea.js', 'compose/contenteditable.js', 'compose/controller.js']) {
         vm.runInContext(read(rel), context);
     }
 

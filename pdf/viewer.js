@@ -924,13 +924,11 @@ async function startTranslation() {
 
         let resp = null;
         try {
-            resp = await browserAPI.runtime.sendMessage({
-                type: 'TRANSLATE',
-                texts: chunk.map(c => ({ id: c.key, text: c.text })),
-                targetLanguage: settings.targetLanguage,
-                sourceLanguage: settings.sourceLanguage,
-                silentPartials: true
-            });
+            resp = await window.LctTranslateClient.translate(
+                message => browserAPI.runtime.sendMessage(message),
+                chunk.map(c => ({ id: c.key, text: c.text })),
+                { targetLanguage: settings.targetLanguage, sourceLanguage: settings.sourceLanguage }
+            );
         } catch (e) { dbg('TRANSLATE failed:', e && e.message); }
         if (gen !== state.generation) break;
 

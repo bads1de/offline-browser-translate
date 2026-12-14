@@ -309,25 +309,15 @@
                         ui.hidePanel();
                         return { ok: false, stale: true };
                     }
-                    const response = await send({
-                        type: 'TRANSLATE',
-                        texts: [{ id: 1, text: piece.text }],
-                        sourceLanguage: settings.composeSourceLanguage,
-                        targetLanguage: settings.composeTargetLanguage,
-                        silentPartials: true
-                    });
-                    if (!response || response.error) {
-                        throw new Error(response && response.error || 'Translation failed');
-                    }
-                    const item = Array.isArray(response.translations)
-                        ? response.translations.find(entry => entry.id === 1) || response.translations[0]
-                        : null;
-                    if (!item || item.error) {
-                        throw new Error(item && item.error || 'Translation failed');
-                    }
-                    if (typeof item.text !== 'string' || !item.text.trim()) {
-                        throw new Error('Empty translation');
-                    }
+                    const response = await root.LctTranslateClient.translate(
+                        send,
+                        [{ id: 1, text: piece.text }],
+                        {
+                            sourceLanguage: settings.composeSourceLanguage,
+                            targetLanguage: settings.composeTargetLanguage
+                        }
+                    );
+                    const item = root.LctTranslateClient.firstTranslation(response, 1);
                     done++;
                     if (total > 1) {
                         // Models routinely drop the separator that ended a chunk,

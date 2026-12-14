@@ -124,6 +124,7 @@ function boot({ sendMessage, pinnedLanguages = [], sourceLang = 'en', targetLang
     vm.runInContext(read('settings/defaults.js'), ctx);
     vm.runInContext(read('languages.js'), ctx);
     vm.runInContext(read('compose/split.js'), ctx);
+    vm.runInContext(read('translate-client.js'), ctx);
     vm.runInContext(read('translator/translator.js'), ctx);
 
     vm.runInContext(`

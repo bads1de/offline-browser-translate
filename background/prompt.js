@@ -8,6 +8,7 @@
 (function (root) {
     'use strict';
     if (root.LctBgPrompt) return;
+    const { debugWarn } = root.LctBgCore;
 
 const PROMPT_TEMPLATES = {
     default: {

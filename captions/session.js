@@ -159,21 +159,13 @@
         const key = `${s.sourceLanguage}|${s.targetLanguage}|${text}`;
         if (memory.has(key)) return memory.get(key);
 
-        const res = await Bridge().send({
-            type: 'TRANSLATE',
-            texts: [{ id: 1, text, priority: 10 }],
-            targetLanguage: s.targetLanguage,
-            sourceLanguage: s.sourceLanguage,
-            silentPartials: true
-        });
-        if (!res) throw new Error('no response from background');
-        if (res.error) throw new Error(res.error);
+        const res = await window.LctTranslateClient.translate(
+            message => Bridge().send(message),
+            [{ id: 1, text, priority: 10 }],
+            { targetLanguage: s.targetLanguage, sourceLanguage: s.sourceLanguage }
+        );
 
-        const ok = (res.translations || []).find(x => x && x.text && !x.error);
-        if (!ok) {
-            const bad = (res.translations || []).find(x => x && x.error);
-            throw new Error(bad ? bad.error : 'translation missing in response');
-        }
+        const ok = window.LctTranslateClient.firstTranslation(res, 1, 'translation missing in response');
         const out = clean(ok.text);
         if (!out) throw new Error('empty translation');
 
