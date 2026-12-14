@@ -94,6 +94,7 @@ const elements = {
     floatingButton: document.getElementById('floatingButton'),
     autoTranslatePages: document.getElementById('autoTranslatePages'),
     autoTranslateOptions: document.getElementById('autoTranslateOptions'),
+    mailBannerEnabled: document.getElementById('mailBannerEnabled'),
     composeTranslationEnabled: document.getElementById('composeTranslationEnabled'),
     composeOptions: document.getElementById('composeOptions'),
     composeSourceLanguagePickerEl: document.getElementById('composeSourceLanguagePickerEl'),
@@ -526,6 +527,9 @@ function applySettingsToUI() {
     elements.floatingButton.checked = !!currentSettings.floatingButton;
     if (elements.autoTranslatePages) {
         elements.autoTranslatePages.checked = !!currentSettings.autoTranslatePages;
+    }
+    if (elements.mailBannerEnabled) {
+        elements.mailBannerEnabled.checked = !!currentSettings.mailBannerEnabled;
     }
     elements.composeTranslationEnabled.checked = !!currentSettings.composeTranslationEnabled;
     composeSourceLanguagePicker.setValue(currentSettings.composeSourceLanguage || 'auto');

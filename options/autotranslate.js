@@ -228,6 +228,21 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // The mail scripts are statically registered for the mail hosts only, so
+    // this toggle needs no permission prompt — it just saves the setting and
+    // already-open mail tabs react via their storage listener.
+    if (elements.mailBannerEnabled) {
+        elements.mailBannerEnabled.addEventListener('change', async (e) => {
+            const enabled = e.target.checked;
+            currentSettings.mailBannerEnabled = enabled;
+            currentSettings = await settingsClient.save(currentSettings);
+            elements.mailBannerEnabled.checked = !!currentSettings.mailBannerEnabled;
+            showToast(enabled
+                ? t('toast.mailEnabled')
+                : t('toast.mailDisabled'));
+        });
+    }
+
     if (elements.addNeverLanguage) {
         elements.addNeverLanguage.addEventListener('click', () => {
             const code = neverLanguagePicker.getValue();

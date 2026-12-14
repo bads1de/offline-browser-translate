@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Local LLM Translator",
-  "version": "2.2.5",
+  "version": "2.2.6",
   "description": "Privacy-focused translation using local LLMs (Ollama, LMStudio, or any OpenAI-compatible server such as llama.cpp). Your data never leaves your machine.",
   "permissions": [
     "activeTab",
@@ -13,6 +13,23 @@
   "host_permissions": [
     "http://localhost/*"
   ],
+  "content_scripts": [{
+    "matches": [
+      "*://mail.google.com/*",
+      "*://outlook.live.com/*",
+      "*://outlook.office.com/*",
+      "*://outlook.office365.com/*",
+      "*://outlook.cloud.microsoft/*"
+    ],
+    "js": [
+      "translate-client.js",
+      "mail/lang-detect.js",
+      "mail/gmail.js",
+      "mail/outlook.js",
+      "mail/session.js"
+    ],
+    "run_at": "document_idle"
+  }],
   "optional_host_permissions": ["<all_urls>"],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'"

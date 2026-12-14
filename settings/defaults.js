@@ -52,6 +52,11 @@ const DEFAULT_SETTINGS = {
     autoTranslatePages: false,
     autoTranslateNeverLanguages: [], // language codes to leave alone
     autoTranslateNeverSites: [], // hostnames to leave alone (subdomains included)
+    // Mail banner on Gmail / Outlook: shows a translate banner above an opened
+    // message whose language differs from the target. Off by default; the
+    // content scripts are registered for the mail hosts only and stay inert
+    // while this is off.
+    mailBannerEnabled: false,
     youtubeCaptionMode: 'replace', // 'replace': translated line only / 'bilingual': original + translation
     composeTranslationEnabled: false,
     composeSourceLanguage: 'auto',
