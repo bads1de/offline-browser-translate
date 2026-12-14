@@ -14,7 +14,7 @@
         autoDetectAndSelectModel } = root.LctBgProviders;
     const { GLOSSARY_KEY, GLOSSARY_META_KEY, GLOSSARY_PREVIEW_MAX, loadGlossary,
         invalidateGlossary } = root.LctBgGlossary;
-    const { translate } = root.LctBgTranslate;
+    const { translate, ocrPage } = root.LctBgTranslate;
     const { syncContentScriptRegistration } = root.LctBgContent;
     const { getPlayerCaptionsFromPage, captureCaptionsViaPlayer, fetchTimedtextInPage } = root.LctBgCaptions;
     const { probePdf, fetchPdf } = root.LctBgPdf;
@@ -191,6 +191,21 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         cacheActive: result.cacheActive
                     });
                     break;
+
+                case 'OCR_PAGE': {
+                    try {
+                        const ocrResult = await ocrPage({
+                            imageBase64: message.imageBase64,
+                            mimeType: message.mimeType,
+                            prompt: message.prompt,
+                            maxTokens: message.maxTokens
+                        }, settings);
+                        sendResponse({ ok: true, content: ocrResult.content, finishReason: ocrResult.finishReason });
+                    } catch (e) {
+                        sendResponse({ ok: false, error: (e && e.message) || String(e) });
+                    }
+                    break;
+                }
 
                 case 'CLEAR_CACHE':
                     try {

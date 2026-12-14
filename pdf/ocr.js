@@ -1,0 +1,292 @@
+/**
+ * Scanned-PDF OCR helpers for Local LLM Translator.
+ *
+ * Pure logic, no DOM / no pdf.js dependency: page targeting, prompt-profile
+ * inference, model-output parsing, bbox normalization, bbox -> pdf.js item
+ * conversion and cache keys. The viewer renders page images and talks to the
+ * background vision path; everything that can be unit-tested without a live
+ * server lives here. Loaded as a classic script in the viewer page and the
+ * background worker; exposed as `LctPdfOcr`.
+ *
+ * Unit tests: node tests/pdf-ocr-test.mjs
+ * Requirements: docs/pdf-ocr-requirements.md (FR-1..FR-8)
+ */
+(function (scope) {
+    'use strict';
+
+    const DEFAULT_MAX_EDGE = 1600;
+    const DEFAULT_MAX_TOKENS = 4096;
+    const MIN_REAL_CHARS = 20;
+
+    // ------------------------------------------------------------- page targeting
+
+    /** Effective (non-whitespace, non-punctuation) character count. */
+    function realCharCount(text) {
+        return String(text || '').replace(/[\s\p{P}\p{S}]/gu, '').length;
+    }
+
+    /**
+     * FR-1: is this page OCR territory? True when the text layer yields
+     * nothing meaningful AND the page actually paints an image (otherwise it
+     * is a blank page and OCR would only burn a request).
+     */
+    function needsOcr(paragraphs, hasImage) {
+        if (!hasImage) return false;
+        const text = (paragraphs || []).map(p => p.text || '').join('\n');
+        return realCharCount(text) < MIN_REAL_CHARS;
+    }
+
+    /** Does a pdf.js operator list paint at least one image XObject? */
+    function hasPaintedImage(ops) {
+        if (!ops) return false;
+        const names = (ops.fnArray || []).map(fn => fn && fn.name);
+        return names.includes('paintImageXObject') || names.includes('paintInlineImageXObject');
+    }
+
+    // ------------------------------------------------------------- profiles
+
+    const PROFILES = {
+        'paddle-ocr': { prompt: 'OCR:', kind: 'plain', positioned: false },
+        'paddle-spotting': { prompt: 'Spotting:', kind: 'spotting', positioned: true },
+        'dots-json': {
+            prompt: 'Return a JSON array of objects with keys "bbox" ([x0,y0,x1,y1] in 0..1000 coordinates), "category" and "text" for every text block, in reading order.',
+            kind: 'json',
+            positioned: true
+        },
+        'glm-json': {
+            prompt: 'OCR the image. Return JSON: {"lines":[{"text":"...","bbox":[x0,y0,x1,y1]}]} with coordinates in 0..1000.',
+            kind: 'json',
+            positioned: true
+        },
+        'generic': {
+            prompt: 'Transcribe all text in this image in reading order as plain text. Tables: one row per line, cells joined by tabs. No explanations or preamble.',
+            kind: 'plain',
+            positioned: false
+        }
+    };
+
+    /** Infer a profile from a model id; falls back to generic. */
+    function inferProfile(modelId) {
+        const id = String(modelId || '').toLowerCase();
+        if (/spotting/.test(id)) return 'paddle-spotting';
+        if (/paddle/.test(id)) return 'paddle-ocr';
+        if (/dots/.test(id)) return 'dots-json';
+        if (/glm/.test(id)) return 'glm-json';
+        return 'generic';
+    }
+
+    function resolveProfile(settings) {
+        const requested = (settings && settings.pdfOcrProfile) || 'auto';
+        if (requested && requested !== 'auto' && PROFILES[requested]) return requested;
+        return inferProfile(settings && settings.pdfOcrModel);
+    }
+
+    // ------------------------------------------------------------- output parsing
+
+    /** Strip Markdown decoration, keeping one visual line per output line. */
+    function normalizePlainText(raw) {
+        return String(raw || '')
+            .split(/\r?\n/)
+            .map(line => {
+                let s = line;
+                s = s.replace(/^\s*#{1,6}\s+/, '');                 // headings
+                s = s.replace(/\*\*([^*]+)\*\*/g, '$1');            // bold
+                s = s.replace(/__([^_]+)__/g, '$1');                // bold (underscore)
+                s = s.replace(/`([^`]+)`/g, '$1');                  // code
+                if (/^\s*\|?[\s:|-]+\|?\s*$/.test(s) && s.includes('-')) return ''; // table separator
+                if (s.includes('|')) {
+                    s = s.split('|').map(c => c.trim()).filter(Boolean).join(' / ');
+                }
+                return s.replace(/\s+/g, ' ').trim();
+            })
+            .filter(Boolean)
+            .join('\n');
+    }
+
+    function extractJsonArray(raw) {
+        const text = String(raw || '').replace(/```(?:json)?/gi, '');
+        // Bracket-match the first balanced [...] or the { ... } wrapper.
+        const start = text.search(/[[{]/);
+        if (start === -1) return null;
+        let depth = 0;
+        let inStr = false;
+        let esc = false;
+        for (let i = start; i < text.length; i++) {
+            const ch = text[i];
+            if (inStr) {
+                if (esc) esc = false;
+                else if (ch === '\\') esc = true;
+                else if (ch === '"') inStr = false;
+                continue;
+            }
+            if (ch === '"') inStr = true;
+            else if (ch === '[' || ch === '{') depth++;
+            else if (ch === ']' || ch === '}') {
+                depth--;
+                if (depth === 0) {
+                    try { return JSON.parse(text.slice(start, i + 1)); }
+                    catch (e) { return null; }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Normalize any bbox spelling into image pixels:
+     *   [x0,y0,x1,y1] arrays, {x,y,w,h} objects, 0..1000 normalized coords.
+     * Returns null when the shape is unusable.
+     */
+    function normalizeBox(raw, imgW, imgH) {
+        if (!raw || typeof raw !== 'object') return null;
+        let x0, y0, x1, y1;
+        if (Array.isArray(raw)) {
+            if (raw.length < 4) return null;
+            [x0, y0, x1, y1] = raw.map(Number);
+        } else {
+            if ('x0' in raw) { x0 = Number(raw.x0); y0 = Number(raw.y0); x1 = Number(raw.x1); y1 = Number(raw.y1); }
+            else if ('x' in raw && 'w' in raw) {
+                x0 = Number(raw.x); y0 = Number(raw.y);
+                x1 = x0 + Number(raw.w); y1 = y0 + Number(raw.h);
+            } else return null;
+        }
+        if (![x0, y0, x1, y1].every(Number.isFinite)) return null;
+        if (x1 < x0) [x0, x1] = [x1, x0];
+        if (y1 < y0) [y0, y1] = [y1, y0];
+        // 0..1000 normalized space (dots.ocr / GLM style).
+        const maxCoord = Math.max(x1, y1);
+        if (maxCoord <= 1000 && imgW > 1000) {
+            x0 = x0 / 1000 * imgW; x1 = x1 / 1000 * imgW;
+            y0 = y0 / 1000 * imgH; y1 = y1 / 1000 * imgH;
+        }
+        return {
+            x0: Math.max(0, Math.min(x0, imgW)),
+            y0: Math.max(0, Math.min(y0, imgH)),
+            x1: Math.max(0, Math.min(x1, imgW)),
+            y1: Math.max(0, Math.min(y1, imgH))
+        };
+    }
+
+    /** bbox -> pdf.js text item (FR-5). S = render scale, H = viewport height. */
+    function boxToItem(box, text, scale, viewportHeight) {
+        const S = scale || 1;
+        const fs = Math.max(1, (box.y1 - box.y0) / S);
+        return {
+            str: String(text || ''),
+            transform: [fs, 0, 0, fs, box.x0 / S, viewportHeight - (box.y1 / S)],
+            width: Math.max(1, (box.x1 - box.x0) / S),
+            height: fs
+        };
+    }
+
+    /** Positionless lines -> pseudo items stacked top-to-bottom (FR-5). */
+    function linesToItems(lines, pageWidth) {
+        const W = pageWidth || 612;
+        const fs = 10;
+        return (lines || []).map((line, idx) => ({
+            str: line,
+            transform: [fs, 0, 0, fs, 36, (idx + 1) * (fs * 1.6)],
+            width: Math.max(10, W - 72),
+            height: fs
+        }));
+    }
+
+    /**
+     * Parse one OCR response into { lines: [{text, box|null}], positioned }.
+     * Spotting output degrades to plain lines when no position tokens survive.
+     */
+    function parseOcrOutput(raw, profile, imgW, imgH) {
+        const spec = PROFILES[profile] || PROFILES.generic;
+        const text = String(raw || '');
+
+        if (spec.kind === 'json') {
+            const parsed = extractJsonArray(text);
+            const rows = Array.isArray(parsed) ? parsed
+                : (parsed && Array.isArray(parsed.lines) ? parsed.lines : null);
+            if (rows) {
+                const lines = [];
+                for (const row of rows) {
+                    const lineText = String((row && (row.text ?? row.content)) || '').trim();
+                    if (!lineText) continue;
+                    lines.push({ text: lineText, box: normalizeBox(row.bbox ?? row.box, imgW, imgH) });
+                }
+                if (lines.length) {
+                    const positioned = lines.some(l => l.box);
+                    return { lines, positioned };
+                }
+            }
+            // JSON failed: fall through to plain text.
+        }
+
+        if (spec.kind === 'spotting') {
+            // PaddleOCR-VL spotting emits tokens like <|loc_123|><|loc_456|>text.
+            // Servers that strip them leave plain lines behind — handled below.
+            const lines = [];
+            for (const rawLine of text.split(/\r?\n/)) {
+                const locs = [...rawLine.matchAll(/loc_(\d{1,4})/g)].map(m => Number(m[1]));
+                const clean = rawLine.replace(/<\|[^|]*\|>/g, '').replace(/loc_\d+/g, '').trim();
+                const cleaned = normalizePlainText(clean);
+                if (!cleaned) continue;
+                let box = null;
+                if (locs.length >= 4) {
+                    box = normalizeBox(locs.slice(0, 4), imgW, imgH);
+                }
+                lines.push({ text: cleaned, box });
+            }
+            return { lines, positioned: lines.some(l => l.box) };
+        }
+
+        const plain = normalizePlainText(text);
+        const lines = plain ? plain.split('\n').map(t => ({ text: t, box: null })) : [];
+        return { lines, positioned: false };
+    }
+
+    // ------------------------------------------------------------- cache key
+
+    function hashText(s) {
+        const str = String(s || '');
+        let h1 = 0xdeadbeef;
+        let h2 = 0x41c6ce57;
+        for (let i = 0; i < str.length; i++) {
+            const ch = str.charCodeAt(i);
+            h1 = Math.imul(h1 ^ ch, 2654435761);
+            h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+    }
+
+    /** FR-6: pdf hash + page + model + profile + maxEdge. */
+    function cacheKey(pdfHash, pageNumber, model, profile, maxEdge) {
+        return ['ocr', pdfHash, pageNumber, model || '', profile || '', maxEdge || DEFAULT_MAX_EDGE]
+            .join('|');
+    }
+
+    function clampMaxEdge(value) {
+        const n = Number(value);
+        if (!Number.isFinite(n) || n <= 0) return DEFAULT_MAX_EDGE;
+        return Math.max(800, Math.min(2400, Math.round(n)));
+    }
+
+    scope.LctPdfOcr = {
+        DEFAULT_MAX_EDGE,
+        DEFAULT_MAX_TOKENS,
+        MIN_REAL_CHARS,
+        PROFILES,
+        realCharCount,
+        needsOcr,
+        hasPaintedImage,
+        inferProfile,
+        resolveProfile,
+        normalizePlainText,
+        extractJsonArray,
+        normalizeBox,
+        boxToItem,
+        linesToItems,
+        parseOcrOutput,
+        hashText,
+        cacheKey,
+        clampMaxEdge
+    };
+})(typeof window !== 'undefined' ? window : globalThis);

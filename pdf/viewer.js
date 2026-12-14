@@ -20,6 +20,7 @@ const hasExt = !!(browserAPI && browserAPI.runtime && browserAPI.runtime.id);
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
 
 const P = window.LctPdfParagraphs;
+const Ocr = window.LctPdfOcr;
 const Layout = window.LctPdfLayout;
 const PdfWrite = window.LctPdfWrite;
 const Helpers = window.LctPdfViewerHelpers;
@@ -41,6 +42,8 @@ const MODES = ['overlay', 'original', 'bilingual'];
 
 const state = {
     doc: null,
+    pdfHash: '',
+    ocrRunning: false,
     meta: { name: '', url: '' },
     pages: [],
     paraMap: new Map(),
@@ -468,6 +471,8 @@ function updateProgressUI() {
 // ---------------------------------------------------------------------------
 async function openDoc(bytes, meta) {
     if (bytes.byteLength > MAX_PDF_BYTES) { showBanner('error', 'PDF が大きすぎます (100MB 超)。読み込めません。'); return; }
+    state.pdfHash = Ocr ? Ocr.hashText(bytes) : '';
+    state.ocrRunning = false;
     closeSearch();
     hideBanner();
     state.doc = null; state.pages = []; state.paraMap = new Map(); state.totalParas = 0;
@@ -520,6 +525,13 @@ async function buildPages(doc) {
         const vp = page.getViewport({ scale: 1 });
         const tc = await page.getTextContent();
         const ex = P.extractParagraphs(tc.items, vp);
+        let ocrPending = false;
+        if (Ocr) {
+            try {
+                const ops = await page.getOperatorList();
+                ocrPending = Ocr.needsOcr(ex.paragraphs, Ocr.hasPaintedImage(ops));
+            } catch (e) { ocrPending = false; }
+        }
         dbg(`page ${i}: ${ex.paragraphs.length} paragraphs, twoColumn=${ex.twoColumn}, quality=${ex.quality}`);
 
         const el = document.createElement('section');
@@ -575,7 +587,7 @@ async function buildPages(doc) {
         el.appendChild(textCol);
         main.appendChild(el);
 
-        const pageObj = { i, page, vp, el, sheet, canvasWrap, canvas, overlay, ctx: canvas.getContext('2d'), paras, rendered: false };
+        const pageObj = { i, page, vp, el, sheet, canvasWrap, canvas, overlay, ctx: canvas.getContext('2d'), paras, rendered: false, ocrPending, ocrState: ocrPending ? 'pending' : 'skipped', ocrPositioned: false, head };
         for (const r of paras) r.page = pageObj;
         state.pages.push(pageObj);
         state.totalParas += ex.paragraphs.length;
@@ -607,7 +619,13 @@ async function afterLoad() {
     updateProgressUI();
     let total = 0;
     for (const p of state.pages) total += p.paras.length;
-    if (total === 0) { showBanner('info', 'テキストが見つかりません。スキャン PDF には対応していません (OCR は Phase 3 以降)。'); return; }
+    if (total === 0 && !state.pages.some(p => p.ocrPending)) {
+        showBanner('info', 'テキストが見つかりません。', {
+            label: '設定を開く',
+            onClick: () => { browserAPI.runtime.openOptionsPage && browserAPI.runtime.openOptionsPage(); }
+        });
+        return;
+    }
     const allText = state.pages.map(p => p.paras.map(r => r.orig.textContent).join('\n')).join('\n');
     if (P.assessQuality(allText) === 'low') {
         showBanner('info', 'テキスト抽出の品質が低い可能性があります。対訳モードをご利用ください。', {
@@ -615,7 +633,202 @@ async function afterLoad() {
         });
     }
     if (!hasExt) { showBanner('info', '拡張機能の外で開いているため翻訳はできません (表示のみ)。'); return; }
+    await ensureOcrPages();
     startTranslation();
+}
+
+// ---------------------------------------------------------------------------
+// Scanned-page OCR (docs/pdf-ocr-requirements.md FR-1..FR-8)
+// The OCR pass runs to completion before translation starts, so a
+// single-slot server never swaps models page by page.
+// ---------------------------------------------------------------------------
+function ocrEnabled(settings) {
+    return !!(hasExt && Ocr && settings && settings.pdfOcrEnabled && settings.pdfOcrModel);
+}
+
+function setOcrBadge(pageObj, label) {
+    if (!pageObj.head) return;
+    let badge = pageObj.head.querySelector('.pdf-ocr-badge');
+    if (!label) { if (badge) badge.remove(); return; }
+    if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'pdf-ocr-badge';
+        pageObj.head.appendChild(badge);
+    }
+    badge.textContent = label;
+}
+
+function ocrCacheKey(pageObj, settings) {
+    return Ocr.cacheKey(
+        state.pdfHash, pageObj.i, settings.pdfOcrModel,
+        Ocr.resolveProfile(settings), Ocr.clampMaxEdge(settings.pdfOcrMaxEdge)
+    );
+}
+
+async function renderOcrImage(pageObj, maxEdge) {
+    const vp1 = pageObj.page.getViewport({ scale: 1 });
+    const scale = Math.min(2, maxEdge / Math.max(vp1.width, vp1.height));
+    const viewport = pageObj.page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.floor(viewport.width));
+    canvas.height = Math.max(1, Math.floor(viewport.height));
+    const tmp = document.createElement('canvas');
+    tmp.width = canvas.width; tmp.height = canvas.height;
+    await pageObj.page.render({ canvasContext: tmp.getContext('2d'), viewport }).promise;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(tmp, 0, 0);
+    return { imageBase64: canvas.toDataURL('image/jpeg', 0.85).split(',')[1] || '', width: canvas.width, height: canvas.height, scale };
+}
+
+function applyOcrResult(pageObj, parsed) {
+    const vp = pageObj.vp;
+    const items = parsed.positioned
+        ? parsed.lines.filter(l => l.box).map(l => Ocr.boxToItem(l.box, l.text, pageObj.ocrScale || 1, vp.height))
+        : Ocr.linesToItems(parsed.lines.map(l => l.text), vp.width);
+    const ex = P.extractParagraphs(items, vp);
+    // Drop the page's (near-empty) text-layer paragraphs and rebuild its refs.
+    for (const ref of pageObj.paras) {
+        state.paraMap.delete(ref.key);
+        ref.paraEl.remove();
+        ref.box.remove();
+    }
+    state.totalParas -= pageObj.paras.length;
+    const textCol = pageObj.el.querySelector('.pdf-text');
+    const overlay = pageObj.overlay;
+    const paras = [];
+    ex.paragraphs.forEach((p, idx) => {
+        const key = `${pageObj.i}:${idx}`;
+        const paraEl = document.createElement('div');
+        paraEl.className = 'pdf-para';
+        paraEl.dataset.source = 'ocr';
+        const orig = document.createElement('p');
+        orig.className = 'pdf-para-original';
+        orig.textContent = p.text;
+        const trans = document.createElement('p');
+        trans.className = 'pdf-para-translation';
+        trans.dataset.key = key;
+        trans.dataset.state = 'pending';
+        paraEl.append(orig, trans);
+        textCol.appendChild(paraEl);
+        const box = document.createElement('div');
+        box.className = 'pdf-overlay-box';
+        box.dataset.key = key;
+        box.dataset.state = 'pending';
+        if (p.bbox && parsed.positioned) positionBox(box, p.bbox, vp);
+        overlay.appendChild(box);
+        const ref = { key, orig, trans, box, paraEl, bbox: p.bbox, fontSize: p.fontSize || 10, page: pageObj };
+        paras.push(ref);
+        state.paraMap.set(key, ref);
+    });
+    pageObj.paras = paras;
+    pageObj.ocrPositioned = parsed.positioned;
+    state.totalParas += paras.length;
+}
+
+async function runOcrPage(pageObj, settings, gen) {
+    const profile = Ocr.resolveProfile(settings);
+    const prompt = (Ocr.PROFILES[profile] || Ocr.PROFILES.generic).prompt;
+    const maxEdge = Ocr.clampMaxEdge(settings.pdfOcrMaxEdge);
+    const maxTokens = Number(settings.pdfOcrMaxTokens) || Ocr.DEFAULT_MAX_TOKENS;
+    const key = ocrCacheKey(pageObj, settings);
+
+    let cached = null;
+    try { cached = await store.getOcr(key); } catch (e) { cached = null; }
+    if (gen !== state.generation) return false;
+
+    let parsed = cached && cached.lines ? cached : null;
+    if (!parsed) {
+        pageObj.ocrState = 'running';
+        setOcrBadge(pageObj, 'OCR 中…');
+        const image = await renderOcrImage(pageObj, maxEdge);
+        pageObj.ocrScale = image.scale;
+        const resp = await browserAPI.runtime.sendMessage({
+            type: 'OCR_PAGE',
+            imageBase64: image.imageBase64,
+            mimeType: 'image/jpeg',
+            prompt,
+            maxTokens
+        });
+        if (gen !== state.generation) return false;
+        if (!resp || !resp.ok) {
+            throw new Error((resp && resp.error) || 'OCR に失敗しました');
+        }
+        if (resp.finishReason === 'length') {
+            throw new Error('OCR の出力が途中で切れました（コンテキスト不足の可能性があります）');
+        }
+        parsed = Ocr.parseOcrOutput(resp.content, profile, image.width, image.height);
+        if (!parsed.lines.length || Ocr.realCharCount(parsed.lines.map(l => l.text).join('\n')) < 2) {
+            const retry = await browserAPI.runtime.sendMessage({
+                type: 'OCR_PAGE',
+                imageBase64: image.imageBase64,
+                mimeType: 'image/jpeg',
+                prompt: Ocr.PROFILES.generic.prompt,
+                maxTokens
+            });
+            if (gen !== state.generation) return false;
+            if (retry && retry.ok) {
+                const retryParsed = Ocr.parseOcrOutput(retry.content, 'generic', image.width, image.height);
+                if (retryParsed.lines.length) parsed = retryParsed;
+            }
+        }
+        if (!parsed.lines.length) throw new Error('OCR の結果が空でした');
+        try { await store.putOcr(key, { ...parsed, scale: image.scale }); } catch (e) { /* cache is best-effort */ }
+    }
+
+    if (gen !== state.generation) return false;
+    pageObj.ocrScale = (cached && cached.scale) || pageObj.ocrScale || 1;
+    applyOcrResult(pageObj, parsed);
+    pageObj.ocrState = 'done';
+    pageObj.el.dataset.ocr = 'done';
+    setOcrBadge(pageObj, parsed.positioned ? 'OCR' : 'OCR・位置なし');
+    if (!parsed.positioned) applyMode('bilingual', false);
+    return true;
+}
+
+async function ensureOcrPages() {
+    if (state.ocrRunning) return;
+    let settings;
+    try { settings = await getSettings(); } catch (e) { settings = null; }
+    if (!ocrEnabled(settings)) {
+        const anyPending = state.pages.some(p => p.ocrPending);
+        if (anyPending) {
+            showBanner('info', 'テキスト層のないページがあります。OCR を有効化するには設定画面で OCR モデルを選んでください。', {
+                label: '設定を開く',
+                onClick: () => { browserAPI.runtime.openOptionsPage && browserAPI.runtime.openOptionsPage(); }
+            });
+        }
+        return;
+    }
+    const targets = state.pages.filter(p => p.ocrPending && p.ocrState !== 'done' && p.ocrState !== 'failed');
+    if (!targets.length) return;
+
+    state.ocrRunning = true;
+    const gen = state.generation;
+    const ordered = [...targets].sort((a, b) => {
+        const anchor = getAnchorPageNumber();
+        return Math.abs(a.i - anchor) - Math.abs(b.i - anchor);
+    });
+    let done = 0;
+    try {
+        for (const pageObj of ordered) {
+            if (gen !== state.generation) break;
+            setProgressText(`OCR ${done + 1}/${ordered.length} ページ…`);
+            try {
+                await runOcrPage(pageObj, settings, gen);
+            } catch (e) {
+                pageObj.ocrState = 'failed';
+                pageObj.el.dataset.ocr = 'failed';
+                setOcrBadge(pageObj, 'OCR 失敗');
+                dbg('OCR failed for page', pageObj.i, e && e.message);
+            }
+            done++;
+        }
+    } finally {
+        state.ocrRunning = false;
+        updateProgressUI();
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -899,8 +1112,9 @@ async function getSettings() {
 }
 
 async function startTranslation() {
-    if (state.translating) return;
+    if (state.translating || state.ocrRunning) return;
     if (!hasExt) { showBanner('error', '拡張機能の外では翻訳できません。'); return; }
+    await ensureOcrPages();
     let settings;
     try { settings = await getSettings(); }
     catch (e) { showBanner('error', '設定を取得できませんでした: ' + (e && e.message || e)); return; }

@@ -115,6 +115,15 @@ const OPTIONS_I18N = {
         'pdf.autoRedirectDesc': 'Redirects browser-viewed online PDFs to the translator viewer automatically. Enabling this asks for permission on all websites.',
         'pdf.downloadNote': 'File downloads (Content-Disposition: attachment) are left alone when supported. On Firefox, URL matching (.pdf and arXiv /pdf/) is used.',
         'pdf.nativeViewerNote': 'You can always return to the browser\'s built-in viewer from the "Open in built-in viewer" link inside the translator viewer.',
+        'pdf.ocrTitle': 'OCR scanned PDFs with a local vision model',
+        'pdf.ocrDesc': 'Pages without a text layer are read by a vision model on your existing local server. OCR runs before translation so the server does not swap models per page.',
+        'pdf.ocrModelLabel': 'OCR model',
+        'pdf.ocrModelHint': 'Pick a vision model from the same server list as the translation model. Leave unselected to disable OCR.',
+        'pdf.ocrProfileLabel': 'OCR profile',
+        'pdf.ocrProfileHint': 'paddle-spotting returns line positions when the server keeps them; otherwise output falls back to plain text.',
+        'pdf.ocrMaxEdgeLabel': 'Max image edge (px)',
+        'pdf.ocrMaxTokensLabel': 'Max output tokens',
+        'pdf.ocrServerNote': 'OCR uses a vision model added to your existing local server — no second server is needed. With llama.cpp router mode, --models-max 2 lets the translation model and the OCR model stay resident; --models-max 1 swaps models per page and is very slow. Vision models need their mmproj file next to the .gguf (filenames starting with mmproj).',
 
         // Performance section
         'performance.sectionTitle': '⚡ Performance',
@@ -362,6 +371,15 @@ const OPTIONS_I18N = {
         'pdf.autoRedirectDesc': 'ブラウザーで開いたオンライン PDF を自動的に翻訳ビューアへリダイレクトします。有効化時、すべてのウェブサイトでの実行許可を求めます。',
         'pdf.downloadNote': '対応ブラウザーでは添付ダウンロード（Content-Disposition: attachment）は横取りしません。Firefox 等では URL パターン（.pdf と arXiv /pdf/）で判定します。',
         'pdf.nativeViewerNote': '翻訳ビューア内の「元の組み込みビューアで開く」リンクから、いつでもブラウザーの組み込みビューアへ戻れます。',
+        'pdf.ocrTitle': 'ローカル vision モデルでスキャン PDF を OCR',
+        'pdf.ocrDesc': 'テキスト層のないページは、既存のローカルサーバー上の vision モデルで読み取ります。OCR は翻訳より先にまとめて実行するため、ページごとにモデルが入れ替わりません。',
+        'pdf.ocrModelLabel': 'OCR モデル',
+        'pdf.ocrModelHint': '翻訳モデルと同じサーバー一覧から vision モデルを選んでください。未選択の場合は OCR を無効化します。',
+        'pdf.ocrProfileLabel': 'OCR プロファイル',
+        'pdf.ocrProfileHint': 'paddle-spotting はサーバーが位置トークンを保持する場合に行位置を返し、保持しない場合はプレーンテキストへ降格します。',
+        'pdf.ocrMaxEdgeLabel': '画像の長辺上限（px）',
+        'pdf.ocrMaxTokensLabel': '出力トークン上限',
+        'pdf.ocrServerNote': 'OCR は既存のローカルサーバーに追加した vision モデルで実行します。別のサーバーは不要です。llama.cpp の router mode では --models-max 2 で翻訳モデルと同居でき、--models-max 1 ではページごとにモデルが入れ替わり非常に遅くなります。vision モデルは .gguf の隣に mmproj ファイル（ファイル名は mmproj で始まるもの）が必要です。',
 
         // パフォーマンス
         'performance.sectionTitle': '⚡ パフォーマンス',

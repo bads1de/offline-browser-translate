@@ -2,7 +2,7 @@
 
 - 対象: 本リポジトリ (Local LLM Translator / offline-browser-translate v2.2.3) の PDF ビューア
 - 作成日: 2026-11-27（2026-11-27 改訂: Tesseract.js 案を破棄し、ローカルサーバーの VLM 方式に一本化）
-- ステータス: **要件定義のみ (未実装)** — 実装は Phase 1 から
+- ステータス: **Phase 1 実装済み**（FR-1〜FR-8 の MVP。位置付きプロファイルと自動推定を含む）
 - 配布形態: **個人利用** (ローカルで `chrome://extensions` に読み込む)。ストア公開は考慮しない
 - 関連: `docs/pdf-translation-requirements.md`（PDF 翻訳本体。本書はその Phase 3「OCR」を独立させたもの）
 - 決定済みの方針:
@@ -10,7 +10,7 @@
   2. OCR は**既存のローカルサーバー上で動く VLM** に投げる。**別サーバーは立てない**
   3. **Tesseract.js は採用しない**（同梱 wasm・言語データを持たない）
   4. 「テキスト層付き PDF」の書き出しは**今回のスコープ外**（Phase 4）
-  5. 基準モデルは **PaddleOCR-VL 1.6**（0.96B / Apache-2.0）
+  5. 基準モデルは **PaddleOCR-VL 1.8**（0.96B / Apache-2.0）
 
 ---
 
@@ -43,13 +43,13 @@
 
 オフラインで OCR したい人だけが損をするが、本拡張は元々ローカルサーバーが必須であり、PDF 翻訳もサーバーが止まれば動かない。**OCR だけ別ランタイムを持つ非対称性を解消する**ほうが筋が通る。
 
-### 1.2 基準モデル: PaddleOCR-VL 1.6
+### 1.2 基準モデル: PaddleOCR-VL 1.8
 
-**`PaddleOCR-VL 1.6`（0.96B, Apache-2.0）を基準モデルとする。**
+**`PaddleOCR-VL 1.8`（0.96B, Apache-2.0）を基準モデルとする。**
 
 | 項目 | 内容 |
 | --- | --- |
-| 配布 | `PaddlePaddle/PaddleOCR-VL-1.6-GGUF`（本体 `PaddleOCR-VL-1.6-GGUF.gguf` 936MB ＋ `PaddleOCR-VL-1.6-GGUF-mmproj.gguf` 882MB ＝ 約1.82GB） |
+| 配布 | `PaddlePaddle/PaddleOCR-VL-1.8-GGUF`（本体 `PaddleOCR-VL-1.8-GGUF.gguf` 936MB ＋ `PaddleOCR-VL-1.8-GGUF-mmproj.gguf` 882MB ＝ 約1.82GB） |
 | 言語 | 日本語を含む109言語 |
 | 強み | 表・数式・チャート・印鑑。OmniDocBench v1.6 で 96.34（0.9B 級の上位） |
 | プロンプト | `OCR:` で読み順のプレーンテキスト、`Spotting:` で行単位の位置付き出力 |
@@ -179,7 +179,7 @@
 `settings/defaults.js` に追加する（`provider` / `ollamaUrl` / `lmstudioUrl` / `selectedModel` は既存のものを再利用）。
 
 - `pdfOcrEnabled` : 既定 `false`（既定は無効。設定画面でモデルを選んだときに有効化を促す）
-- `pdfOcrModel` : 既定 `''`（空なら OCR しない。例 `PaddleOCR-VL-1.6-GGUF.gguf`）
+- `pdfOcrModel` : 既定 `''`（空なら OCR しない。例 `PaddleOCR-VL-1.8-GGUF.gguf`）
 - `pdfOcrProfile` : 既定 `'paddle-ocr'`（`paddle-ocr` / `paddle-spotting` / `auto` / `dots-json` / `glm-json` / `generic`）
 - `pdfOcrMaxEdge` : 既定 `1600`（1200〜2400）
 - `pdfOcrMaxTokens` : 既定 `4096`
@@ -280,7 +280,7 @@ Options 画面の PDF セクションに、モデルのドロップダウン（`
 9. `baseUrl` が localhost 以外のとき、OCR は実行されず警告が出る
 10. LLM サーバーを停止していても、テキスト PDF の表示・翻訳キャッシュ表示は従来どおり動く
 11. `node tests/pdf-ocr-test.mjs` がパスする（bbox 正規化の往復、JSON 抽出、Markdown 正規化、キャッシュキー）
-12. 基準モデル（PaddleOCR-VL 1.6）で §14 の評価セットを処理し、合格ラインを満たす
+12. 基準モデル（PaddleOCR-VL 1.8）で §14 の評価セットを処理し、合格ラインを満たす
 
 ## 8. リスクと対策
 
@@ -302,7 +302,7 @@ Options 画面の PDF セクションに、モデルのドロップダウン（`
 
 ## 9. フェーズ計画
 
-- **Phase 0 — スパイク（半日）**: PaddleOCR-VL 1.6 を立て、手元のスキャン PDF 1ページを canvas → base64 にして `curl` で投げ、`OCR:` と `Spotting:` の出力形式・位置の粒度・レイテンシを実測する。`Spotting:` が使えるかどうかで Phase 2 のオーバーレイ対応可否が決まる
+- **Phase 0 — スパイク（半日）**: PaddleOCR-VL 1.8 を立て、手元のスキャン PDF 1ページを canvas → base64 にして `curl` で投げ、`OCR:` と `Spotting:` の出力形式・位置の粒度・レイテンシを実測する。`Spotting:` が使えるかどうかで Phase 2 のオーバーレイ対応可否が決まる
 - **Phase 1 — MVP**: FR-1、FR-2、FR-3（`generic` のみ）、FR-4（対訳のみ）、FR-5、FR-6、FR-7、FR-8。スキャン PDF が「読める」状態
 - **Phase 2 — 位置付き・精度**: `paddle-spotting` / `dots-json` のパースと bbox 変換（オーバーレイ対応）、自動プロファイル推定、vision 対応マーク、回転補正、低信頼行の扱い
 - **Phase 3 — 品質向上**: ページ分割（大きな図表のクロップ再認識）、表の扱い、長文ページの分割リクエスト
@@ -324,10 +324,10 @@ Options 画面の PDF セクションに、モデルのドロップダウン（`
 
 ```bash
 # llama.app（HF のモデルカード記載の手順）
-llama serve -hf PaddlePaddle/PaddleOCR-VL-1.6-GGUF
+llama serve -hf PaddlePaddle/PaddleOCR-VL-1.8-GGUF
 
 # または Ollama
-ollama run hf.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF
+ollama run hf.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF
 ```
 
 ### 11.2 router mode で翻訳モデルと同居させる
@@ -335,15 +335,15 @@ ollama run hf.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF
 ```
 D:/AI/gguf/
   plamo-3-translate-0.8b-Q8_0.gguf              # 翻訳（単体ファイルは直置き）
-  PaddleOCR-VL-1.6/                              # vision モデルはサブフォルダ必須
-      PaddleOCR-VL-1.6-GGUF.gguf                 # 936MB
-      PaddleOCR-VL-1.6-GGUF-mmproj.gguf          # 882MB / ファイル名は mmproj で始める
+  PaddleOCR-VL-1.8/                              # vision モデルはサブフォルダ必須
+      PaddleOCR-VL-1.8-GGUF.gguf                 # 936MB
+      PaddleOCR-VL-1.8-GGUF-mmproj.gguf          # 882MB / ファイル名は mmproj で始める
 ```
 
 ```bash
 llama-server --models-dir D:/AI/gguf --models-max 2 -c 8192
 # 翻訳: {"model": "plamo-3-translate-0.8b-Q8_0.gguf", ...}
-# OCR : {"model": "PaddleOCR-VL-1.6-GGUF.gguf", "messages":[{"role":"user","content":[
+# OCR : {"model": "PaddleOCR-VL-1.8-GGUF.gguf", "messages":[{"role":"user","content":[
 #         {"type":"text","text":"OCR:"},
 #         {"type":"image_url","image_url":{"url":"data:image/jpeg;base64,..."}}]}]}
 ```
@@ -359,7 +359,7 @@ llama-server --models-dir D:/AI/gguf --models-max 2 -c 8192
 - **位置情報は「あれば嬉しい」扱い**にする。取得できれば従来のオーバーレイ、できなければ対訳表示。どちらでも「読める」ことを受け入れ基準に置く
 - **プライバシーは翻訳より厳しく**する。ページ画像はテキストより機微度が高いため、送信先を localhost に限定する検証を必須にする
 - **テキスト層付き PDF の書き出しは Phase 4** に分離する。今回の目的は「読めるようにする」こと
-- **基準モデルは PaddleOCR-VL 1.6 に固定**する。実装・受け入れテスト・設定画面の既定例はすべてこのモデル名で揃え、他モデルはプロファイル差し替えで対応する
+- **基準モデルは PaddleOCR-VL 1.8 に固定**する。実装・受け入れテスト・設定画面の既定例はすべてこのモデル名で揃え、他モデルはプロファイル差し替えで対応する
 
 ---
 

@@ -20,6 +20,7 @@ if (typeof importScripts === 'function') {
         '/cache.js',
         '/provider-transport.js',
         '/pdf/paragraphs.js',
+        '/pdf/ocr.js',
         '/pdf/pdf-store.js',
 
         // Background modules

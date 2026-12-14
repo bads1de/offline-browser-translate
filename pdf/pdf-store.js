@@ -13,9 +13,11 @@
     'use strict';
 
     const DB_NAME = 'lct-pdf-translate';
-    const DB_VERSION = 1;
+    const DB_VERSION = 2;
     const STORE = 'files';
+    const OCR_STORE = 'ocr';
     const MAX_FILES = 8;
+    const MAX_OCR_BYTES = 50 * 1024 * 1024;
 
     function openDb() {
         return new Promise((resolve, reject) => {
@@ -25,14 +27,34 @@
                 if (!db.objectStoreNames.contains(STORE)) {
                     db.createObjectStore(STORE, { keyPath: 'id' });
                 }
+                if (!db.objectStoreNames.contains(OCR_STORE)) {
+                    db.createObjectStore(OCR_STORE, { keyPath: 'key' });
+                }
             };
             req.onsuccess = () => resolve(req.result);
             req.onerror = () => reject(req.error || new Error('IndexedDB open failed'));
         });
     }
 
-    function store(db, mode) {
-        return db.transaction(STORE, mode).objectStore(STORE);
+    function store(db, mode, name = STORE) {
+        return db.transaction(name, mode).objectStore(name);
+    }
+
+    function entryBytes(rec) {
+        try { return JSON.stringify(rec && rec.result).length; }
+        catch (e) { return 0; }
+    }
+
+    async function pruneOcr(db) {
+        const all = (await asPromise(store(db, 'readonly', OCR_STORE).getAll())) || [];
+        let total = all.reduce((sum, r) => sum + entryBytes(r), 0);
+        if (total <= MAX_OCR_BYTES) return;
+        const sorted = [...all].sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0));
+        for (const rec of sorted) {
+            if (total <= MAX_OCR_BYTES) break;
+            total -= entryBytes(rec);
+            await asPromise(store(db, 'readwrite', OCR_STORE).delete(rec.key));
+        }
     }
 
     function asPromise(req) {
@@ -104,5 +126,26 @@
         }
     }
 
-    scope.LctPdfStore = { savePdf, loadPdf, deletePdf, listPdfs };
+    /** Parsed OCR result for one page; null on miss. */
+    async function getOcr(key) {
+        const db = await openDb();
+        const rec = await asPromise(store(db, 'readonly', OCR_STORE).get(key));
+        db.close();
+        return rec ? rec.result : null;
+    }
+
+    async function putOcr(key, result) {
+        const db = await openDb();
+        await asPromise(store(db, 'readwrite', OCR_STORE).put({ key, result, savedAt: Date.now() }));
+        await pruneOcr(db);
+        db.close();
+    }
+
+    async function deleteOcr(key) {
+        const db = await openDb();
+        await asPromise(store(db, 'readwrite', OCR_STORE).delete(key));
+        db.close();
+    }
+
+    scope.LctPdfStore = { savePdf, loadPdf, deletePdf, listPdfs, getOcr, putOcr, deleteOcr };
 })(typeof window !== 'undefined' ? window : globalThis);

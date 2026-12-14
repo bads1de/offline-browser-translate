@@ -108,6 +108,16 @@ const elements = {
     composeTargetLanguageMenu: document.getElementById('composeTargetLanguageMenu'),
     composeTargetLanguageList: document.getElementById('composeTargetLanguageList'),
     pdfAutoRedirect: document.getElementById('pdfAutoRedirect'),
+    pdfOcrEnabled: document.getElementById('pdfOcrEnabled'),
+    pdfOcrModelPickerEl: document.getElementById('pdfOcrModelPickerEl'),
+    pdfOcrModelTrigger: document.getElementById('pdfOcrModelTrigger'),
+    pdfOcrModelTriggerLabel: document.getElementById('pdfOcrModelTriggerLabel'),
+    pdfOcrModelMenu: document.getElementById('pdfOcrModelMenu'),
+    pdfOcrModelSearch: document.getElementById('pdfOcrModelSearch'),
+    pdfOcrModelList: document.getElementById('pdfOcrModelList'),
+    pdfOcrProfile: document.getElementById('pdfOcrProfile'),
+    pdfOcrMaxEdge: document.getElementById('pdfOcrMaxEdge'),
+    pdfOcrMaxTokens: document.getElementById('pdfOcrMaxTokens'),
     neverLanguagePickerEl: document.getElementById('neverLanguagePickerEl'),
     neverLanguageTrigger: document.getElementById('neverLanguageTrigger'),
     neverLanguageTriggerLabel: document.getElementById('neverLanguageTriggerLabel'),
@@ -162,6 +172,19 @@ const modelPicker = createModelPicker({
     },
 });
 
+// Same server model list as the translation model, picked from a dropdown
+// instead of typed by hand: the id is whatever /v1/models returned.
+const pdfOcrModelPicker = elements.pdfOcrModelPickerEl ? createModelPicker({
+    els: {
+        picker: elements.pdfOcrModelPickerEl,
+        trigger: elements.pdfOcrModelTrigger,
+        label: elements.pdfOcrModelTriggerLabel,
+        menu: elements.pdfOcrModelMenu,
+        search: elements.pdfOcrModelSearch,
+        list: elements.pdfOcrModelList,
+    },
+}) : null;
+
 function initTargetLangPicker() {
     langPicker.onChange = (code) => {
         currentSettings.targetLanguage = code;
@@ -184,6 +207,12 @@ function initModelPicker() {
         saveCurrentSettings();
     };
     modelPicker.init();
+    if (pdfOcrModelPicker) {
+        pdfOcrModelPicker.onChange = (id) => {
+            currentSettings.pdfOcrModel = id;
+        };
+        pdfOcrModelPicker.init();
+    }
 }
 
 
@@ -458,6 +487,7 @@ async function loadModels(forceRefresh = false) {
     if (!elements.modelTrigger) return;
 
     elements.modelTrigger.disabled = true;
+    if (elements.pdfOcrModelTrigger) elements.pdfOcrModelTrigger.disabled = true;
     elements.modelTriggerLabel.textContent = t('model.loading');
     try {
         const response = await browserAPI.runtime.sendMessage({ type: 'LIST_MODELS', forceRefresh });
@@ -465,6 +495,10 @@ async function loadModels(forceRefresh = false) {
 
         modelPicker.setModels(models);
         modelPicker.setPinned(currentSettings.pinnedModels || []);
+        if (pdfOcrModelPicker) {
+            pdfOcrModelPicker.setModels(models);
+            pdfOcrModelPicker.setValue(currentSettings.pdfOcrModel || '');
+        }
 
         if (models.length === 0) {
             elements.modelTriggerLabel.textContent = t('model.noneFound');
@@ -485,6 +519,7 @@ async function loadModels(forceRefresh = false) {
         elements.modelTriggerLabel.textContent = t('model.loadError');
     } finally {
         elements.modelTrigger.disabled = false;
+        if (elements.pdfOcrModelTrigger) elements.pdfOcrModelTrigger.disabled = false;
     }
 }
 
@@ -538,6 +573,11 @@ function applySettingsToUI() {
     if (elements.pdfAutoRedirect) {
         elements.pdfAutoRedirect.checked = !!currentSettings.pdfAutoRedirect;
     }
+    if (elements.pdfOcrEnabled) elements.pdfOcrEnabled.checked = !!currentSettings.pdfOcrEnabled;
+    if (pdfOcrModelPicker) pdfOcrModelPicker.setValue(currentSettings.pdfOcrModel || '');
+    if (elements.pdfOcrProfile) elements.pdfOcrProfile.value = currentSettings.pdfOcrProfile || 'auto';
+    if (elements.pdfOcrMaxEdge) elements.pdfOcrMaxEdge.value = currentSettings.pdfOcrMaxEdge || 1600;
+    if (elements.pdfOcrMaxTokens) elements.pdfOcrMaxTokens.value = currentSettings.pdfOcrMaxTokens || 4096;
     renderAutoTranslateLists();
 
     // Pickers constructed before the saved UI language was resolved painted
@@ -595,6 +635,11 @@ async function saveCurrentSettings() {
         composeSourceLanguage: composeSourceLanguagePicker.getValue(),
         composeTargetLanguage: composeTargetLanguagePicker.getValue(),
         pdfAutoRedirect: elements.pdfAutoRedirect ? elements.pdfAutoRedirect.checked : false,
+        pdfOcrEnabled: elements.pdfOcrEnabled ? elements.pdfOcrEnabled.checked : false,
+        pdfOcrModel: pdfOcrModelPicker ? (pdfOcrModelPicker.getValue() || '') : '',
+        pdfOcrProfile: elements.pdfOcrProfile ? elements.pdfOcrProfile.value : 'auto',
+        pdfOcrMaxEdge: elements.pdfOcrMaxEdge ? (parseInt(elements.pdfOcrMaxEdge.value, 10) || 1600) : 1600,
+        pdfOcrMaxTokens: elements.pdfOcrMaxTokens ? (parseInt(elements.pdfOcrMaxTokens.value, 10) || 4096) : 4096,
         // Merge in this session's prompt edits, keyed by the format each one belongs to.
         customPrompts: { ...currentSettings.customPrompts, ...promptDrafts }
     };

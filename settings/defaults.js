@@ -61,6 +61,14 @@ const DEFAULT_SETTINGS = {
     composeTranslationEnabled: false,
     composeSourceLanguage: 'auto',
     composeTargetLanguage: 'en',
+    // Scanned-PDF OCR via a vision model on the existing local server.
+    // Off by default with no model configured: nothing is sent anywhere
+    // until the user picks an OCR model (see docs/pdf-ocr-requirements.md).
+    pdfOcrEnabled: false,
+    pdfOcrModel: '', // e.g. 'PaddleOCR-VL-1.8-GGUF.gguf'
+    pdfOcrProfile: 'auto', // 'auto' infers from the model id; or 'paddle-ocr' | 'paddle-spotting' | 'dots-json' | 'glm-json' | 'generic'
+    pdfOcrMaxEdge: 1600, // longest image edge in px (1200-2400)
+    pdfOcrMaxTokens: 4096,
     pdfAutoRedirect: false
 };
 

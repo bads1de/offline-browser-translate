@@ -138,6 +138,112 @@ async function callProvider(provider, settings, modelId, systemPrompt, userPromp
     return callLMStudio(settings, modelId, systemPrompt, userPrompt, jsonOutput);
 }
 
+// --------------------------------------------------------------- OCR vision
+
+const OCR_TIMEOUT_MS = 180000;
+
+function assertLocalhostUrl(rawUrl) {
+    let parsed;
+    try { parsed = new URL(String(rawUrl || '')); }
+    catch (e) { throw new Error('OCR requires a local server URL'); }
+    if (!['localhost', '127.0.0.1', '::1'].includes(parsed.hostname.toLowerCase())) {
+        throw new Error('OCR only sends page images to a local server (localhost)');
+    }
+    return parsed;
+}
+
+function friendlyVisionError(prefix, e, notVisionHint) {
+    if (e && e.status === 501) {
+        return new Error(`${prefix}: the selected model does not accept image input${notVisionHint || ''}`);
+    }
+    if (e && e.status) {
+        return new Error(`${prefix} error (${e.status}): ${e.responseText || '(empty response)'}`);
+    }
+    return e;
+}
+
+/**
+ * One OCR request: image (bare base64) + prompt -> { content, finishReason }.
+ * Deliberately separate from the translation path: no prompt templates, no
+ * cleanup, no JSON schema — the raw model output goes back to the viewer,
+ * which owns parsing (pdf/ocr.js).
+ */
+async function ocrPage(request, settings) {
+    const { imageBase64, mimeType, prompt, maxTokens } = request || {};
+    const modelId = settings.pdfOcrModel || '';
+    if (!modelId) throw new Error('OCR model is not configured');
+    if (!imageBase64 || typeof imageBase64 !== 'string') {
+        throw new Error('OCR image is missing');
+    }
+    const timeoutMs = OCR_TIMEOUT_MS;
+    const tokens = Number.isInteger(maxTokens) && maxTokens > 0 ? maxTokens : 4096;
+
+    let provider = settings.provider;
+    if (provider === 'auto') {
+        provider = await detectModelProvider(modelId, settings);
+        if (!provider) throw new Error('Could not detect OCR model provider');
+    }
+
+    if (provider === 'ollama') {
+        assertLocalhostUrl(settings.ollamaUrl);
+        const body = {
+            model: modelId,
+            stream: false,
+            messages: [{ role: 'user', content: prompt || '', images: [imageBase64] }],
+            options: { temperature: 0, num_predict: tokens },
+            keep_alive: '30m'
+        };
+        let data;
+        try {
+            data = await ProviderTransport.postJson(
+                `${normalizeServerUrl(settings.ollamaUrl)}/api/chat`,
+                body,
+                { timeoutMs, timeoutMessage: 'Ollama OCR timed out after 3 minutes' }
+            );
+        } catch (e) {
+            throw friendlyVisionError('Ollama OCR', e, ' (load a vision model such as PaddleOCR-VL)');
+        }
+        return {
+            content: data.message?.content || '',
+            finishReason: data.done_reason || null
+        };
+    }
+
+    assertLocalhostUrl(settings.lmstudioUrl);
+    const mime = mimeType === 'image/png' ? 'image/png' : 'image/jpeg';
+    const body = {
+        model: modelId,
+        messages: [{
+            role: 'user',
+            content: [
+                { type: 'text', text: prompt || '' },
+                { type: 'image_url', image_url: { url: `data:${mime};base64,${imageBase64}` } }
+            ]
+        }],
+        temperature: 0,
+        max_tokens: tokens,
+        stream: false
+    };
+    let data;
+    try {
+        data = await ProviderTransport.postJson(
+            `${normalizeServerUrl(settings.lmstudioUrl)}/v1/chat/completions`,
+            body,
+            {
+                timeoutMs,
+                timeoutMessage: 'OCR request timed out after 3 minutes',
+                connectionErrorMessage: 'Failed to connect to the local server for OCR. Is it running?'
+            }
+        );
+    } catch (e) {
+        throw friendlyVisionError('OCR', e, ' (load a vision model such as PaddleOCR-VL)');
+    }
+    return {
+        content: data.choices?.[0]?.message?.content || '',
+        finishReason: data.choices?.[0]?.finish_reason || null
+    };
+}
+
 // PLaMo Translate models use a dedicated PFML3 chat template: the source text goes
 // in a single user message, the target language is passed via chat_template_kwargs,
 // and the reply is a bare translation (no JSON). This helper handles that contract
@@ -576,6 +682,7 @@ async function translate(textItems, targetLanguage, settings, onPartial = null) 
 
     root.LctBgTranslate = {
         translate,
+        ocrPage,
         translatePlamoItem,
         translatePlainItem,
         callOllama,

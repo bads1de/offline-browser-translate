@@ -254,7 +254,8 @@ body {
 /* --- pages: white sheets on a gray desk ---------------------------------- */
 .pdf-pages { padding: 24px 16px 120px; }
 .pdf-page { margin: 0 auto 30px; max-width: calc(920px * var(--pdf-scale, 1)); scroll-margin-top: var(--pdf-scroll-offset, 64px); }
-.pdf-page-head { font-size: 12px; color: var(--muted); margin: 0 2px 6px; display: flex; gap: 8px; }
+.pdf-page-head { font-size: 12px; color: var(--muted); margin: 0 2px 6px; display: flex; gap: 8px; align-items: center; }
+.pdf-ocr-badge { font-size: 10px; font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 1px 8px; }
 .pdf-sheet {
   position: relative;
   background: var(--sheet);
