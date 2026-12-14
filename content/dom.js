@@ -687,7 +687,7 @@ function replaceTextNode(segmentId, translatedText) {
         const parent = node.parentElement;
         if (parent) {
             if (showGlow) {
-                parent.style.textShadow = '0 0 8px #7FBBB3, 0 0 2px #7FBBB3';
+                parent.style.textShadow = '0 0 8px #C93A52, 0 0 2px #C93A52';
             }
             parent.dataset.translated = 'true';
         }

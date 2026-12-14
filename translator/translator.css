@@ -1,30 +1,30 @@
-/* Local Translator Page — Rich Black & Gold Theme (Dark & Light) */
+/* Local Translator Page — BADWAVE Black & Crimson Theme (Dark & Light) */
 
 /* ============================================================
    THEME VARIABLES
    ============================================================ */
 
 :root {
-    /* Rich Black surfaces (warm undertone, layered) */
-    --bg-dim: #0A0A0C;
-    --bg0: #101014;
-    --bg1: #16161B;
-    --bg2: #1D1D24;
-    --bg3: #26262E;
-    --bg4: #31313A;
-    --bg5: #3C3C46;
+    /* Rich Black surfaces (cool undertone, layered) */
+    --bg-dim: #09090E;
+    --bg0: #0D0D13;
+    --bg1: #12121A;
+    --bg2: #171722;
+    --bg3: #1E1E2B;
+    --bg4: #262635;
+    --bg5: #2F2F42;
 
-    --fg: #EDE9DF;
-    --red: #E0685E;
-    --orange: #D98E4A;
-    --yellow: #E3B341;
-    --green: #8FBF7F;
-    --aqua: #6FB5A8;
-    --blue: #6FA8C9;
-    --purple: #C58FBE;
-    --grey0: #6C6A62;
-    --grey1: #8B887E;
-    --grey2: #ABA79B;
+    --fg: #F2EDEE;
+    --red: #E0687A;
+    --orange: #D98E7A;
+    --yellow: #E3C9A0;
+    --green: #8FBFA0;
+    --aqua: #7FB5B0;
+    --blue: #7FA0C9;
+    --purple: #B58FC0;
+    --grey0: #9A94A3;
+    --grey1: #9A94A3;
+    --grey2: #B8B2BE;
 
     /* Semantic */
     --bg-primary: var(--bg-dim);
@@ -34,10 +34,10 @@
     --bg-hover: var(--bg3);
     --text-primary: var(--fg);
     --text-secondary: var(--grey1);
-    --text-muted: var(--grey0);
-    --accent: #C9A227;
-    --accent-hover: #E0BC4C;
-    --accent-glow: rgba(201, 162, 39, 0.22);
+    --text-muted: var(--grey1);
+    --accent: #D64560;
+    --accent-hover: #E85A72;
+    --accent-glow: rgba(214, 69, 96, 0.28);
     --success: var(--green);
     --warning: var(--yellow);
     --error: var(--red);
@@ -80,9 +80,9 @@
     --text-primary: var(--fg);
     --text-secondary: var(--grey2);
     --text-muted: var(--grey1);
-    --accent: #9C7A14;
-    --accent-hover: #B8922E;
-    --accent-glow: rgba(156, 122, 20, 0.2);
+    --accent: #A62B42;
+    --accent-hover: #D64560;
+    --accent-glow: rgba(166, 43, 66, 0.2);
 
     --border-color: var(--bg3);
     --shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
@@ -736,7 +736,7 @@ body {
     transform: translateX(-50%) translateY(100px);
     background: var(--bg-elevated);
     border: 1px solid var(--accent);
-    color: var(--accent);
+    color: var(--accent-hover);
     padding: 0.7rem 1.5rem;
     border-radius: var(--border-radius-sm);
     font-size: 0.9rem;

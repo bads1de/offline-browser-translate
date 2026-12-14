@@ -2,28 +2,32 @@
    White pages centered on a gray desk; translations overlay the original layout. */
 
 :root {
-  --bg: #e8e8ea;
-  --fg: #1c1c1e;
-  --muted: #6b6b70;
-  --accent: #2563eb;
-  --border: #d2d2d6;
+  --bg: #ece9ec;
+  --fg: #1c1a1e;
+  --muted: #6b6770;
+  --accent: #A62B42;
+  --accent-hover: #D64560;
+  --accent-glow: rgba(166, 43, 66, 0.2);
+  --border: #d6d2d8;
   --panel: #ffffff;
   --sheet: #ffffff;
-  --toolbar-bg: #f6f6f7;
-  --banner-bg: #fff4d6;
-  --banner-fg: #6b4e00;
+  --toolbar-bg: #f7f5f7;
+  --banner-bg: #fdeef1;
+  --banner-fg: #7a2233;
 }
 [data-theme="dark"] {
-  --bg: #202124;
-  --fg: #e8e8ea;
-  --muted: #9a9aa0;
-  --accent: #7aa2ff;
-  --border: #3a3a3f;
-  --panel: #2a2b2e;
+  --bg: #09090E;
+  --fg: #F2EDEE;
+  --muted: #9A94A3;
+  --accent: #D64560;
+  --accent-hover: #E85A72;
+  --accent-glow: rgba(214, 69, 96, 0.28);
+  --border: #2B2B3A;
+  --panel: #12121A;
   --sheet: #ffffff;          /* paper stays white even in dark mode */
-  --toolbar-bg: #2a2b2e;
-  --banner-bg: #3a2f14;
-  --banner-fg: #f0d48a;
+  --toolbar-bg: #12121A;
+  --banner-bg: #2A1420;
+  --banner-fg: #F2A8B5;
 }
 
 * { box-sizing: border-box; }
@@ -139,7 +143,7 @@ body {
   padding: 4px 6px; cursor: pointer; text-align: left; font-size: 12px; line-height: 1.35;
 }
 .pdf-outline-item:hover:not(:disabled) { background: rgba(128, 128, 128, 0.14); }
-.pdf-outline-item.active { background: rgba(37, 99, 235, 0.16); color: var(--accent); font-weight: 600; }
+.pdf-outline-item.active { background: rgba(214, 69, 96, 0.16); color: var(--accent); font-weight: 600; }
 .pdf-outline-item:disabled { opacity: .6; cursor: default; }
 .pdf-outline-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pdf-outline-page { color: var(--muted); font-size: 11px; flex-shrink: 0; }
@@ -159,7 +163,7 @@ body {
   background: transparent; color: var(--fg); cursor: pointer;
 }
 .pdf-thumb-item:hover { border-color: var(--border); }
-.pdf-thumb-item.active { border-color: var(--accent); background: rgba(37, 99, 235, 0.12); }
+.pdf-thumb-item.active { border-color: var(--accent); background: rgba(214, 69, 96, 0.12); }
 .pdf-thumb-frame {
   width: 140px; background: #ffffff;
   border: 1px solid var(--border); border-radius: 2px;
@@ -215,7 +219,7 @@ body {
 }
 .pdf-overlay-box.pdf-search-active {
   outline: 3px solid var(--accent);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.28);
+  box-shadow: 0 0 0 3px rgba(214, 69, 96, 0.28);
   z-index: 5;
 }
 .pdf-para.pdf-search-match {
@@ -225,7 +229,7 @@ body {
   border-radius: 4px;
 }
 .pdf-para.pdf-search-active {
-  background: rgba(37, 99, 235, 0.12);
+  background: rgba(214, 69, 96, 0.12);
   border-left: 3px solid var(--accent);
   padding-left: 8px;
   border-radius: 4px;
@@ -242,7 +246,7 @@ body {
 /* --- empty state --------------------------------------------------------- */
 .pdf-empty { display: flex; align-items: center; justify-content: center; min-height: 72vh; padding: 24px; }
 .pdf-dropzone { border: 2px dashed var(--border); border-radius: 12px; padding: 56px 40px; text-align: center; cursor: pointer; max-width: 480px; background: var(--panel); }
-.pdf-dropzone.dragover { border-color: var(--accent); background: rgba(37,99,235,.06); }
+.pdf-dropzone.dragover { border-color: var(--accent); background: rgba(214,69,96,.06); }
 .pdf-dropzone-main { font-size: 17px; margin: 0 0 12px; }
 .pdf-dropzone-note { color: var(--muted); font-size: 12px; margin: 14px 0 0; }
 .pdf-pick-btn { border: 1px solid var(--accent); color: var(--accent); background: transparent; border-radius: 6px; padding: 8px 18px; cursor: pointer; font-size: 14px; }

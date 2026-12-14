@@ -35,7 +35,7 @@ function ensureWidgetStyles() {
         }
         #llm-translator-status.ltw {
             position: fixed; bottom: 20px; right: 20px; z-index: 999999;
-            overflow: hidden; background: #A7C080; color: #1E2326;
+            overflow: hidden; background: #D64560; color: #FFFFFF;
             font-family: system-ui, -apple-system, sans-serif; font-size: 13px; line-height: 1.4;
             box-shadow: 0 4px 12px rgba(0,0,0,0.2); user-select: none;
             width: 40px; max-height: 40px; border-radius: 20px;
@@ -51,7 +51,7 @@ function ensureWidgetStyles() {
                 background-color 0.2s ease;
         }
         #llm-translator-status.ltw.ltw-visible { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
-        #llm-translator-status.ltw-error { background: #E67E80; }
+        #llm-translator-status.ltw-error { background: #8E2438; }
         #llm-translator-status.ltw-expanded { width: var(--ltw-expanded-width, 160px); max-height: 42px; border-radius: 12px; }
         #llm-translator-status.ltw-minimized { width: 40px; max-height: 40px; border-radius: 20px; cursor: pointer; }
         #llm-translator-status .ltw-content {
@@ -76,11 +76,11 @@ function ensureWidgetStyles() {
            had budgeted for (which correctly assumes the hidden actions take 0px). */
         #llm-translator-status .ltw-actions[hidden] { display: none; }
         #llm-translator-status .ltw-btn {
-            background: rgba(30,35,38,0.14); border: 1px solid rgba(30,35,38,0.4); color: #1E2326;
+            background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.45); color: #FFFFFF;
             padding: 3px 8px; border-radius: 5px; cursor: pointer; font-family: inherit; font-size: 11px; font-weight: 600;
             width: auto; flex-shrink: 0; white-space: nowrap; transition: background 0.15s ease;
         }
-        #llm-translator-status .ltw-btn:hover { background: rgba(30,35,38,0.26); }
+        #llm-translator-status .ltw-btn:hover { background: rgba(255,255,255,0.28); }
         #llm-translator-status .ltw-icon-btn {
             display: flex; align-items: center; justify-content: center;
             width: 22px; height: 22px; padding: 0; flex-shrink: 0;
@@ -89,12 +89,12 @@ function ensureWidgetStyles() {
         }
         /* Same [hidden]-vs-author-display fix as .ltw-actions above. */
         #llm-translator-status .ltw-icon-btn[hidden] { display: none; }
-        #llm-translator-status .ltw-icon-btn.ltw-stop { background: #E67E80; color: #1E2326; }
+        #llm-translator-status .ltw-icon-btn.ltw-stop { background: #8E2438; color: #FFFFFF; }
         #llm-translator-status .ltw-icon-btn.ltw-stop:hover { filter: brightness(0.93); }
         #llm-translator-status .ltw-icon-btn svg { width: 9px; height: 9px; }
         #llm-translator-status .ltw-ring {
             position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
-            background: conic-gradient(#1E2326 calc(var(--ltw-pct, 0) * 1%), rgba(30,35,38,0.22) 0);
+            background: conic-gradient(#FFFFFF calc(var(--ltw-pct, 0) * 1%), rgba(255,255,255,0.25) 0);
             -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
             mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
             opacity: 0; transition: opacity 0.15s ease;
@@ -108,22 +108,22 @@ function ensureWidgetStyles() {
         #llm-translator-selection-popup {
             position: fixed; bottom: 72px; right: 20px; z-index: 999999;
             width: min(380px, calc(100vw - 40px)); max-height: 260px;
-            background: #2D353B; color: #D3C6AA; border: 1px solid #4F585E;
+            background: #12121A; color: #F2EDEE; border: 1px solid #D64560;
             border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.35);
             font-family: system-ui, -apple-system, sans-serif; font-size: 13px; line-height: 1.5;
             display: flex; flex-direction: column; overflow: hidden;
         }
         #llm-translator-selection-popup .ltsp-header {
             display: flex; align-items: center; justify-content: space-between; gap: 8px;
-            padding: 8px 10px; background: #232A2E; border-bottom: 1px solid #3D484D;
-            font-size: 12px; font-weight: 600; color: #A7C080;
+            padding: 8px 10px; background: #171722; border-bottom: 1px solid #2B2B3A;
+            font-size: 12px; font-weight: 600; color: #E85A72;
         }
         #llm-translator-selection-popup .ltsp-actions { display: flex; align-items: center; gap: 6px; }
         #llm-translator-selection-popup .ltsp-btn {
-            background: #3D484D; color: #D3C6AA; border: 1px solid #56635F;
+            background: #1E1E2B; color: #F2EDEE; border: 1px solid #3A3A4A;
             border-radius: 5px; padding: 2px 8px; font-size: 11px; cursor: pointer;
         }
-        #llm-translator-selection-popup .ltsp-btn:hover { background: #4F585E; }
+        #llm-translator-selection-popup .ltsp-btn:hover { background: #262635; }
         #llm-translator-selection-popup .ltsp-body {
             padding: 10px 12px; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
             user-select: text;

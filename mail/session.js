@@ -35,6 +35,19 @@
     const jaUI = () => (navigator.language || '').toLowerCase().startsWith('ja');
     const t = (en, jp) => (jaUI() ? jp : en);
 
+    // Detector returns ISO codes ('en', 'ja', …); the banner speaks in
+    // language names. Intl.DisplayNames gives the name in the UI language
+    // without shipping a translation table for every code.
+    function languageName(code) {
+        if (!code) return '';
+        try {
+            const locale = jaUI() ? 'ja' : 'en';
+            return new Intl.DisplayNames([locale], { type: 'language' }).of(code) || code;
+        } catch (e) {
+            return code;
+        }
+    }
+
     // The finders register themselves; pick by host so session.js can be
     // loaded on both sites' pages regardless of which finder is present.
     function finderForHost(hostname) {
@@ -88,23 +101,27 @@
 :host{display:block}
 .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:8px 12px;border-radius:8px;
  font:13px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans',sans-serif;
- color:#1f2937;background:#eef2ff;border:1px solid #c7d2fe}
+ color:#F2EDEE;background:#12121A;border:1px solid #D64560}
 .bar[hidden]{display:none}
 .label{font-weight:600}
-button{font:inherit;font-weight:600;border:0;border-radius:6px;padding:4px 10px;cursor:pointer;background:#4f46e5;color:#fff}
-button:hover{background:#4338ca}
-button.secondary{background:transparent;color:#4b5563;border:1px solid #c7d2fe}
-button.secondary:hover{background:#e0e7ff}
+button{font:inherit;font-weight:600;border:0;border-radius:6px;padding:4px 10px;cursor:pointer;background:#D64560;color:#fff}
+button:hover{background:#E85A72}
+button.secondary{background:transparent;color:#F2EDEE;border:1px solid #D64560}
+button.secondary:hover{background:rgba(214,69,96,0.18)}
 button[disabled]{opacity:.6;cursor:default}
-.status{color:#4b5563}
-.error{color:#b91c1c}
-.close{margin-left:auto;background:transparent;color:#4b5563;border:0;font-size:15px;line-height:1;padding:2px 6px}
-.close:hover{background:#e0e7ff}
-@media (prefers-color-scheme:dark){
- .bar{color:#e5e7eb;background:#1e293b;border-color:#334155}
- .status{color:#9ca3af}.error{color:#f87171}
- button.secondary{color:#cbd5e1;border-color:#475569}
- button.secondary:hover{background:#334155}.close{color:#cbd5e1}.close:hover{background:#334155}
+button:focus-visible{outline:2px solid #E85A72;outline-offset:2px}
+.status{color:#9A94A3}
+.error{color:#E85A72}
+.close{margin-left:auto;background:transparent;color:#9A94A3;border:0;font-size:15px;line-height:1;padding:2px 6px}
+.close:hover{background:rgba(214,69,96,0.18);color:#F2EDEE}
+@media (prefers-color-scheme:light){
+ .bar{color:#1C1A1E;background:#ffffff;border-color:#A62B42}
+ .status{color:#6b6770}.error{color:#A62B42}
+ button{background:#A62B42;color:#fff}
+ button:hover{background:#D64560}
+ button.secondary{color:#1C1A1E;border-color:#A62B42;background:transparent}
+ button.secondary:hover{background:#FDEEF1}
+ .close{color:#6b6770}.close:hover{background:#FDEEF1;color:#1C1A1E}
 }`;
         const bar = document.createElement('div');
         bar.className = 'bar';
@@ -140,7 +157,7 @@ button[disabled]{opacity:.6;cursor:default}
     function refreshBanner(record) {
         if (!record || !record.ui) return;
         const { label, translateBtn, toggleBtn, status } = record.ui;
-        const langName = record.detectedLanguage || '';
+        const langName = languageName(record.detectedLanguage);
         label.textContent = langName
             ? t(`This message looks like it is in ${langName}.`, `このメールは${langName}のようです。`)
             : t('This message is in another language.', 'このメールは別の言語のようです。');

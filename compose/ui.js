@@ -57,14 +57,14 @@
                 font: inherit;
                 cursor: pointer;
                 pointer-events: auto;
-                border: 1px solid #4b5563;
+                border: 1px solid #D64560;
                 border-radius: 6px;
-                background: #111827;
-                color: #f9fafb;
+                background: #12121A;
+                color: #F2EDEE;
                 padding: 6px 10px;
             }
-            button:hover { background: #1f2937; }
-            button:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
+            button:hover { background: #1E1E2B; }
+            button:focus-visible { outline: 2px solid #E85A72; outline-offset: 2px; }
             button:disabled { cursor: default; opacity: .55; }
             #trigger {
                 position: absolute;
@@ -101,23 +101,23 @@
                 max-height: min(42vh, 420px);
                 overflow: auto;
                 padding: 12px;
-                border: 1px solid #4b5563;
+                border: 1px solid #D64560;
                 border-radius: 10px;
-                background: #111827;
-                color: #f9fafb;
+                background: #12121A;
+                color: #F2EDEE;
                 box-shadow: 0 12px 32px rgba(0, 0, 0, .3);
                 pointer-events: auto;
                 font: 13px/1.5 system-ui, sans-serif;
             }
             #title { font-weight: 700; margin-bottom: 8px; }
             #text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 12px; }
-            #text.error { color: #fca5a5; }
+            #text.error { color: #E85A72; }
             #actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
             @media (prefers-color-scheme: light) {
-                button { background: #ffffff; color: #111827; border-color: #cbd5e1; }
-                button:hover { background: #f1f5f9; }
-                #panel { background: #ffffff; color: #111827; border-color: #cbd5e1; }
-                #text.error { color: #b91c1c; }
+                button { background: #ffffff; color: #1C1A1E; border-color: #A62B42; }
+                button:hover { background: #FDEEF1; }
+                #panel { background: #ffffff; color: #1C1A1E; border-color: #A62B42; }
+                #text.error { color: #A62B42; }
             }
         `;
         shadow.appendChild(style);

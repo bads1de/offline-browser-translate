@@ -123,13 +123,13 @@ function showSetupBanner(type = 'no-provider') {
     banner.id = 'setup-banner';
     banner.style.cssText = `
         background: var(--bg3, #3a3a3a);
-        border: 1px solid var(--yellow, #dbbc7f);
+        border: 1px solid var(--yellow, #E3C9A0);
         border-radius: 8px;
         padding: 10px 14px;
         margin: 8px 0;
         font-size: 12px;
         line-height: 1.5;
-        color: var(--fg, #d3c6aa);
+        color: var(--fg, #F2EDEE);
     `;
     banner.innerHTML = bannerHTML(type);
 

@@ -74,7 +74,7 @@
         const root = host.attachShadow({ mode: 'closed' });
         const style = document.createElement('style');
         style.textContent = `
-.status{display:none;font:12px/1.4 'YouTube Noto',Roboto,Arial,sans-serif;color:#fff;background:rgba(180,30,30,.85);padding:2px 10px;border-radius:4px;margin-bottom:6px;text-align:center;max-width:80%;}
+.status{display:none;font:12px/1.4 'YouTube Noto',Roboto,Arial,sans-serif;color:#fff;background:rgba(142,36,56,.9);padding:2px 10px;border-radius:4px;margin-bottom:6px;text-align:center;max-width:80%;}
 .cue-orig{font:400 clamp(11px,1.8vmin,22px)/1.3 'YouTube Noto',Roboto,Arial,sans-serif;color:#fff;background:rgba(0,0,0,.6);padding:3px 10px 1px;border-radius:6px 6px 0 0;max-width:88%;text-align:center;white-space:pre-wrap;text-shadow:0 1px 2px rgba(0,0,0,.6);}
 .cue{font:600 clamp(14px,2.4vmin,30px)/1.35 'YouTube Noto',Roboto,'Hiragino Kaku Gothic ProN',Meiryo,sans-serif;color:#fff;background:rgba(0,0,0,.72);padding:4px 14px;border-radius:6px;max-width:88%;text-align:center;white-space:pre-wrap;text-shadow:0 1px 2px rgba(0,0,0,.6);}
 .cue[data-pending="1"]{opacity:.85;}

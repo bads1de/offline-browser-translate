@@ -88,18 +88,18 @@ const POPUP_I18N = {
         'picker.unpin': 'Unpin {name}',
 
         // Setup banners (HTML — our own strings, shown via innerHTML as before)
-        'banner.noModels': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #dbbc7f);">No translation models found</div>
+        'banner.noModels': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #E3C9A0);">No translation models found</div>
             <div>Your LLM provider is connected, but you have not downloaded a translation model yet.</div>
             <div style="margin-top: 6px;">Recommended model:</div>
-            <div style="background: var(--bg1, #2b2b2b); padding: 4px 8px; border-radius: 4px; font-family: monospace; display: flex; align-items: center; justify-content: space-between; margin-top: 4px;">
+            <div style="background: var(--bg1, #12121A); padding: 4px 8px; border-radius: 4px; font-family: monospace; display: flex; align-items: center; justify-content: space-between; margin-top: 4px;">
                 <code>ollama pull translategemma</code>
             </div>
             <div style="margin-top: 6px; font-size: 11px; opacity: 0.8;">Or download a model in LMStudio (search for "translate"). Click the refresh button above when done.</div>`,
-        'banner.corsOllama': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #dbbc7f);">Ollama is blocking the extension</div>
+        'banner.corsOllama': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #E3C9A0);">Ollama is blocking the extension</div>
             <div>Ollama is running, but it is not allowing requests from browser extensions (CORS policy).</div>
-            <div style="margin-top: 6px;">Fix: start Ollama with the environment variable <code style="background: var(--bg1, #2b2b2b); padding: 1px 4px; border-radius: 3px;">OLLAMA_ORIGINS=*</code> (e.g. add <code style="background: var(--bg1, #2b2b2b); padding: 1px 4px; border-radius: 3px;">Environment="OLLAMA_ORIGINS=*"</code> to its systemd unit, or set it in the app's environment).</div>
-            <div style="margin-top: 6px; font-size: 11px; opacity: 0.8;"><a href="https://github.com/Eldoprano/offline-browser-translate/blob/main/docs/ollama-cors-setup.md" target="_blank" style="color: var(--accent, #a7c080);">More detailed instructions here</a>. Click the refresh button above when done.</div>`,
-        'banner.corsLmstudio': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #dbbc7f);">LM Studio is blocking the extension</div>
+            <div style="margin-top: 6px;">Fix: start Ollama with the environment variable <code style="background: var(--bg1, #12121A); padding: 1px 4px; border-radius: 3px;">OLLAMA_ORIGINS=*</code> (e.g. add <code style="background: var(--bg1, #12121A); padding: 1px 4px; border-radius: 3px;">Environment="OLLAMA_ORIGINS=*"</code> to its systemd unit, or set it in the app's environment).</div>
+            <div style="margin-top: 6px; font-size: 11px; opacity: 0.8;"><a href="https://github.com/Eldoprano/offline-browser-translate/blob/main/docs/ollama-cors-setup.md" target="_blank" style="color: var(--accent, #C93A52);">More detailed instructions here</a>. Click the refresh button above when done.</div>`,
+        'banner.corsLmstudio': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #E3C9A0);">LM Studio is blocking the extension</div>
             <div>LM Studio server is running, but Cross-Origin Resource Sharing (CORS) is disabled.</div>
             <div style="margin-top: 6px; line-height: 1.4;">
                 To enable CORS:
@@ -111,11 +111,11 @@ const POPUP_I18N = {
                 </ol>
             </div>
             <div style="margin-top: 6px; font-size: 11px; opacity: 0.8;">Click the refresh button above when done.</div>`,
-        'banner.noProvider': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #dbbc7f);">No LLM provider detected</div>
+        'banner.noProvider': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #E3C9A0);">No LLM provider detected</div>
             <div>To use this extension, you need a local LLM server running:</div>
             <ol style="margin: 6px 0 2px 18px; padding: 0;">
-                <li>Install <a href="https://ollama.com" target="_blank" style="color: var(--accent, #a7c080);">Ollama</a> or <a href="https://lmstudio.ai" target="_blank" style="color: var(--accent, #a7c080);">LMStudio</a></li>
-                <li>Load a translation model (e.g. <code style="background: var(--bg1, #2b2b2b); padding: 1px 4px; border-radius: 3px;">ollama pull translategemma</code>)</li>
+                <li>Install <a href="https://ollama.com" target="_blank" style="color: var(--accent, #C93A52);">Ollama</a> or <a href="https://lmstudio.ai" target="_blank" style="color: var(--accent, #C93A52);">LMStudio</a></li>
+                <li>Load a translation model (e.g. <code style="background: var(--bg1, #12121A); padding: 1px 4px; border-radius: 3px;">ollama pull translategemma</code>)</li>
                 <li>Click the refresh button above</li>
             </ol>
             <div style="margin-top: 4px; font-size: 11px; opacity: 0.8;">llama.cpp, vLLM and other OpenAI-compatible servers also work. Put their base URL in the LMStudio URL field.</div>`
@@ -199,18 +199,18 @@ const POPUP_I18N = {
         'picker.unpin': '{name} のピン留めを解除',
 
         // セットアップバナー（HTML — 独自文字列のため従来どおり innerHTML で表示）
-        'banner.noModels': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #dbbc7f);">翻訳モデルが見つかりません</div>
+        'banner.noModels': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #E3C9A0);">翻訳モデルが見つかりません</div>
             <div>LLM プロバイダーには接続できていますが、翻訳モデルがまだダウンロードされていません。</div>
             <div style="margin-top: 6px;">おすすめのモデル:</div>
-            <div style="background: var(--bg1, #2b2b2b); padding: 4px 8px; border-radius: 4px; font-family: monospace; display: flex; align-items: center; justify-content: space-between; margin-top: 4px;">
+            <div style="background: var(--bg1, #12121A); padding: 4px 8px; border-radius: 4px; font-family: monospace; display: flex; align-items: center; justify-content: space-between; margin-top: 4px;">
                 <code>ollama pull translategemma</code>
             </div>
             <div style="margin-top: 6px; font-size: 11px; opacity: 0.8;">または LM Studio でモデルをダウンロードしてください（"translate" で検索）。完了したら上の更新ボタンをクリックしてください。</div>`,
-        'banner.corsOllama': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #dbbc7f);">Ollama が拡張機能をブロックしています</div>
+        'banner.corsOllama': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #E3C9A0);">Ollama が拡張機能をブロックしています</div>
             <div>Ollama は起動していますが、ブラウザー拡張機能からのリクエストを許可していません (CORS ポリシー)。</div>
-            <div style="margin-top: 6px;">修正: 環境変数 <code style="background: var(--bg1, #2b2b2b); padding: 1px 4px; border-radius: 3px;">OLLAMA_ORIGINS=*</code> を付けて Ollama を起動してください（systemd ユニットの <code style="background: var(--bg1, #2b2b2b); padding: 1px 4px; border-radius: 3px;">Environment="OLLAMA_ORIGINS=*"</code> への追加など、アプリの環境に設定します）。</div>
-            <div style="margin-top: 6px; font-size: 11px; opacity: 0.8;"><a href="https://github.com/Eldoprano/offline-browser-translate/blob/main/docs/ollama-cors-setup.md" target="_blank" style="color: var(--accent, #a7c080);">詳細な手順はこちら</a>。完了したら上の更新ボタンをクリックしてください。</div>`,
-        'banner.corsLmstudio': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #dbbc7f);">LM Studio が拡張機能をブロックしています</div>
+            <div style="margin-top: 6px;">修正: 環境変数 <code style="background: var(--bg1, #12121A); padding: 1px 4px; border-radius: 3px;">OLLAMA_ORIGINS=*</code> を付けて Ollama を起動してください（systemd ユニットの <code style="background: var(--bg1, #12121A); padding: 1px 4px; border-radius: 3px;">Environment="OLLAMA_ORIGINS=*"</code> への追加など、アプリの環境に設定します）。</div>
+            <div style="margin-top: 6px; font-size: 11px; opacity: 0.8;"><a href="https://github.com/Eldoprano/offline-browser-translate/blob/main/docs/ollama-cors-setup.md" target="_blank" style="color: var(--accent, #C93A52);">詳細な手順はこちら</a>。完了したら上の更新ボタンをクリックしてください。</div>`,
+        'banner.corsLmstudio': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #E3C9A0);">LM Studio が拡張機能をブロックしています</div>
             <div>LM Studio のサーバーは起動していますが、CORS (オリジン間リソース共有) が無効です。</div>
             <div style="margin-top: 6px; line-height: 1.4;">
                 CORS を有効にするには:
@@ -222,11 +222,11 @@ const POPUP_I18N = {
                 </ol>
             </div>
             <div style="margin-top: 6px; font-size: 11px; opacity: 0.8;">完了したら上の更新ボタンをクリックしてください。</div>`,
-        'banner.noProvider': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #dbbc7f);">LLM プロバイダーが検出されません</div>
+        'banner.noProvider': `<div style="font-weight: bold; margin-bottom: 4px; color: var(--yellow, #E3C9A0);">LLM プロバイダーが検出されません</div>
             <div>この拡張機能を使うには、ローカル LLM サーバーを起動する必要があります:</div>
             <ol style="margin: 6px 0 2px 18px; padding: 0;">
-                <li><a href="https://ollama.com" target="_blank" style="color: var(--accent, #a7c080);">Ollama</a> または <a href="https://lmstudio.ai" target="_blank" style="color: var(--accent, #a7c080);">LMStudio</a> をインストール</li>
-                <li>翻訳モデルを読み込む（例: <code style="background: var(--bg1, #2b2b2b); padding: 1px 4px; border-radius: 3px;">ollama pull translategemma</code>）</li>
+                <li><a href="https://ollama.com" target="_blank" style="color: var(--accent, #C93A52);">Ollama</a> または <a href="https://lmstudio.ai" target="_blank" style="color: var(--accent, #C93A52);">LMStudio</a> をインストール</li>
+                <li>翻訳モデルを読み込む（例: <code style="background: var(--bg1, #12121A); padding: 1px 4px; border-radius: 3px;">ollama pull translategemma</code>）</li>
                 <li>上の更新ボタンをクリック</li>
             </ol>
             <div style="margin-top: 4px; font-size: 11px; opacity: 0.8;">llama.cpp、vLLM などその他の OpenAI 互換サーバーでも動作します。ベース URL を LMStudio URL 欄に入力してください。</div>`

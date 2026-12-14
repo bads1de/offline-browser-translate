@@ -50,7 +50,7 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
             showGlow = message.enabled;
             // Update existing translated elements
             document.querySelectorAll('[data-translated="true"]').forEach(el => {
-                el.style.textShadow = showGlow ? '0 0 8px #7FBBB3, 0 0 2px #7FBBB3' : '';
+                el.style.textShadow = showGlow ? '0 0 8px #C93A52, 0 0 2px #C93A52' : '';
             });
             sendResponse({ showGlow });
             break;
