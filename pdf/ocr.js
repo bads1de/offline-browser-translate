@@ -18,6 +18,19 @@
     const DEFAULT_MAX_TOKENS = 4096;
     const MIN_REAL_CHARS = 20;
 
+    // Image-token budget model for vision models (PaddleOCR-VL measured on a
+    // local server): an A4 page at edge E costs roughly
+    //   tokens(E) = IMAGE_TOKEN_BASE + IMAGE_TOKENS_PER_EDGE_PX * E
+    // Measured prompt_tokens (image + 'OCR:' + overhead): edge 800 -> ~592,
+    // 1131x1600 (edge 1600, portrait) -> 1272, 1200px landscape -> 614.
+    // Portrait pages cost ~2x per edge px, so we budget for the worst case
+    // (portrait) when auto-sizing. The linear fit is deliberately rough —
+    // auto mode only needs "small enough to fit, big enough to read".
+    const IMAGE_TOKEN_BASE = 240;
+    const IMAGE_TOKENS_PER_EDGE_PX = 0.65;
+    // Reserve for the prompt, the OCR output text, and server slack.
+    const AUTOSIZE_OUTPUT_RESERVE = 1024;
+
     // ------------------------------------------------------------- page targeting
 
     /** Effective (non-whitespace, non-punctuation) character count. */
@@ -36,11 +49,24 @@
         return realCharCount(text) < MIN_REAL_CHARS;
     }
 
+    // pdf.js OPS codes (vendor/pdfjs/pdf.min.mjs): fnArray holds these numeric
+    // codes directly, not {name} objects — verified against a real page whose
+    // operators were [10, 12, 1, 85, 11] (save/transform/dependency/
+    // paintImageXObject/restore). Matching fn.name always missed, so every
+    // scanned page was classified as blank and OCR never ran.
+    const OPS_PAINT_IMAGE = 85;       // paintImageXObject
+    const OPS_PAINT_INLINE_IMAGE = 86; // paintInlineImageXObject
+
     /** Does a pdf.js operator list paint at least one image XObject? */
     function hasPaintedImage(ops) {
         if (!ops) return false;
-        const names = (ops.fnArray || []).map(fn => fn && fn.name);
-        return names.includes('paintImageXObject') || names.includes('paintInlineImageXObject');
+        const fns = ops.fnArray || [];
+        for (const fn of fns) {
+            if (fn === OPS_PAINT_IMAGE || fn === OPS_PAINT_INLINE_IMAGE) return true;
+            const name = fn && typeof fn === 'object' ? fn.name : null;
+            if (name === 'paintImageXObject' || name === 'paintInlineImageXObject') return true;
+        }
+        return false;
     }
 
     // ------------------------------------------------------------- profiles
@@ -179,13 +205,25 @@
         };
     }
 
-    /** Positionless lines -> pseudo items stacked top-to-bottom (FR-5). */
-    function linesToItems(lines, pageWidth) {
+    /**
+     * Positionless lines -> pseudo items stacked top-to-bottom (FR-5).
+     *
+     * pdf.js Y grows upwards (origin at the bottom-left), and the paragraph
+     * builder sorts by descending Y. Line 0 (the page top) therefore needs
+     * the LARGEST Y. Growing Y with the index reversed the whole page —
+     * verified against a real OCR run whose text came back bottom-to-top.
+     * Passing the page height keeps the stack inside the page; without it
+     * we fall back to a tall virtual page.
+     */
+    function linesToItems(lines, pageWidth, pageHeight) {
         const W = pageWidth || 612;
+        const H = pageHeight || 792;
         const fs = 10;
-        return (lines || []).map((line, idx) => ({
+        const step = fs * 1.6;
+        const list = lines || [];
+        return list.map((line, idx) => ({
             str: line,
-            transform: [fs, 0, 0, fs, 36, (idx + 1) * (fs * 1.6)],
+            transform: [fs, 0, 0, fs, 36, H - (idx + 1) * step],
             width: Math.max(10, W - 72),
             height: fs
         }));
@@ -269,6 +307,34 @@
         return Math.max(800, Math.min(2400, Math.round(n)));
     }
 
+    /** True when the max-edge setting asks for automatic sizing ('auto', '', null). */
+    function isAutoMaxEdge(value) {
+        return value === 'auto' || value === '' || value == null;
+    }
+
+    /** Estimated prompt tokens for a portrait page image at the given edge. */
+    function estimateImageTokens(edge) {
+        const e = Number(edge);
+        if (!Number.isFinite(e) || e <= 0) return 0;
+        return IMAGE_TOKEN_BASE + IMAGE_TOKENS_PER_EDGE_PX * e;
+    }
+
+    /**
+     * Pick a max edge that fits a context window. An explicit number in
+     * settings wins; 'auto' derives the edge from the server context length
+     * (null/unknown context falls back to the safe default edge).
+     */
+    function resolveMaxEdge(settings, contextLength) {
+        const raw = settings && settings.pdfOcrMaxEdge;
+        if (!isAutoMaxEdge(raw)) return clampMaxEdge(raw);
+        const ctx = Number(contextLength);
+        if (!Number.isFinite(ctx) || ctx <= 0) return DEFAULT_MAX_EDGE;
+        const budget = ctx - AUTOSIZE_OUTPUT_RESERVE;
+        if (budget <= IMAGE_TOKEN_BASE) return 800;
+        const edge = Math.floor((budget - IMAGE_TOKEN_BASE) / IMAGE_TOKENS_PER_EDGE_PX);
+        return Math.max(800, Math.min(2400, edge));
+    }
+
     scope.LctPdfOcr = {
         DEFAULT_MAX_EDGE,
         DEFAULT_MAX_TOKENS,
@@ -287,6 +353,9 @@
         parseOcrOutput,
         hashText,
         cacheKey,
-        clampMaxEdge
+        clampMaxEdge,
+        isAutoMaxEdge,
+        estimateImageTokens,
+        resolveMaxEdge
     };
 })(typeof window !== 'undefined' ? window : globalThis);

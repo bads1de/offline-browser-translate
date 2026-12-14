@@ -219,6 +219,83 @@ async function detectModelProvider(modelId, settings) {
     return model ? model.provider : null;
 }
 
+/**
+ * Best-known context window (tokens) for a model, 0 when unknown.
+ *
+ * OCR picks its image size from this (pdf/ocr.js `autoMaxEdge`): a page image
+ * is hundreds of tokens, so a 1k-context server needs a much smaller image
+ * than an 8k one. Sources, in order:
+ *  - settings.numCtx (the user's explicit Ollama override) when > 0
+ *  - LM Studio REST  GET /api/v0/models/<id>  -> max_context_length
+ *  - llama.cpp       GET /props               -> default_generation_settings.n_ctx
+ *    (router mode has /slots per loaded model, /props is the server default)
+ *  - Ollama          POST /api/show           -> model_info.<arch>.context_length
+ * Returns null when nothing answers, so callers fall back to a safe default.
+ */
+async function getModelContextLength(modelId, provider, settings) {
+    if (settings && Number(settings.numCtx) > 0) return Number(settings.numCtx);
+    if (!modelId) return null;
+    try {
+        if (provider === 'ollama') {
+            const url = normalizeServerUrl(settings.ollamaUrl);
+            const data = await ProviderTransport.requestJson(`${url}/api/show`, {
+                method: 'POST',
+                body: JSON.stringify({ model: modelId })
+            }, { timeoutMs: MODEL_STATE_TIMEOUT_MS });
+            const info = data.model_info || {};
+            for (const key of Object.keys(info)) {
+                if (/context_length$/.test(key) && Number(info[key]) > 0) return Number(info[key]);
+            }
+            return null;
+        }
+        if (provider === 'lmstudio') {
+            const url = normalizeServerUrl(settings.lmstudioUrl);
+            // llama.cpp router /models lists each model's launch args; the
+            // effective context is --ctx-size in status.args (verified on
+            // llama-server b12970: PaddleOCR-VL loaded with --ctx-size 8192,
+            // while /props default_generation_settings.n_ctx stays 0 in
+            // router mode). context_length there is the model's trained max
+            // (131072), NOT the running window, so it must not be used.
+            try {
+                const modelsData = await ProviderTransport.requestJson(
+                    `${url}/models`, {},
+                    { timeoutMs: MODEL_STATE_TIMEOUT_MS }
+                );
+                const entry = (modelsData.data || []).find(m => m.id === modelId);
+                const args = entry?.status?.args;
+                if (Array.isArray(args)) {
+                    const i = args.indexOf('--ctx-size');
+                    if (i >= 0 && Number(args[i + 1]) > 0) return Number(args[i + 1]);
+                    const joined = args.join(' ');
+                    const match = joined.match(/--ctx-size[= ](\d+)/);
+                    if (match) return Number(match[1]);
+                } else if (typeof args === 'string') {
+                    const match = args.match(/--ctx-size[= ](\d+)/);
+                    if (match) return Number(match[1]);
+                }
+            } catch (_) { /* fall through to the LM Studio REST shape */ }
+            const path = modelId.split('/').map(encodeURIComponent).join('/');
+            try {
+                const data = await ProviderTransport.requestJson(
+                    `${url}/api/v0/models/${path}`, {},
+                    { timeoutMs: MODEL_STATE_TIMEOUT_MS }
+                );
+                if (Number(data.max_context_length) > 0) return Number(data.max_context_length);
+                if (Number(data.loaded_context_length) > 0) return Number(data.loaded_context_length);
+            } catch (_) { /* fall through to /props */ }
+            const props = await ProviderTransport.requestJson(
+                `${url}/props`, {},
+                { timeoutMs: MODEL_STATE_TIMEOUT_MS }
+            );
+            const nCtx = props.default_generation_settings?.n_ctx || props.n_ctx;
+            return Number(nCtx) > 0 ? Number(nCtx) : null;
+        }
+    } catch (_) {
+        return null;
+    }
+    return null;
+}
+
 // LM Studio's native (non-OpenAI-compatible) REST API exposes per-model load
 // state ('not-loaded' | 'loading' | 'loaded'), which the OpenAI-compatible
 // /v1/models endpoint doesn't. Used to show "Loading model..." instead of a
@@ -243,6 +320,7 @@ async function getLMStudioModelState(url, modelId) {
         detectProviders,
         listModels,
         detectModelProvider,
+        getModelContextLength,
         getLMStudioModelState,
         autoDetectAndSelectModel,
         invalidateModelCache

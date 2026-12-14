@@ -10,7 +10,7 @@
     if (root.LctBgMessages) return;
     const { browserAPI, makePartialReporter } = root.LctBgCore;
     const { getSettings, saveSettings } = root.LctBgSettings;
-    const { detectProviders, listModels, detectModelProvider, getLMStudioModelState,
+    const { detectProviders, listModels, detectModelProvider, getModelContextLength, getLMStudioModelState,
         autoDetectAndSelectModel } = root.LctBgProviders;
     const { GLOSSARY_KEY, GLOSSARY_META_KEY, GLOSSARY_PREVIEW_MAX, loadGlossary,
         invalidateGlossary } = root.LctBgGlossary;
@@ -83,6 +83,16 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     if (provider !== 'lmstudio') { sendResponse({ state: null }); break; }
                     const state = await getLMStudioModelState(settings.lmstudioUrl, settings.selectedModel);
                     sendResponse({ state });
+                    break;
+                }
+
+                case 'GET_MODEL_CONTEXT': {
+                    const modelId = message.modelId || settings.pdfOcrModel || settings.selectedModel || '';
+                    if (!modelId) { sendResponse({ contextLength: null }); break; }
+                    let provider = await detectModelProvider(modelId, settings);
+                    if (!provider) provider = settings.provider === 'ollama' ? 'ollama' : 'lmstudio';
+                    const contextLength = await getModelContextLength(modelId, provider, settings);
+                    sendResponse({ contextLength });
                     break;
                 }
 

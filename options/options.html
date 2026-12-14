@@ -493,7 +493,16 @@
                         </div>
                         <div class="form-group">
                             <label for="pdfOcrMaxEdge" data-i18n="pdf.ocrMaxEdgeLabel">Max image edge (px)</label>
-                            <input type="number" id="pdfOcrMaxEdge" min="800" max="2400" step="100">
+                            <select id="pdfOcrMaxEdge">
+                                <option value="auto">auto</option>
+                                <option value="2400">2400</option>
+                                <option value="2000">2000</option>
+                                <option value="1600">1600</option>
+                                <option value="1200">1200</option>
+                                <option value="1024">1024</option>
+                                <option value="800">800</option>
+                            </select>
+                            <p class="hint" data-i18n="pdf.ocrMaxEdgeHint">auto fits the page image to your server context length (LM Studio / llama.cpp / Ollama). Pick a number only when auto does not fit.</p>
                         </div>
                         <div class="form-group">
                             <label for="pdfOcrMaxTokens" data-i18n="pdf.ocrMaxTokensLabel">Max output tokens</label>

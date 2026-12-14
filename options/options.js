@@ -576,7 +576,13 @@ function applySettingsToUI() {
     if (elements.pdfOcrEnabled) elements.pdfOcrEnabled.checked = !!currentSettings.pdfOcrEnabled;
     if (pdfOcrModelPicker) pdfOcrModelPicker.setValue(currentSettings.pdfOcrModel || '');
     if (elements.pdfOcrProfile) elements.pdfOcrProfile.value = currentSettings.pdfOcrProfile || 'auto';
-    if (elements.pdfOcrMaxEdge) elements.pdfOcrMaxEdge.value = currentSettings.pdfOcrMaxEdge || 1600;
+    if (elements.pdfOcrMaxEdge) {
+        const v = currentSettings.pdfOcrMaxEdge;
+        elements.pdfOcrMaxEdge.value = (v === 'auto' || v === '' || v == null) ? 'auto' : String(v);
+        if (![...elements.pdfOcrMaxEdge.options].some(o => o.value === elements.pdfOcrMaxEdge.value)) {
+            elements.pdfOcrMaxEdge.value = 'auto';
+        }
+    }
     if (elements.pdfOcrMaxTokens) elements.pdfOcrMaxTokens.value = currentSettings.pdfOcrMaxTokens || 4096;
     renderAutoTranslateLists();
 
@@ -638,7 +644,9 @@ async function saveCurrentSettings() {
         pdfOcrEnabled: elements.pdfOcrEnabled ? elements.pdfOcrEnabled.checked : false,
         pdfOcrModel: pdfOcrModelPicker ? (pdfOcrModelPicker.getValue() || '') : '',
         pdfOcrProfile: elements.pdfOcrProfile ? elements.pdfOcrProfile.value : 'auto',
-        pdfOcrMaxEdge: elements.pdfOcrMaxEdge ? (parseInt(elements.pdfOcrMaxEdge.value, 10) || 1600) : 1600,
+        pdfOcrMaxEdge: elements.pdfOcrMaxEdge
+            ? (elements.pdfOcrMaxEdge.value === 'auto' ? 'auto' : (parseInt(elements.pdfOcrMaxEdge.value, 10) || 'auto'))
+            : 'auto',
         pdfOcrMaxTokens: elements.pdfOcrMaxTokens ? (parseInt(elements.pdfOcrMaxTokens.value, 10) || 4096) : 4096,
         // Merge in this session's prompt edits, keyed by the format each one belongs to.
         customPrompts: { ...currentSettings.customPrompts, ...promptDrafts }

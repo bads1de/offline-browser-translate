@@ -156,6 +156,9 @@ function friendlyVisionError(prefix, e, notVisionHint) {
     if (e && e.status === 501) {
         return new Error(`${prefix}: the selected model does not accept image input${notVisionHint || ''}`);
     }
+    if (e && e.status === 400 && /exceed/i.test(e.responseText || '')) {
+        return new Error(`${prefix}: the page image exceeds the server context size. Lower the max image edge in PDF settings or raise the server context length (LM Studio: load with a larger context). Server said: ${e.responseText}`);
+    }
     if (e && e.status) {
         return new Error(`${prefix} error (${e.status}): ${e.responseText || '(empty response)'}`);
     }

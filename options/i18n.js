@@ -122,6 +122,7 @@ const OPTIONS_I18N = {
         'pdf.ocrProfileLabel': 'OCR profile',
         'pdf.ocrProfileHint': 'paddle-spotting returns line positions when the server keeps them; otherwise output falls back to plain text.',
         'pdf.ocrMaxEdgeLabel': 'Max image edge (px)',
+        'pdf.ocrMaxEdgeHint': 'auto fits the page image to your server context length (LM Studio / llama.cpp / Ollama). Pick a number only when auto does not fit.',
         'pdf.ocrMaxTokensLabel': 'Max output tokens',
         'pdf.ocrServerNote': 'OCR uses a vision model added to your existing local server — no second server is needed. With llama.cpp router mode, --models-max 2 lets the translation model and the OCR model stay resident; --models-max 1 swaps models per page and is very slow. Vision models need their mmproj file next to the .gguf (filenames starting with mmproj).',
 
@@ -378,6 +379,7 @@ const OPTIONS_I18N = {
         'pdf.ocrProfileLabel': 'OCR プロファイル',
         'pdf.ocrProfileHint': 'paddle-spotting はサーバーが位置トークンを保持する場合に行位置を返し、保持しない場合はプレーンテキストへ降格します。',
         'pdf.ocrMaxEdgeLabel': '画像の長辺上限（px）',
+        'pdf.ocrMaxEdgeHint': 'auto はサーバーのコンテキスト長（LM Studio / llama.cpp / Ollama）に合わせて画像サイズを自動調整します。合わない場合のみ数値を選んでください。',
         'pdf.ocrMaxTokensLabel': '出力トークン上限',
         'pdf.ocrServerNote': 'OCR は既存のローカルサーバーに追加した vision モデルで実行します。別のサーバーは不要です。llama.cpp の router mode では --models-max 2 で翻訳モデルと同居でき、--models-max 1 ではページごとにモデルが入れ替わり非常に遅くなります。vision モデルは .gguf の隣に mmproj ファイル（ファイル名は mmproj で始まるもの）が必要です。',
 

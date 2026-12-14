@@ -42,6 +42,14 @@ check('hasPaintedImage detects paintImageXObject',
     O.hasPaintedImage({ fnArray: [{ name: 'showText' }, { name: 'paintImageXObject' }] }) === true);
 check('hasPaintedImage false without images',
     O.hasPaintedImage({ fnArray: [{ name: 'showText' }] }) === false);
+// Real pdf.js fnArray holds numeric OPS codes (85 = paintImageXObject),
+// verified live against a scanned page in the browser.
+check('hasPaintedImage detects numeric OPS code 85',
+    O.hasPaintedImage({ fnArray: [10, 12, 1, 85, 11] }) === true);
+check('hasPaintedImage detects numeric OPS code 86',
+    O.hasPaintedImage({ fnArray: [86] }) === true);
+check('hasPaintedImage false for text-only numeric codes',
+    O.hasPaintedImage({ fnArray: [10, 40, 41] }) === false);
 
 // --- Profiles -----------------------------------------------------------------
 check('inferProfile: paddle model', O.inferProfile('PaddleOCR-VL-1.8-GGUF.gguf') === 'paddle-ocr');
@@ -94,9 +102,12 @@ check('boxToItem transform: y = H - y1/S (baseline)', item.transform[5] === 800 
 check('boxToItem font size = height/S', item.transform[3] === 20 && item.height === 20);
 check('boxToItem width = (x1-x0)/S', item.width === 400);
 
-const pseudo = O.linesToItems(['first', 'second'], 612);
-check('linesToItems stacks pseudo items with growing y',
-    pseudo.length === 2 && pseudo[1].transform[5] > pseudo[0].transform[5] && pseudo[0].str === 'first');
+const pseudo = O.linesToItems(['first', 'second'], 612, 792);
+// pdf.js Y grows upwards and paragraph building sorts by descending Y, so
+// the first (topmost) line must carry the largest Y — otherwise the whole
+// page reads bottom-to-top (caught by the live scan-PDF check).
+check('linesToItems stacks pseudo items top-to-bottom (descending Y)',
+    pseudo.length === 2 && pseudo[0].transform[5] > pseudo[1].transform[5] && pseudo[0].str === 'first');
 
 // --- Cache keys (FR-6) ---------------------------------------------------------------
 const k1 = O.cacheKey('abc123', 3, 'PaddleOCR-VL-1.8-GGUF.gguf', 'paddle-ocr', 1600);
@@ -107,6 +118,16 @@ check('cacheKey is deterministic', k1 === k2);
 check('cacheKey varies by page and model', k1 !== k3 && k1 !== k4);
 check('hashText is stable 16-hex', /^[0-9a-f]{16}$/.test(O.hashText('sample-pdf-bytes')) && O.hashText('a') !== O.hashText('b'));
 check('clampMaxEdge bounds', O.clampMaxEdge(99999) === 2400 && O.clampMaxEdge(10) === 800 && O.clampMaxEdge('x') === 1600);
+
+// --- Auto max-edge sizing -----------------------------------------------------
+check('isAutoMaxEdge recognizes auto/empty/null', O.isAutoMaxEdge('auto') === true && O.isAutoMaxEdge('') === true && O.isAutoMaxEdge(null) === true && O.isAutoMaxEdge(1600) === false);
+check('resolveMaxEdge: explicit number wins over context', O.resolveMaxEdge({ pdfOcrMaxEdge: 1200 }, 1024) === 1200);
+check('resolveMaxEdge: auto with unknown context falls back to default', O.resolveMaxEdge({ pdfOcrMaxEdge: 'auto' }, null) === 1600);
+check('resolveMaxEdge: auto shrinks for a 1k context', O.resolveMaxEdge({ pdfOcrMaxEdge: 'auto' }, 1024) === 800);
+check('resolveMaxEdge: auto grows for an 8k context (llama.app)', O.resolveMaxEdge({ pdfOcrMaxEdge: 'auto' }, 8192) === 2400);
+check('resolveMaxEdge: auto mid context', (() => { const v = O.resolveMaxEdge({ pdfOcrMaxEdge: 'auto' }, 4096); return v >= 1600 && v <= 2400; })());
+check('estimateImageTokens grows with edge', O.estimateImageTokens(1600) > O.estimateImageTokens(800) && O.estimateImageTokens(800) > 0);
+check('auto 8k estimate stays within the 8k budget', O.estimateImageTokens(O.resolveMaxEdge({ pdfOcrMaxEdge: 'auto' }, 8192)) + 1024 <= 8192);
 
 // --- JSON extraction edge cases -----------------------------------------------------
 check('extractJsonArray handles nested braces in strings',

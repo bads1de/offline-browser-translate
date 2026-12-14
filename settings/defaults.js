@@ -67,7 +67,7 @@ const DEFAULT_SETTINGS = {
     pdfOcrEnabled: false,
     pdfOcrModel: '', // e.g. 'PaddleOCR-VL-1.8-GGUF.gguf'
     pdfOcrProfile: 'auto', // 'auto' infers from the model id; or 'paddle-ocr' | 'paddle-spotting' | 'dots-json' | 'glm-json' | 'generic'
-    pdfOcrMaxEdge: 1600, // longest image edge in px (1200-2400)
+    pdfOcrMaxEdge: 'auto', // 'auto' fits the image to the server context length; or a number (800-2400)
     pdfOcrMaxTokens: 4096,
     pdfAutoRedirect: false
 };

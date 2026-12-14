@@ -658,10 +658,34 @@ function setOcrBadge(pageObj, label) {
     badge.textContent = label;
 }
 
-function ocrCacheKey(pageObj, settings) {
+let ocrContextLengthPromise = null;
+
+function getOcrContextLength() {
+    if (!ocrContextLengthPromise) {
+        ocrContextLengthPromise = (async () => {
+            try {
+                const resp = await browserAPI.runtime.sendMessage({ type: 'GET_MODEL_CONTEXT' });
+                return (resp && Number(resp.contextLength) > 0) ? Number(resp.contextLength) : null;
+            } catch (e) {
+                return null;
+            }
+        })();
+    }
+    return ocrContextLengthPromise;
+}
+
+async function resolveOcrMaxEdge(settings) {
+    if (!Ocr.isAutoMaxEdge(settings && settings.pdfOcrMaxEdge)) {
+        return Ocr.clampMaxEdge(settings.pdfOcrMaxEdge);
+    }
+    const ctx = await getOcrContextLength();
+    return Ocr.resolveMaxEdge(settings, ctx);
+}
+
+function ocrCacheKey(pageObj, settings, maxEdge) {
     return Ocr.cacheKey(
         state.pdfHash, pageObj.i, settings.pdfOcrModel,
-        Ocr.resolveProfile(settings), Ocr.clampMaxEdge(settings.pdfOcrMaxEdge)
+        Ocr.resolveProfile(settings), maxEdge
     );
 }
 
@@ -686,7 +710,7 @@ function applyOcrResult(pageObj, parsed) {
     const vp = pageObj.vp;
     const items = parsed.positioned
         ? parsed.lines.filter(l => l.box).map(l => Ocr.boxToItem(l.box, l.text, pageObj.ocrScale || 1, vp.height))
-        : Ocr.linesToItems(parsed.lines.map(l => l.text), vp.width);
+        : Ocr.linesToItems(parsed.lines.map(l => l.text), vp.width, vp.height);
     const ex = P.extractParagraphs(items, vp);
     // Drop the page's (near-empty) text-layer paragraphs and rebuild its refs.
     for (const ref of pageObj.paras) {
@@ -730,9 +754,9 @@ function applyOcrResult(pageObj, parsed) {
 async function runOcrPage(pageObj, settings, gen) {
     const profile = Ocr.resolveProfile(settings);
     const prompt = (Ocr.PROFILES[profile] || Ocr.PROFILES.generic).prompt;
-    const maxEdge = Ocr.clampMaxEdge(settings.pdfOcrMaxEdge);
+    const maxEdge = await resolveOcrMaxEdge(settings);
     const maxTokens = Number(settings.pdfOcrMaxTokens) || Ocr.DEFAULT_MAX_TOKENS;
-    const key = ocrCacheKey(pageObj, settings);
+    const key = ocrCacheKey(pageObj, settings, maxEdge);
 
     let cached = null;
     try { cached = await store.getOcr(key); } catch (e) { cached = null; }
@@ -821,7 +845,9 @@ async function ensureOcrPages() {
                 pageObj.ocrState = 'failed';
                 pageObj.el.dataset.ocr = 'failed';
                 setOcrBadge(pageObj, 'OCR 失敗');
-                dbg('OCR failed for page', pageObj.i, e && e.message);
+                const reason = (e && e.message) || String(e);
+                dbg('OCR failed for page', pageObj.i, reason);
+                showBanner('error', `OCR に失敗しました (ページ ${pageObj.i}): ${reason}`);
             }
             done++;
         }
