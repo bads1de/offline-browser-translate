@@ -190,13 +190,24 @@ async function renderPageThumbnail(pageObj, canvas, width, height) {
     }
     const scale = width / pageObj.vp.width;
     const viewport = pageObj.page.getViewport({ scale });
+    await renderPageToCanvas(pageObj.page, viewport, { canvas, width, height });
+}
+
+// Render a PDF page onto a white-background canvas. pdf.js leaves the canvas
+// transparent, so composite onto white (background sampling and JPEG export
+// both need an opaque paper color).
+async function renderPageToCanvas(page, viewport, { canvas = null, width = null, height = null } = {}) {
+    const cv = canvas || document.createElement('canvas');
+    cv.width = Math.max(1, width != null ? width : Math.floor(viewport.width));
+    cv.height = Math.max(1, height != null ? height : Math.floor(viewport.height));
+    const ctx = cv.getContext('2d');
     const tmp = document.createElement('canvas');
-    tmp.width = width;
-    tmp.height = height;
-    await pageObj.page.render({ canvasContext: tmp.getContext('2d'), viewport }).promise;
+    tmp.width = cv.width; tmp.height = cv.height;
+    await page.render({ canvasContext: tmp.getContext('2d'), viewport }).promise;
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(tmp, 0, 0, width, height);
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(tmp, 0, 0);
+    return cv;
 }
 
 function setupPageNav() {
@@ -517,6 +528,33 @@ function positionBox(box, bbox, vp) {
     box.style.height = ((bbox.top - bbox.bottom) / H * 100) + '%';
 }
 
+// Build the DOM for one paragraph (text column + overlay box) and register it.
+function createParaRef(pageObj, key, p, { overlay, textCol, vp, showBox = true, source = null }) {
+    const paraEl = document.createElement('div');
+    paraEl.className = 'pdf-para';
+    if (source) paraEl.dataset.source = source;
+    const orig = document.createElement('p');
+    orig.className = 'pdf-para-original';
+    orig.textContent = p.text;
+    const trans = document.createElement('p');
+    trans.className = 'pdf-para-translation';
+    trans.dataset.key = key;
+    trans.dataset.state = 'pending';
+    paraEl.append(orig, trans);
+    textCol.appendChild(paraEl);
+
+    const box = document.createElement('div');
+    box.className = 'pdf-overlay-box';
+    box.dataset.key = key;
+    box.dataset.state = 'pending';
+    if (showBox && p.bbox) positionBox(box, p.bbox, vp);
+    overlay.appendChild(box);
+
+    const ref = { key, orig, trans, box, paraEl, bbox: p.bbox, fontSize: p.fontSize || 10, page: pageObj };
+    state.paraMap.set(key, ref);
+    return ref;
+}
+
 async function buildPages(doc) {
     const main = $('pdfPages');
     const N = doc.numPages;
@@ -561,28 +599,7 @@ async function buildPages(doc) {
         const paras = [];
         ex.paragraphs.forEach((p, idx) => {
             const key = `${i}:${idx}`;
-            const paraEl = document.createElement('div');
-            paraEl.className = 'pdf-para';
-            const orig = document.createElement('p');
-            orig.className = 'pdf-para-original';
-            orig.textContent = p.text;
-            const trans = document.createElement('p');
-            trans.className = 'pdf-para-translation';
-            trans.dataset.key = key;
-            trans.dataset.state = 'pending';
-            paraEl.append(orig, trans);
-            textCol.appendChild(paraEl);
-
-            const box = document.createElement('div');
-            box.className = 'pdf-overlay-box';
-            box.dataset.key = key;
-            box.dataset.state = 'pending';
-            if (p.bbox) positionBox(box, p.bbox, vp);
-            overlay.appendChild(box);
-
-            const ref = { key, orig, trans, box, paraEl, bbox: p.bbox, fontSize: p.fontSize || 10, page: null };
-            paras.push(ref);
-            state.paraMap.set(key, ref);
+            paras.push(createParaRef(null, key, p, { overlay, textCol, vp }));
         });
         el.appendChild(textCol);
         main.appendChild(el);
@@ -693,16 +710,7 @@ async function renderOcrImage(pageObj, maxEdge) {
     const vp1 = pageObj.page.getViewport({ scale: 1 });
     const scale = Math.min(2, maxEdge / Math.max(vp1.width, vp1.height));
     const viewport = pageObj.page.getViewport({ scale });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.floor(viewport.width));
-    canvas.height = Math.max(1, Math.floor(viewport.height));
-    const tmp = document.createElement('canvas');
-    tmp.width = canvas.width; tmp.height = canvas.height;
-    await pageObj.page.render({ canvasContext: tmp.getContext('2d'), viewport }).promise;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(tmp, 0, 0);
+    const canvas = await renderPageToCanvas(pageObj.page, viewport);
     return { imageBase64: canvas.toDataURL('image/jpeg', 0.85).split(',')[1] || '', width: canvas.width, height: canvas.height, scale };
 }
 
@@ -724,27 +732,11 @@ function applyOcrResult(pageObj, parsed) {
     const paras = [];
     ex.paragraphs.forEach((p, idx) => {
         const key = `${pageObj.i}:${idx}`;
-        const paraEl = document.createElement('div');
-        paraEl.className = 'pdf-para';
-        paraEl.dataset.source = 'ocr';
-        const orig = document.createElement('p');
-        orig.className = 'pdf-para-original';
-        orig.textContent = p.text;
-        const trans = document.createElement('p');
-        trans.className = 'pdf-para-translation';
-        trans.dataset.key = key;
-        trans.dataset.state = 'pending';
-        paraEl.append(orig, trans);
-        textCol.appendChild(paraEl);
-        const box = document.createElement('div');
-        box.className = 'pdf-overlay-box';
-        box.dataset.key = key;
-        box.dataset.state = 'pending';
-        if (p.bbox && parsed.positioned) positionBox(box, p.bbox, vp);
-        overlay.appendChild(box);
-        const ref = { key, orig, trans, box, paraEl, bbox: p.bbox, fontSize: p.fontSize || 10, page: pageObj };
-        paras.push(ref);
-        state.paraMap.set(key, ref);
+        paras.push(createParaRef(pageObj, key, p, {
+            overlay, textCol, vp,
+            showBox: parsed.positioned,
+            source: 'ocr'
+        }));
     });
     pageObj.paras = paras;
     pageObj.ocrPositioned = parsed.positioned;
@@ -891,14 +883,7 @@ async function renderPage(p) {
     p.canvas.width = Math.max(1, Math.floor(viewport.width));
     p.canvas.height = Math.max(1, Math.floor(viewport.height));
     try {
-        // pdf.js leaves the canvas transparent; composite onto white so the
-        // paper is white (and background sampling / JPEG export are correct).
-        const tmp = document.createElement('canvas');
-        tmp.width = p.canvas.width; tmp.height = p.canvas.height;
-        await p.page.render({ canvasContext: tmp.getContext('2d'), viewport }).promise;
-        p.ctx.fillStyle = '#ffffff';
-        p.ctx.fillRect(0, 0, p.canvas.width, p.canvas.height);
-        p.ctx.drawImage(tmp, 0, 0);
+        await renderPageToCanvas(p.page, viewport, { canvas: p.canvas });
         p.rendered = true;
         layoutOverlay(p);
         if (state.sidebar) state.sidebar.syncThumbnailFromMain(p);
@@ -1253,16 +1238,8 @@ async function exportPdf() {
         for (const p of state.pages) {
             if (gen !== state.generation) break;
             const viewport = p.page.getViewport({ scale: exportScale });
-            const cv = document.createElement('canvas');
-            cv.width = Math.max(1, Math.floor(viewport.width));
-            cv.height = Math.max(1, Math.floor(viewport.height));
+            const cv = await renderPageToCanvas(p.page, viewport);
             const ctx = cv.getContext('2d');
-            const tmp = document.createElement('canvas');
-            tmp.width = cv.width; tmp.height = cv.height;
-            await p.page.render({ canvasContext: tmp.getContext('2d'), viewport }).promise;
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, cv.width, cv.height);
-            ctx.drawImage(tmp, 0, 0);
             const k = exportScale, H = p.vp.height;
             const measure = measureWith(ctx);
             for (const ref of p.paras) {

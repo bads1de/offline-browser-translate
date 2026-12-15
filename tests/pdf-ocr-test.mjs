@@ -10,6 +10,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const hashSource = fs.readFileSync(path.join(here, '..', 'hash.js'), 'utf8');
 const source = fs.readFileSync(path.join(here, '..', 'pdf', 'ocr.js'), 'utf8');
 
 let pass = 0;
@@ -25,6 +26,7 @@ function check(name, condition, detail) {
 }
 
 const context = vm.createContext({ console });
+vm.runInContext(hashSource, context);
 vm.runInContext(source, context);
 const O = context.LctPdfOcr;
 check('module is exported', !!O && typeof O.parseOcrOutput === 'function');

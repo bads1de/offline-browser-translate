@@ -18,6 +18,7 @@ if (typeof importScripts === 'function') {
         '/settings/defaults.js',
         '/languages.js',
         '/cache.js',
+        '/hash.js',
         '/provider-transport.js',
         '/pdf/paragraphs.js',
         '/pdf/ocr.js',

@@ -23,6 +23,69 @@ const PLAMO_BATCH_MAX_CHARS = 1200;
 
 // PLAIN_TEXT_FORMATS comes from languages.js (shared with the UIs).
 
+// Provider chat endpoint URL.
+function chatEndpoint(provider, settings) {
+    return provider === 'ollama'
+        ? `${normalizeServerUrl(settings.ollamaUrl)}/api/chat`
+        : `${normalizeServerUrl(settings.lmstudioUrl)}/v1/chat/completions`;
+}
+
+// Pull { content, finishReason } out of either provider's chat response.
+function chatResult(provider, data) {
+    if (provider === 'ollama') {
+        return {
+            content: data.message?.content || data.response || '',
+            finishReason: data.done_reason || null
+        };
+    }
+    return {
+        content: data.choices?.[0]?.message?.content || '',
+        finishReason: data.choices?.[0]?.finish_reason || null
+    };
+}
+
+// Format an HTTP error from a provider. 'plain' keeps the older
+// "Label error: body" form; the default includes the status code.
+function httpError(e, label, style) {
+    if (!e || !e.status) return e;
+    const detail = e.responseText || '(empty response)';
+    return new Error(style === 'plain'
+        ? `${label} error: ${e.responseText}`
+        : `${label} error (${e.status}): ${detail}`);
+}
+
+// Send one chat request to the selected provider and return { content, finishReason }.
+// options: { temperature, ollamaOptions, openaiExtras, keepAlive,
+//            timeoutMs, timeoutMessage, connectionErrorMessage }
+async function postChat(provider, settings, modelId, messages, options = {}) {
+    let body;
+    if (provider === 'ollama') {
+        body = {
+            model: modelId,
+            stream: false,
+            messages,
+            options: { ...(options.ollamaOptions || {}) }
+        };
+        if (options.keepAlive) body.keep_alive = options.keepAlive;
+    } else {
+        body = {
+            model: modelId,
+            messages,
+            temperature: options.temperature !== undefined
+                ? options.temperature
+                : ProviderTransport.resolveTemperature(settings),
+            stream: false,
+            ...(options.openaiExtras || {})
+        };
+    }
+    const data = await ProviderTransport.postJson(chatEndpoint(provider, settings), body, {
+        timeoutMs: options.timeoutMs,
+        timeoutMessage: options.timeoutMessage,
+        connectionErrorMessage: options.connectionErrorMessage
+    });
+    return chatResult(provider, data);
+}
+
 async function callOllama(settings, modelId, systemPrompt, userPrompt, jsonOutput) {
     const body = {
         model: modelId,
@@ -53,9 +116,7 @@ async function callOllama(settings, modelId, systemPrompt, userPrompt, jsonOutpu
         if (e.status === 403) {
             throw new Error('Ollama returned 403 Forbidden. The extension is being blocked by Ollama\'s CORS policy. You need to enable CORS in Ollama.');
         }
-        if (e.status) {
-            throw new Error(`Ollama error (${e.status}): ${e.responseText || '(empty response)'}`);
-        }
+        if (e.status) throw httpError(e, 'Ollama');
         throw e;
     }
     // done_reason tells us WHY generation stopped ('stop' = the model chose to end,
@@ -75,15 +136,9 @@ async function callLMStudio(settings, modelId, systemPrompt, userPrompt, jsonOut
     }
     messages.push({ role: 'user', content: userPrompt });
 
-    const body = {
-        model: modelId,
-        messages,
-        temperature: ProviderTransport.resolveTemperature(settings),
-        stream: false
-    };
-
+    const openaiExtras = {};
     if (jsonOutput) {
-        body.response_format = {
+        openaiExtras.response_format = {
             "type": "json_schema",
             "json_schema": {
                 "name": "translation_response",
@@ -93,16 +148,13 @@ async function callLMStudio(settings, modelId, systemPrompt, userPrompt, jsonOut
         };
     }
 
-    let data;
+    let result;
     try {
-        data = await ProviderTransport.postJson(
-            `${normalizeServerUrl(settings.lmstudioUrl)}/v1/chat/completions`,
-            body,
-            {
-                timeoutMessage: 'LMStudio request timed out after 5 minutes',
-                connectionErrorMessage: 'Failed to connect to LMStudio. The extension is being blocked by LMStudio\'s CORS policy or the server is offline. You need to enable CORS in LMStudio.'
-            }
-        );
+        result = await postChat('lmstudio', settings, modelId, messages, {
+            openaiExtras,
+            timeoutMessage: 'LMStudio request timed out after 5 minutes',
+            connectionErrorMessage: 'Failed to connect to LMStudio. The extension is being blocked by LMStudio\'s CORS policy or the server is offline. You need to enable CORS in LMStudio.'
+        });
     } catch (e) {
         // Older OpenAI-compatible servers (llama.cpp before mid-2024, older vLLM)
         // reject response_format json_schema with a 400. Retry once without it —
@@ -111,23 +163,18 @@ async function callLMStudio(settings, modelId, systemPrompt, userPrompt, jsonOut
             debugWarn('[Background] Server rejected structured output; retrying without response_format');
             return callLMStudio(settings, modelId, systemPrompt, userPrompt, false);
         }
-        if (e.status) {
-            throw new Error(`LMStudio error: ${e.responseText}`);
-        }
+        if (e.status) throw httpError(e, 'LMStudio', 'plain');
         throw e;
     }
-    let content = data.choices[0]?.message?.content || '';
-
     // Clean up markdown code blocks if present
-    content = content.replace(/^```json\s*/, '').replace(/^```\s*/, '').replace(/\s*```$/, '');
+    const content = (result.content || '').replace(/^```json\s*/, '').replace(/^```\s*/, '').replace(/\s*```$/, '');
 
     // finish_reason: 'stop' = the model chose to end on its own, 'length' = it hit
     // max_tokens/context and was cut off mid-output. Tells us definitively whether
     // a short batch was a token-budget truncation instead of having to guess from
     // the label pattern alone.
-    const finishReason = data.choices[0]?.finish_reason || null;
-    debugLog(`[Background] callLMStudio: finish_reason=${finishReason || 'unknown'}`);
-    return { content, finishReason };
+    debugLog(`[Background] callLMStudio: finish_reason=${result.finishReason || 'unknown'}`);
+    return { content, finishReason: result.finishReason };
 }
 
 // Low-level call to whichever provider, returning { content, finishReason }.
@@ -187,64 +234,39 @@ async function ocrPage(request, settings) {
         if (!provider) throw new Error('Could not detect OCR model provider');
     }
 
-    if (provider === 'ollama') {
-        assertLocalhostUrl(settings.ollamaUrl);
-        const body = {
-            model: modelId,
-            stream: false,
-            messages: [{ role: 'user', content: prompt || '', images: [imageBase64] }],
-            options: { temperature: 0, num_predict: tokens },
-            keep_alive: '30m'
-        };
-        let data;
-        try {
-            data = await ProviderTransport.postJson(
-                `${normalizeServerUrl(settings.ollamaUrl)}/api/chat`,
-                body,
-                { timeoutMs, timeoutMessage: 'Ollama OCR timed out after 3 minutes' }
-            );
-        } catch (e) {
-            throw friendlyVisionError('Ollama OCR', e, ' (load a vision model such as PaddleOCR-VL)');
-        }
-        return {
-            content: data.message?.content || '',
-            finishReason: data.done_reason || null
-        };
-    }
+    const isOllama = provider === 'ollama';
+    if (isOllama) assertLocalhostUrl(settings.ollamaUrl);
+    else assertLocalhostUrl(settings.lmstudioUrl);
 
-    assertLocalhostUrl(settings.lmstudioUrl);
     const mime = mimeType === 'image/png' ? 'image/png' : 'image/jpeg';
-    const body = {
-        model: modelId,
-        messages: [{
+    const messages = isOllama
+        ? [{ role: 'user', content: prompt || '', images: [imageBase64] }]
+        : [{
             role: 'user',
             content: [
                 { type: 'text', text: prompt || '' },
                 { type: 'image_url', image_url: { url: `data:${mime};base64,${imageBase64}` } }
             ]
-        }],
-        temperature: 0,
-        max_tokens: tokens,
-        stream: false
-    };
-    let data;
+        }];
+
     try {
-        data = await ProviderTransport.postJson(
-            `${normalizeServerUrl(settings.lmstudioUrl)}/v1/chat/completions`,
-            body,
-            {
-                timeoutMs,
-                timeoutMessage: 'OCR request timed out after 3 minutes',
-                connectionErrorMessage: 'Failed to connect to the local server for OCR. Is it running?'
-            }
-        );
+        return await postChat(provider, settings, modelId, messages, {
+            ollamaOptions: { temperature: 0, num_predict: tokens },
+            keepAlive: '30m',
+            temperature: 0,
+            openaiExtras: { temperature: 0, max_tokens: tokens },
+            timeoutMs,
+            timeoutMessage: isOllama
+                ? 'Ollama OCR timed out after 3 minutes'
+                : 'OCR request timed out after 3 minutes',
+            connectionErrorMessage: isOllama
+                ? undefined
+                : 'Failed to connect to the local server for OCR. Is it running?'
+        });
     } catch (e) {
-        throw friendlyVisionError('OCR', e, ' (load a vision model such as PaddleOCR-VL)');
+        throw friendlyVisionError(isOllama ? 'Ollama OCR' : 'OCR', e,
+            ' (load a vision model such as PaddleOCR-VL)');
     }
-    return {
-        content: data.choices?.[0]?.message?.content || '',
-        finishReason: data.choices?.[0]?.finish_reason || null
-    };
 }
 
 // PLaMo Translate models use a dedicated PFML3 chat template: the source text goes
@@ -253,59 +275,31 @@ async function ocrPage(request, settings) {
 // for both the OpenAI-compatible (llama.cpp / LM Studio) and Ollama paths.
 async function translatePlamoItem(provider, settings, modelId, text, targetLangCode) {
     const lang = (targetLangCode || 'ja').toLowerCase();
-    if (provider === 'ollama') {
-        const body = {
-            model: modelId,
-            stream: false,
-            messages: [{ role: 'user', content: text }],
-            options: {}
-        };
-        body.options.temperature = ProviderTransport.resolveTemperature(settings);
-        if (settings.numCtx) body.options.num_ctx = settings.numCtx;
-        body.options.stop = ['<|plamo:tag|>', '<|plamo:bos|>'];
-        let data;
-        try {
-            data = await ProviderTransport.postJson(
-                `${normalizeServerUrl(settings.ollamaUrl)}/api/chat`,
-                body,
-                { timeoutMessage: 'Ollama request timed out after 5 minutes' }
-            );
-        } catch (e) {
-            if (e.status) {
-                throw new Error(`Ollama error (${e.status}): ${e.responseText || '(empty response)'}`);
-            }
-            throw e;
-        }
-        const content = data.message?.content || data.response || '';
-        return cleanTranslationText((content || '').trim());
-    }
-    // OpenAI-compatible path (llama.cpp server, LM Studio, vLLM, ...)
-    const body = {
-        model: modelId,
-        messages: [{ role: 'user', content: text }],
-        temperature: ProviderTransport.resolveTemperature(settings),
-        stream: false,
-        stop: ['<|plamo:tag|>', '<|plamo:bos|>'],
-        chat_template_kwargs: { target_lang: lang }
-    };
-    let data;
+    const isOllama = provider === 'ollama';
+    const stop = ['<|plamo:tag|>', '<|plamo:bos|>'];
+    const temperature = ProviderTransport.resolveTemperature(settings);
+    const ollamaOptions = { temperature };
+    if (settings.numCtx) ollamaOptions.num_ctx = settings.numCtx;
+    ollamaOptions.stop = stop;
+
+    let result;
     try {
-        data = await ProviderTransport.postJson(
-            `${normalizeServerUrl(settings.lmstudioUrl)}/v1/chat/completions`,
-            body,
-            {
-                timeoutMessage: 'Request timed out after 5 minutes',
-                connectionErrorMessage: 'Failed to connect to the server. CORS policy or server offline.'
-            }
-        );
+        result = await postChat(provider, settings, modelId, [{ role: 'user', content: text }], {
+            ollamaOptions,
+            temperature,
+            openaiExtras: { stop, chat_template_kwargs: { target_lang: lang } },
+            timeoutMessage: isOllama
+                ? 'Ollama request timed out after 5 minutes'
+                : 'Request timed out after 5 minutes',
+            connectionErrorMessage: isOllama
+                ? undefined
+                : 'Failed to connect to the server. CORS policy or server offline.'
+        });
     } catch (e) {
-        if (e.status) {
-            throw new Error(`Server error (${e.status}): ${e.responseText || '(empty response)'}`);
-        }
+        if (e.status) throw httpError(e, isOllama ? 'Ollama' : 'Server');
         throw e;
     }
-    const content = data.choices?.[0]?.message?.content || '';
-    return cleanTranslationText((content || '').trim());
+    return cleanTranslationText((result.content || '').trim());
 }
 
 // Translate a single text as plain text (no JSON), used as the last-resort
