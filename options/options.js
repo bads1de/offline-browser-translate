@@ -139,8 +139,8 @@ const elements = {
 
 let currentSettings = { ...DEFAULT_SETTINGS };
 
-// The picker factories and createSimpleSelect() live in ../picker.js, shared
-// with the popup page.
+// The picker factories and createSimpleSelect() live in
+// ../components/picker.js, shared with the popup page.
 
 // Full language list as { value, label } options, sorted by display name —
 // shared by every simple-select that offers a language choice.

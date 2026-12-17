@@ -122,7 +122,7 @@ const KNOWN_CROSS_FILE_GLOBALS = new Set([
     'cacheGet', 'cacheSet', 'cacheDelete', 'cacheClear', 'cacheGetMany',
     'cacheKey', 'getLanguageName', 'getLanguageCode', 'resolveRequestFormat',
     'SUPPORTED_LANGUAGES', 'LANGUAGE_NAMES', 'MODEL_FORMAT_RULES',
-    // extension-page globals from i18n.js / toast.js / picker.js; browserAPI
+    // extension-page globals from i18n.js / components/toast.js / components/picker.js; browserAPI
     // is declared at the top of options.js / popup.js / translator.js /
     // content/core.js and read bare by their siblings; and plain browser
     // builtins the harvester cannot provide in a VM context

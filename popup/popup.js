@@ -178,8 +178,8 @@ async function init() {
     await refreshPdfButtons();
 }
 
-// Language and model pickers are built by ../picker.js, shared with the
-// options page.
+// Language and model pickers are built by ../components/picker.js,
+// shared with the options page.
 const langPicker = createLanguagePicker({
     els: {
         picker: elements.languagePicker,
