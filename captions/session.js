@@ -44,19 +44,48 @@
         }
     };
 
-    const isWatchPage = () => {
+    const isYouTubeHost = () => {
         const h = location.hostname;
-        return (h === 'www.youtube.com' || h === 'm.youtube.com' || h === 'youtube.com')
-            && location.pathname === '/watch';
+        return h === 'www.youtube.com' || h === 'm.youtube.com' || h === 'youtube.com';
     };
 
+    const shortsVideoId = () => {
+        const match = /^\/shorts\/([^/?#]+)/.exec(location.pathname || '');
+        return match ? match[1] : '';
+    };
+
+    const isWatchPage = () => isYouTubeHost()
+        && (location.pathname === '/watch' || !!shortsVideoId());
+
     const videoId = () => {
+        const shortId = shortsVideoId();
+        if (shortId) return shortId;
         try { return new URL(location.href).searchParams.get('v') || ''; } catch (e) { return ''; }
     };
 
-    const playerEl = () => document.getElementById('movie_player')
-        || document.querySelector('.html5-video-player')
-        || document.querySelector('#player');
+    const playerEl = () => {
+        if (shortsVideoId()) {
+            return document.getElementById('shorts-player')
+                || document.getElementById('movie_player')
+                || document.querySelector('.html5-video-player')
+                || document.querySelector('#player');
+        }
+        return document.getElementById('movie_player')
+            || document.getElementById('shorts-player')
+            || document.querySelector('.html5-video-player')
+            || document.querySelector('#player');
+    };
+
+    const pickVideo = () => {
+        const selectors = shortsVideoId()
+            ? ['#shorts-player video.html5-main-video', '#shorts-player video', '#movie_player video.html5-main-video', '#movie_player video', '.html5-main-video']
+            : ['#movie_player video.html5-main-video', '#movie_player video', '#shorts-player video.html5-main-video', '#shorts-player video', '.html5-main-video'];
+        for (const selector of selectors) {
+            const match = document.querySelector(selector);
+            if (match) return match;
+        }
+        return document.querySelector('video');
+    };
 
     // ---------------------------------------------------------------- overlay
 
@@ -276,9 +305,9 @@
         const token = ++enableSeq;
         const cancelled = () => ({ ok: true, cancelled: true, enabled: !!session });
         if (!isWatchPage()) {
-            return { ok: false, error: t('Open a YouTube watch page first', 'YouTube の動画ページでのみ使えます') };
+            return { ok: false, error: t('Open a YouTube video or Shorts page first', 'YouTube の動画またはショートのページで使えます') };
         }
-        const video = document.querySelector('video');
+        const video = pickVideo();
         if (!video) {
             return { ok: false, error: t('Video player not found', '動画プレイヤーが見つかりません') };
         }
@@ -318,7 +347,7 @@
         session = {
             video,
             track,
-            videoId: info.videoId || videoId(),
+            videoId: videoId() || info.videoId || '',
             sourceLanguage,
             targetLanguage: target,
             passthrough: sourceLanguage === target,
@@ -340,7 +369,14 @@
         hideNativeCaptions(true);
 
         session.handlers = {
-            tick: () => { paint(); prefetch(); },
+            tick: () => {
+                if (!session) return;
+                if (!isWatchPage()) { disable({ notify: false }); return; }
+                const id = videoId();
+                if (id && session.videoId && id !== session.videoId) return handleNavigation();
+                paint();
+                prefetch();
+            },
             seek: () => {
                 // Drop stale queued work; in-flight translations stay valid.
                 for (const cue of session.cues) if (cue.status === 'queued') cue.status = 'pending';
@@ -382,7 +418,7 @@
         return mode;
     }
 
-    document.addEventListener('yt-navigate-finish', async () => {
+    async function handleNavigation() {
         if (!session) return;
         if (!isWatchPage()) return disable({ notify: false });
         const id = videoId();
@@ -390,7 +426,9 @@
         const language = session.targetLanguage;
         teardown();
         await enable(language);
-    }, { passive: true });
+    }
+
+    document.addEventListener('yt-navigate-finish', handleNavigation, { passive: true });
 
     window.LctCaptionSession = {
         enable, disable, status, setMode, rebuildForLanguage, isWatchPage, debugEnabled: false

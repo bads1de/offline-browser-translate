@@ -105,6 +105,11 @@ console.log('Popup YouTube captions:');
     check('watch URL is accepted', run(h, 'isYoutubeWatchUrl("https://www.youtube.com/watch?v=abc")') === true);
     check('mobile watch URL is accepted', run(h, 'isYoutubeWatchUrl("https://m.youtube.com/watch?v=abc")') === true);
     check('bare host watch URL is accepted', run(h, 'isYoutubeWatchUrl("https://youtube.com/watch?v=abc")') === true);
+    check('shorts URL is accepted', run(h, 'isYoutubeWatchUrl("https://www.youtube.com/shorts/abc123")') === true);
+    check('mobile shorts URL is accepted', run(h, 'isYoutubeWatchUrl("https://m.youtube.com/shorts/abc123")') === true);
+    check('bare host shorts URL is accepted', run(h, 'isYoutubeWatchUrl("https://youtube.com/shorts/abc123")') === true);
+    check('shorts URL with query is accepted', run(h, 'isYoutubeWatchUrl("https://www.youtube.com/shorts/abc123?feature=share")') === true);
+    check('shorts root without an id is rejected', run(h, 'isYoutubeWatchUrl("https://www.youtube.com/shorts/")') === false);
     check('non-watch YouTube URL is rejected', run(h, 'isYoutubeWatchUrl("https://www.youtube.com/feed/subscriptions")') === false);
     check('short URL is rejected', run(h, 'isYoutubeWatchUrl("https://youtu.be/abc")') === false);
     check('plain http is rejected', run(h, 'isYoutubeWatchUrl("http://www.youtube.com/watch?v=abc")') === false);
@@ -146,6 +151,15 @@ console.log('Popup YouTube captions:');
     check('watch tab shows the button', shown === true && h.btn.hidden === false);
     check('enabled captions render as active', h.attributes['aria-pressed'] === 'true'
         && h.btn.textContent === 't:youtube.captionOn' && h.modeRow.hidden === false);
+}
+{
+    const h = boot({
+        tab: { id: 7, url: 'https://www.youtube.com/shorts/abc123' },
+        respond: () => ({ enabled: false })
+    });
+    const shown = await run(h, 'refreshYoutubeCaptionButton()');
+    check('shorts tab shows the button', shown === true && h.btn.hidden === false
+        && h.attributes['aria-pressed'] === 'false');
 }
 {
     const h = boot({ respond: () => ({ enabled: false, enabling: true }) });
@@ -241,6 +255,18 @@ console.log('Popup YouTube captions:');
         && h.attributes['aria-pressed'] === 'false'
         && h.modeRow.hidden === true);
     check('disabled result shows the off toast', h.toasts.some(t => t.message === 't:toast.youtubeOff'), h.toasts);
+}
+{
+    const h = boot({
+        tab: { id: 7, url: 'https://www.youtube.com/shorts/abc123' },
+        respond: message => (message.type === 'PING' ? { pong: true } : { ok: true, enabled: true })
+    });
+    await run(h, 'toggleYoutubeCaptions()');
+    check('shorts toggle injects and sends the toggle',
+        h.scriptCalls.length === 1
+        && h.calls.some(c => c.message.type === 'TOGGLE_YOUTUBE_CAPTIONS'),
+        { scriptCalls: h.scriptCalls, calls: h.calls });
+    check('shorts toggle shows the on toast', h.toasts.some(t => t.message === 't:toast.youtubeOn'), h.toasts);
 }
 {
     const h = boot({

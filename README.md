@@ -276,7 +276,7 @@ for test in tests/compose-*.mjs; do node "$test" || exit 1; done
 
 Watch YouTube videos in your language. Caption text is sent only to your local LLM — nowhere else.
 
-- **Scope**: `watch` pages only. Live streams and other sites are not supported
+- **Scope**: `watch` pages and Shorts (`/shorts/<id>`). Live streams and other sites are not supported
 - **Usage**: Open the popup on the video page and toggle "Translate YouTube captions"
 - **Display**: The popup's "Show original + translation (bilingual)" checkbox switches between translated-only and original+translation
 - **How it works**: The caption track the player already uses (`/api/timedtext`) is fetched as `json3`, merged into sentence-length cues, translated through the existing pipeline, and painted on a shadow-root overlay on the player. Native captions are visually hidden but kept in the DOM

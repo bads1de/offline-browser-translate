@@ -6,7 +6,7 @@
 
 // Toggle YouTube caption translation (FR-1)
 function isYoutubeWatchUrl(url) {
-    return !!url && /^https:\/\/(www\.|m\.)?youtube\.com\/watch/.test(url);
+    return !!url && /^https:\/\/(www\.|m\.)?youtube\.com\/(watch|shorts\/[^/?#]+)/.test(url);
 }
 
 let youtubeCaptionsActive = false;
@@ -23,7 +23,7 @@ function setCaptionButtonState(active, busy = false) {
     if (elements.youtubeCaptionModeRow) elements.youtubeCaptionModeRow.hidden = !active && !busy;
 }
 
-// Only shown on YouTube watch pages; keeps the popup unchanged elsewhere.
+// Only shown on YouTube watch and Shorts pages; keeps the popup unchanged elsewhere.
 async function refreshYoutubeCaptionButton() {
     const btn = elements.youtubeCaptionBtn;
     if (!btn) return false;

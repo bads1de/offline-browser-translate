@@ -64,7 +64,7 @@ const POPUP_I18N = {
 
         // Toasts
         'toast.selectModel': 'Please select a model first',
-        'toast.youtubeOnly': 'Open a YouTube video page first',
+        'toast.youtubeOnly': 'Open a YouTube video or Shorts page first',
         'toast.youtubeOn': 'YouTube caption translation on',
         'toast.youtubeOff': 'YouTube caption translation off',
         'toast.youtubeFail': 'Could not start caption translation: {message}',
@@ -175,7 +175,7 @@ const POPUP_I18N = {
 
         // トースト
         'toast.selectModel': '先にモデルを選択してください',
-        'toast.youtubeOnly': 'YouTube の動画ページを開いてから使ってください',
+        'toast.youtubeOnly': 'YouTube の動画またはショートを開いてから使ってください',
         'toast.youtubeOn': 'YouTube 字幕翻訳をオンにしました',
         'toast.youtubeOff': 'YouTube 字幕翻訳をオフにしました',
         'toast.youtubeFail': '字幕翻訳を開始できませんでした: {message}',

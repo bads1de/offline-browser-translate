@@ -30,10 +30,16 @@ async function getPlayerCaptionsFromPage(tabId) {
         world: 'MAIN',
         func: () => {
             try {
-                const player = document.getElementById('movie_player');
+                const isShorts = String((window.location && window.location.pathname) || '').startsWith('/shorts/');
+                const playerIds = isShorts ? ['shorts-player', 'movie_player'] : ['movie_player', 'shorts-player'];
                 let pr = null;
-                if (player && typeof player.getPlayerResponse === 'function') {
-                    try { pr = player.getPlayerResponse(); } catch (e) { pr = null; }
+                for (const id of playerIds) {
+                    const player = document.getElementById(id);
+                    if (!player || typeof player.getPlayerResponse !== 'function') continue;
+                    try {
+                        const value = player.getPlayerResponse();
+                        if (value && typeof value === 'object') { pr = value; break; }
+                    } catch (e) { /* try the next player */ }
                 }
                 if (!pr && typeof window.ytInitialPlayerResponse === 'object') {
                     pr = window.ytInitialPlayerResponse;
@@ -161,8 +167,16 @@ async function armCaptionCapture(tabId, track) {
             };
             W.__lctCaptionCapture = capture;
 
-            const player = document.getElementById('movie_player');
-            if (!player || typeof player.setOption !== 'function') {
+            const playerPath = String((window.location && window.location.pathname) || '');
+            const playerIds = playerPath.startsWith('/shorts/')
+                ? ['shorts-player', 'movie_player']
+                : ['movie_player', 'shorts-player'];
+            let player = null;
+            for (const id of playerIds) {
+                const candidate = document.getElementById(id);
+                if (candidate && typeof candidate.setOption === 'function') { player = candidate; break; }
+            }
+            if (!player) {
                 capture.release();
                 return { error: 'NO_PLAYER' };
             }
@@ -240,12 +254,19 @@ async function releaseCaptionCapture(tabId, previous) {
                 if (capture && typeof capture.release === 'function') {
                     try { capture.release(); } catch (e) { /* ignore */ }
                 }
-                const player = document.getElementById('movie_player');
-                if (!player || typeof player.setOption !== 'function') return false;
-                try {
-                    player.setOption('captions', 'track', prev || {});
-                } catch (e) { /* nothing to restore to */ }
-                return true;
+                const playerPath = String((window.location && window.location.pathname) || '');
+                const playerIds = playerPath.startsWith('/shorts/')
+                    ? ['shorts-player', 'movie_player']
+                    : ['movie_player', 'shorts-player'];
+                for (const id of playerIds) {
+                    const player = document.getElementById(id);
+                    if (!player || typeof player.setOption !== 'function') continue;
+                    try {
+                        player.setOption('captions', 'track', prev || {});
+                    } catch (e) { /* nothing to restore to */ }
+                    return true;
+                }
+                return false;
             }
         });
     } catch (e) { /* best effort */ }

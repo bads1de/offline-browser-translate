@@ -23,9 +23,16 @@ const flush = async () => {
 };
 
 // One isolated module instance per scenario: session state lives in the IIFE.
-function createHarness() {
+function createHarness(options = {}) {
     const counters = { timeupdate: 0, seeked: 0 };
     const created = [];
+    const docListeners = {};
+    const locationState = {
+        hostname: 'www.youtube.com',
+        pathname: '/watch',
+        href: 'https://www.youtube.com/watch?v=vid1',
+        ...(options.location || {})
+    };
     const state = {
         cueTexts: [],
         loads: 0,
@@ -35,7 +42,8 @@ function createHarness() {
         captionWaiters: [],
         translateWaiters: [],
         toasts: [],
-        timers: new Set()
+        timers: new Set(),
+        videoId: 'vid1'
     };
     const hold = { captions: false, translate: false };
 
@@ -44,6 +52,7 @@ function createHarness() {
             tagName: tag,
             id: '',
             attrs: {},
+            listeners: {},
             children: [],
             parent: null,
             isConnected: false,
@@ -68,32 +77,49 @@ function createHarness() {
                     el.parent = null;
                 }
             },
-            addEventListener(type) { if (counters[type] !== undefined) counters[type]++; },
-            removeEventListener(type) { if (counters[type] !== undefined) counters[type]--; },
+            addEventListener(type) {
+                if (counters[type] !== undefined) counters[type]++;
+                el.listeners[type] = (el.listeners[type] || 0) + 1;
+            },
+            removeEventListener(type) {
+                if (counters[type] !== undefined) counters[type]--;
+                el.listeners[type] = Math.max(0, (el.listeners[type] || 0) - 1);
+            },
             attachShadow() { const root = makeEl('shadow'); el.shadow = root; return root; }
         };
         created.push(el);
         return el;
     };
 
-    const player = makeEl('div');
-    const video = makeEl('video');
-    video.currentTime = 0;
-    video.playbackRate = 1;
+    const moviePlayer = makeEl('div');
+    const movieVideo = makeEl('video');
+    movieVideo.currentTime = 0;
+    movieVideo.playbackRate = 1;
+    const shortsPlayer = options.shorts ? makeEl('div') : null;
+    const shortsVideo = options.shorts ? makeEl('video') : null;
+    if (shortsVideo) {
+        shortsVideo.currentTime = 0;
+        shortsVideo.playbackRate = 1;
+    }
     const head = makeEl('head');
 
     const document = {
         createElement: makeEl,
         getElementById(id) {
-            if (id === 'movie_player') return player;
+            if (id === 'movie_player') return moviePlayer;
+            if (id === 'shorts-player') return shortsPlayer;
             return head.children.find(c => c.id === id && c.isConnected) || null;
         },
         querySelector(sel) {
-            if (sel === 'video') return video;
-            if (sel === '.html5-video-player' || sel === '#player') return player;
+            if (sel === '#shorts-player video.html5-main-video' || sel === '#shorts-player video') return shortsVideo;
+            if (sel === '#movie_player video.html5-main-video' || sel === '#movie_player video') return movieVideo;
+            if (sel === '.html5-main-video' || sel === 'video') return movieVideo;
+            if (sel === '.html5-video-player' || sel === '#player') return shortsPlayer || moviePlayer;
             return null;
         },
-        addEventListener() { },
+        addEventListener(type, fn) {
+            (docListeners[type] = docListeners[type] || []).push(fn);
+        },
         head
     };
 
@@ -102,7 +128,7 @@ function createHarness() {
             if (message.type === 'GET_PLAYER_CAPTIONS') {
                 if (hold.captions) await new Promise(res => state.captionWaiters.push(res));
                 return {
-                    videoId: 'vid1',
+                    videoId: state.videoId,
                     defaultAudioLanguage: 'en',
                     tracks: [{ baseUrl: 'https://www.youtube.com/api/timedtext?v=vid1&lang=en', languageCode: 'en', kind: '' }]
                 };
@@ -125,6 +151,7 @@ function createHarness() {
 
     const realSetInterval = setInterval;
     const realClearInterval = clearInterval;
+    const intervalFns = new Map();
     const context = vm.createContext({
         console,
         setTimeout,
@@ -132,20 +159,18 @@ function createHarness() {
         setInterval: (fn, ms) => {
             const id = realSetInterval(fn, ms);
             state.timers.add(id);
+            intervalFns.set(id, fn);
             return id;
         },
         clearInterval: (id) => {
             state.timers.delete(id);
+            intervalFns.delete(id);
             realClearInterval(id);
         },
         Date,
         Map,
         URL,
-        location: {
-            hostname: 'www.youtube.com',
-            pathname: '/watch',
-            href: 'https://www.youtube.com/watch?v=vid1'
-        },
+        location: locationState,
         navigator: { language: 'en-US' },
         localStorage: { getItem: () => null },
         document,
@@ -179,9 +204,24 @@ function createHarness() {
         state,
         hold,
         S: context.window.LctCaptionSession,
+        location: locationState,
+        player: moviePlayer,
+        video: movieVideo,
+        shortsPlayer,
+        shortsVideo,
         overlayCount: () => created.filter(el => el.id === 'lct-caption-overlay' && el.isConnected).length,
+        overlayHost: () => created.find(el => el.id === 'lct-caption-overlay' && el.isConnected) || null,
         activeTimers: () => state.timers.size,
         listeners: () => ({ ...counters }),
+        async fireDocumentEvent(type) {
+            for (const fn of docListeners[type] || []) await fn();
+        },
+        async runTimer() {
+            for (const fn of [...intervalFns.values()]) {
+                const result = fn();
+                if (result && typeof result.then === 'function') await result;
+            }
+        },
         releaseCaptions() {
             const waiters = state.captionWaiters.splice(0);
             waiters.forEach(res => res());
@@ -316,6 +356,130 @@ function createHarness() {
         { overlays: h.overlayCount(), timers: h.activeTimers(), listeners: h.listeners() });
     check('replace: unchanged cue is not translated twice',
         h.state.sentTexts.join(',') === 'c1', h.state.sentTexts);
+    h.S.disable({ notify: false });
+}
+
+// 5. Shorts page: the Shorts player and its video are used over a hidden movie player.
+{
+    const h = createHarness({
+        shorts: true,
+        location: {
+            hostname: 'www.youtube.com',
+            pathname: '/shorts/short1',
+            href: 'https://www.youtube.com/shorts/short1'
+        }
+    });
+    h.state.cueTexts = ['sh1'];
+    check('shorts: status treats the page as caption-capable',
+        h.S.status().watchPage === true, h.S.status());
+    const res = await h.S.enable('ja');
+    check('shorts: enable succeeds', res.ok === true && res.enabled === true, res);
+    check('shorts: overlay attaches to the shorts player',
+        h.overlayCount() === 1 && h.overlayHost().parent === h.shortsPlayer,
+        { overlays: h.overlayCount(), parentIsShorts: h.overlayHost() && h.overlayHost().parent === h.shortsPlayer });
+    check('shorts: listeners attach to the shorts video, not the hidden movie video',
+        h.shortsVideo.listeners.timeupdate === 1 && h.shortsVideo.listeners.seeked === 1
+        && !h.video.listeners.timeupdate && !h.video.listeners.seeked,
+        { shorts: h.shortsVideo.listeners, movie: h.video.listeners });
+    await flush();
+    check('shorts: cue is translated', h.state.sentTexts.join(',') === 'sh1', h.state.sentTexts);
+    h.S.disable({ notify: false });
+    check('shorts: disable cleans up', h.overlayCount() === 0 && h.activeTimers() === 0);
+}
+
+// 6. Switching Shorts via yt-navigate-finish rebuilds the session for the new video.
+{
+    const h = createHarness({
+        shorts: true,
+        location: {
+            hostname: 'www.youtube.com',
+            pathname: '/shorts/first111',
+            href: 'https://www.youtube.com/shorts/first111'
+        }
+    });
+    h.state.cueTexts = ['n1'];
+    await h.S.enable('ja');
+    await flush();
+    check('shorts nav: first short is translated', h.state.sentTexts.join(',') === 'n1', h.state.sentTexts);
+
+    h.state.cueTexts = ['n2'];
+    h.state.videoId = 'second222';
+    h.location.pathname = '/shorts/second222';
+    h.location.href = 'https://www.youtube.com/shorts/second222';
+    await h.fireDocumentEvent('yt-navigate-finish');
+    await flush();
+
+    check('shorts nav: new short reloads captions and translates them',
+        h.state.loads === 2 && h.state.sentTexts.join(',') === 'n1,n2',
+        { loads: h.state.loads, sent: h.state.sentTexts });
+    check('shorts nav: overlay stays on the shorts player',
+        h.overlayCount() === 1 && h.overlayHost().parent === h.shortsPlayer);
+    check('shorts nav: video listeners move with the rebuilt session',
+        h.shortsVideo.listeners.timeupdate === 1 && h.activeTimers() === 1,
+        { listeners: h.shortsVideo.listeners, timers: h.activeTimers() });
+    h.S.disable({ notify: false });
+}
+
+// 7. If no navigation event arrives while scrolling Shorts, the tick catches the URL change.
+{
+    const h = createHarness({
+        shorts: true,
+        location: {
+            hostname: 'www.youtube.com',
+            pathname: '/shorts/aaa111',
+            href: 'https://www.youtube.com/shorts/aaa111'
+        }
+    });
+    h.state.cueTexts = ['p1'];
+    await h.S.enable('ja');
+    await flush();
+
+    h.state.cueTexts = ['p2'];
+    h.state.videoId = 'bbb222';
+    h.location.pathname = '/shorts/bbb222';
+    h.location.href = 'https://www.youtube.com/shorts/bbb222';
+    await h.runTimer();
+    await flush();
+
+    check('shorts fallback: URL change detected without an event',
+        h.state.loads === 2 && h.state.sentTexts.join(',') === 'p1,p2',
+        { loads: h.state.loads, sent: h.state.sentTexts });
+    h.S.disable({ notify: false });
+}
+
+// 8. Non-video YouTube pages are still unsupported; watch pages still prefer #movie_player.
+{
+    const h = createHarness({
+        location: {
+            hostname: 'www.youtube.com',
+            pathname: '/feed/subscriptions',
+            href: 'https://www.youtube.com/feed/subscriptions'
+        }
+    });
+    check('feed page: not caption-capable', h.S.status().watchPage === false, h.S.status());
+    const res = await h.S.enable('ja');
+    check('feed page: enable is refused', res.ok === false && !!res.error, res);
+}
+{
+    const h = createHarness({
+        shorts: true,
+        location: {
+            hostname: 'www.youtube.com',
+            pathname: '/watch',
+            href: 'https://www.youtube.com/watch?v=vid1'
+        }
+    });
+    h.state.cueTexts = ['w1'];
+    const res = await h.S.enable('ja');
+    check('watch page with both players: #movie_player and its video win',
+        res.ok === true && h.overlayCount() === 1 && h.overlayHost().parent === h.player
+        && h.video.listeners.timeupdate === 1 && !h.shortsVideo.listeners.timeupdate,
+        {
+            overlays: h.overlayCount(),
+            parentIsMovie: h.overlayHost() && h.overlayHost().parent === h.player,
+            movie: h.video.listeners,
+            shorts: h.shortsVideo.listeners
+        });
     h.S.disable({ notify: false });
 }
 

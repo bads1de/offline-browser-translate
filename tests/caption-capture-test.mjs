@@ -18,24 +18,23 @@ if (start < 0 || end < 0) {
 }
 const section = src.slice(start, end);
 
-// Pull the two MAIN-world funcs out as standalone sources.
-function extractFunc(name) {
-    const at = section.indexOf(`func: async (wanted) => {`);
-    if (at < 0) throw new Error('arm func not found');
-    // Body is everything between the arrow and the closing "}\n    });"
-    const bodyStart = section.indexOf('{', at) + 1;
+// Pull a MAIN-world func body out of a source section as a standalone source.
+function extractBody(text, marker) {
+    const at = text.indexOf(marker);
+    if (at < 0) throw new Error(marker + ' not found');
+    const bodyStart = at + marker.length;
     let depth = 1;
     let i = bodyStart;
-    while (i < section.length && depth > 0) {
-        const ch = section[i];
+    while (i < text.length && depth > 0) {
+        const ch = text[i];
         if (ch === '{') depth++;
         else if (ch === '}') depth--;
         i++;
     }
-    return section.slice(bodyStart, i - 1);
+    return text.slice(bodyStart, i - 1);
 }
 
-function makeEnv() {
+function makeEnv(options = {}) {
     const calls = { fetch: 0, setTrack: [], restored: [] };
     let captionTrack = { languageCode: 'en', kind: '', baseUrl: 'https://y/api/timedtext?lang=en', vssId: '.en' };
 
@@ -48,6 +47,7 @@ function makeEnv() {
             return Promise.resolve({ ok: true, clone: () => ({ text: () => Promise.resolve(body) }) });
         },
         XMLHttpRequest: function () { },
+        location: { pathname: options.pathname || '/watch' }
     };
     fakeWindow.XMLHttpRequest.prototype = { open: function () { } };
 
@@ -65,13 +65,24 @@ function makeEnv() {
     return { fakeWindow, player, calls, responses };
 }
 
-const armBody = extractFunc('arm')
+const armBody = extractBody(section, 'func: async (wanted) => {')
     .replace(/const W = window;/g, '')
     .replace(/\bW\./g, 'window.');
 const makeArm = (body) => new Function('window', 'document', 'setTimeout', 'clearTimeout', 'wanted',
     `return (async () => { ${body} })();`);
 // Calls the MAIN-world arm body with a fake page.
 const run = (win, doc, wanted) => makeArm(armBody)(win, doc, setTimeout, clearTimeout, wanted);
+
+const prStart = src.indexOf('async function getPlayerCaptionsFromPage');
+const prEnd = src.indexOf('const CAPTURE_TIMEOUT_MS');
+const responseBody = prStart >= 0 && prEnd > prStart
+    ? extractBody(src.slice(prStart, prEnd), 'func: () => {')
+    : '';
+if (!responseBody) {
+    console.error('could not locate player response func');
+    process.exit(1);
+}
+const runPlayerResponse = (win, doc) => new Function('window', 'document', responseBody)(win, doc);
 
 const results = [];
 const check = (name, cond, extra) => {
@@ -144,6 +155,106 @@ const check = (name, cond, extra) => {
         armed.previous && armed.previous.vssId === '.en' && armed.previous.kind === '' && !!armed.previous.baseUrl,
         armed.previous);
     env.fakeWindow.__lctCaptionCapture.release();
+}
+
+// 6. Shorts page: capture drives #shorts-player instead of a hidden #movie_player.
+{
+    const env = makeEnv({ pathname: '/shorts/abc123' });
+    let hiddenCalls = 0;
+    const hiddenMoviePlayer = {
+        setOption() { hiddenCalls++; },
+        getOption() { return null; },
+        loadModule: async () => { }
+    };
+    const document = {
+        getElementById: id => {
+            if (id === 'shorts-player') return env.player;
+            if (id === 'movie_player') return hiddenMoviePlayer;
+            return null;
+        }
+    };
+    const armed = await run(env.fakeWindow, document, setTimeout, clearTimeout, { languageCode: 'en' });
+    check('shorts capture: reports ok', armed.ok === true, armed);
+    check('shorts capture: drives #shorts-player, not #movie_player',
+        env.calls.setTrack.length >= 1 && hiddenCalls === 0,
+        { setTrack: env.calls.setTrack, hiddenCalls });
+    if (env.fakeWindow.__lctCaptionCapture) env.fakeWindow.__lctCaptionCapture.release();
+}
+
+// 7. Watch page: #movie_player still wins over #shorts-player when both exist.
+{
+    const env = makeEnv({ pathname: '/watch' });
+    let shortsCalls = 0;
+    const shortsPlayer = {
+        setOption() { shortsCalls++; },
+        getOption() { return null; },
+        loadModule: async () => { }
+    };
+    const document = {
+        getElementById: id => {
+            if (id === 'movie_player') return env.player;
+            if (id === 'shorts-player') return shortsPlayer;
+            return null;
+        }
+    };
+    const armed = await run(env.fakeWindow, document, setTimeout, clearTimeout, { languageCode: 'en' });
+    check('watch capture: drives #movie_player, not #shorts-player',
+        armed.ok === true && env.calls.setTrack.length >= 1 && shortsCalls === 0,
+        { armed, setTrack: env.calls.setTrack, shortsCalls });
+    if (env.fakeWindow.__lctCaptionCapture) env.fakeWindow.__lctCaptionCapture.release();
+}
+
+const makePlayerResponse = (videoId, lang) => ({
+    videoDetails: { videoId, title: 'Video', defaultAudioLanguage: lang },
+    captions: {
+        playerCaptionsTracklistRenderer: {
+            captionTracks: [{
+                baseUrl: `https://www.youtube.com/api/timedtext?v=${videoId}&lang=${lang}`,
+                languageCode: lang,
+                kind: '',
+                name: { simpleText: lang },
+                vssId: `.${lang}`
+            }]
+        }
+    }
+});
+
+// 8. Player response lookup follows the Shorts page; watch pages keep #movie_player first.
+{
+    const shortsWindow = { location: { pathname: '/shorts/short123' } };
+    const shortsDoc = {
+        getElementById: id => {
+            if (id === 'shorts-player') return { getPlayerResponse: () => makePlayerResponse('short123', 'en') };
+            if (id === 'movie_player') return { getPlayerResponse: () => makePlayerResponse('hidden999', 'fr') };
+            return null;
+        }
+    };
+    const info = runPlayerResponse(shortsWindow, shortsDoc);
+    check('player response: shorts page prefers #shorts-player',
+        info && info.videoId === 'short123' && info.tracks.length === 1 && info.tracks[0].languageCode === 'en',
+        info);
+
+    const watchWindow = { location: { pathname: '/watch' } };
+    const watchDoc = {
+        getElementById: id => {
+            if (id === 'shorts-player') return { getPlayerResponse: () => makePlayerResponse('short123', 'en') };
+            if (id === 'movie_player') return { getPlayerResponse: () => makePlayerResponse('watch456', 'ja') };
+            return null;
+        }
+    };
+    const watchInfo = runPlayerResponse(watchWindow, watchDoc);
+    check('player response: watch page prefers #movie_player',
+        watchInfo && watchInfo.videoId === 'watch456' && watchInfo.tracks[0].languageCode === 'ja',
+        watchInfo);
+
+    const fallbackWindow = {
+        location: { pathname: '/shorts/fallback' },
+        ytInitialPlayerResponse: makePlayerResponse('fallback1', 'en')
+    };
+    const fallbackDoc = { getElementById: () => null };
+    const fallbackInfo = runPlayerResponse(fallbackWindow, fallbackDoc);
+    check('player response: falls back to ytInitialPlayerResponse',
+        fallbackInfo && fallbackInfo.videoId === 'fallback1', fallbackInfo);
 }
 
 let failed = 0;
