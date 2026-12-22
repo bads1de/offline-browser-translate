@@ -69,10 +69,11 @@
 
     function parseVtt(text) {
         const timeToMs = (s) => {
-            const m = String(s).trim().match(/(\d{1,2}):(\d{2}):(\d{2})(?:[.,](\d+))?/);
+            const m = String(s).trim().match(/^(?:(\d{1,2}):)?(\d{2}):(\d{2})(?:[.,](\d+))?$/);
             if (!m) return null;
+            const hours = m[1] ? +m[1] : 0;
             const frac = m[4] ? +String(m[4]).padEnd(3, '0').slice(0, 3) : 0;
-            return ((+m[1]) * 3600 + (+m[2]) * 60 + (+m[3])) * 1000 + frac;
+            return (hours * 3600 + (+m[2]) * 60 + (+m[3])) * 1000 + frac;
         };
         const cues = [];
         for (const block of String(text).replace(/\r/g, '').split(/\n\n+/)) {
@@ -130,7 +131,7 @@
         const collapsed = [];
         for (const cue of rawCues.slice().sort((a, b) => a.startMs - b.startMs)) {
             const prev = collapsed[collapsed.length - 1];
-            if (prev) {
+            if (prev && cue.startMs <= prev.endMs + 1000) {
                 if (cue.text === prev.text) { prev.endMs = Math.max(prev.endMs, cue.endMs); continue; }
                 if (cue.text.startsWith(prev.text) && cue.text.length > prev.text.length) {
                     prev.text = cue.text;

@@ -374,7 +374,7 @@
         }
         const video = pickVideo();
         if (!video) {
-            return { ok: false, error: t('Video player not found', '動画プレイヤーが見つかりません') };
+            return { ok: false, transient: true, error: t('Video player not found', '動画プレイヤーが見つかりません') };
         }
         // Replace an existing session without going through disable(): that
         // would bump enableSeq and cancel this very request.
@@ -389,8 +389,13 @@
         }
         if (token !== enableSeq) return cancelled();
         if (!info || info.error || !(info.tracks || []).length) {
-            return { ok: false, error: t('No caption tracks found (does this video have captions?)',
-                '字幕トラックが見つかりません（この動画に字幕があるか確認してください）') };
+            const transient = !!(info && (info.error === 'NO_PLAYER_RESPONSE' || info.error === 'VIDEO_ID_MISMATCH'));
+            return {
+                ok: false,
+                transient,
+                error: t('No caption tracks found (does this video have captions?)',
+                    '字幕トラックが見つかりません（この動画に字幕があるか確認してください）')
+            };
         }
 
         const target = Parser.normalizeLangCode(targetLanguage) || 'en';
@@ -441,6 +446,18 @@
                 if (!isWatchPage()) { disable({ notify: false }); return; }
                 const id = videoId();
                 if (id && session.videoId && id !== session.videoId) return handleNavigation();
+                if (session.video && session.video.isConnected === false) {
+                    const nextVideo = pickVideo();
+                    if (nextVideo && nextVideo !== session.video) {
+                        session.video.removeEventListener('timeupdate', session.handlers.tick);
+                        session.video.removeEventListener('seeked', session.handlers.seek);
+                        session.video.removeEventListener('ratechange', session.handlers.ratechange);
+                        session.video = nextVideo;
+                        nextVideo.addEventListener('timeupdate', session.handlers.tick, { passive: true });
+                        nextVideo.addEventListener('seeked', session.handlers.seek, { passive: true });
+                        nextVideo.addEventListener('ratechange', session.handlers.ratechange, { passive: true });
+                    }
+                }
                 paint();
                 prefetch();
             },
@@ -503,7 +520,7 @@
             if (!pendingNavLang) return;
             const retryLang = pendingNavLang;
             const res = await enable(retryLang);
-            if (res && res.ok && res.enabled) {
+            if (res && !res.cancelled && ((res.ok && res.enabled) || !res.transient)) {
                 pendingNavLang = null;
             }
             return;
@@ -517,7 +534,7 @@
         pendingNavLang = language;
         teardown();
         const res = await enable(language);
-        if (res && res.ok && res.enabled) {
+        if (res && !res.cancelled && ((res.ok && res.enabled) || !res.transient)) {
             pendingNavLang = null;
         }
     }

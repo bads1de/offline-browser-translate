@@ -208,12 +208,14 @@ async function armCaptionCapture(tabId, track) {
             try {
                 if (typeof player.loadModule === 'function') await player.loadModule('captions');
             } catch (e) { /* module may already be loaded */ }
+            if (W.__lctCaptionCapture !== capture) return { error: 'CANCELLED' };
 
             try {
                 // Toggle off first so the player re-fetches instead of reusing
                 // the track it already has in memory.
                 player.setOption('captions', 'track', {});
                 await new Promise(r => setTimeout(r, 80));
+                if (W.__lctCaptionCapture !== capture) return { error: 'CANCELLED' };
                 player.setOption('captions', 'track', wanted);
                 player.setOption('captions', 'reload', true);
             } catch (e) {

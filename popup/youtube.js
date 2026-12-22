@@ -6,7 +6,7 @@
 
 // Toggle YouTube caption translation (FR-1)
 function isYoutubeWatchUrl(url) {
-    return !!url && /^https:\/\/(www\.|m\.)?youtube\.com\/(watch|shorts\/[^/?#]+)/.test(url);
+    return !!url && /^https:\/\/(www\.|m\.)?youtube\.com\/(watch(?:[/?#]|$)|shorts\/[^/?#]+)/.test(url);
 }
 
 let youtubeCaptionsActive = false;
@@ -56,17 +56,20 @@ async function refreshYoutubeCaptionButton() {
 }
 
 async function toggleYoutubeCaptions() {
-    const model = modelPicker.getValue();
-    if (!model) {
-        showToast(t('toast.selectModel'), 'error');
-        return;
-    }
-    if (!providersAvailable) {
-        showToast(providersBlocked ? t('toast.corsBlocked') : t('toast.noProvider'), 'error');
-        return;
-    }
+    const turningOff = youtubeCaptionsActive;
+    if (!turningOff) {
+        const model = modelPicker.getValue();
+        if (!model) {
+            showToast(t('toast.selectModel'), 'error');
+            return;
+        }
+        if (!providersAvailable) {
+            showToast(providersBlocked ? t('toast.corsBlocked') : t('toast.noProvider'), 'error');
+            return;
+        }
 
-    await saveCurrentSettings();
+        await saveCurrentSettings();
+    }
 
     const [tab] = await browserAPI.tabs.query({ active: true, currentWindow: true });
     if (!tab || !tab.id || !isYoutubeWatchUrl(tab.url)) {

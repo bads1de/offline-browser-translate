@@ -34,11 +34,18 @@
         // Several timedtext responses can land (the player may fetch more than
         // the track we asked for). Prefer the one carrying the wanted language.
         const wanted = window.LctCaptionParser.normalizeLangCode(track.languageCode);
+        const wantAsr = (track.kind || '') === 'asr';
         const scored = (res.responses || []).map(r => {
             const cues = window.LctCaptionParser.parsePayload(r.text);
-            const lang = /[?&]lang=([^&]+)/.exec(r.url || '');
-            const match = lang && window.LctCaptionParser.normalizeLangCode(lang[1]) === wanted;
-            return { cues, score: cues.length + (match ? 1000 : 0) };
+            const url = String(r.url || '');
+            const lang = /[?&]lang=([^&]+)/.exec(url);
+            let langVal = '';
+            if (lang) {
+                try { langVal = decodeURIComponent(lang[1]); } catch (e) { langVal = lang[1]; }
+            }
+            const match = langVal && window.LctCaptionParser.normalizeLangCode(langVal) === wanted;
+            const kindMatch = (/[?&]kind=asr(?:&|$)/.test(url)) === wantAsr;
+            return { cues, score: cues.length + (match ? 1000 : 0) + (match && kindMatch ? 500 : 0) };
         }).filter(s => s.cues.length > 0).sort((a, b) => b.score - a.score);
         return scored.length ? scored[0].cues : [];
     }

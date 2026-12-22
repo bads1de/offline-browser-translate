@@ -97,6 +97,8 @@ check('vtt: cue count', vttCues.length === 2);
 check('vtt: start ms', vttCues[0].startMs === 1000);
 check('vtt: end ms', vttCues[0].endMs === 3500);
 check('vtt: inline tags stripped', P.parseVtt('WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n<v Bob>Hi</v>')[0].text === 'Hi');
+const shortVtt = P.parseVtt('WEBVTT\n\n01:23.456 --> 01:25.000\nShort timestamp\n');
+check('vtt: MM:SS.mmm supported', shortVtt.length === 1 && shortVtt[0].startMs === 83456 && shortVtt[0].endMs === 85000, shortVtt);
 
 const srv3Cues = P.parseSrv3('<timedtext><body><p t="1500" d="2500">Hi <s>there</s></p></body></timedtext>');
 check('srv3: timing', srv3Cues[0].startMs === 1500 && srv3Cues[0].endMs === 4000);
@@ -133,6 +135,10 @@ const term = 'term '.repeat(50).trim();
 check('assemble: length cap splits', P.assemble([
     { startMs: 0, endMs: 1000, text: word },
     { startMs: 1000, endMs: 2000, text: term }
+]).length === 2);
+check('assemble: distant prefix match is not collapsed', P.assemble([
+    { startMs: 0, endMs: 1000, text: 'Yes.' },
+    { startMs: 5000, endMs: 6500, text: 'Yes. That is right.' }
 ]).length === 2);
 
 // cue lookup

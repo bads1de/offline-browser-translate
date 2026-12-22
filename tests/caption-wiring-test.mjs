@@ -82,12 +82,27 @@ context.window.LctBridge = {
 const scored = await context.window.LctCaptionFetcher.loadCues({ languageCode: 'en', baseUrl: 'x' });
 const okScoring = scored.length === 2 && scored[0].text === 'Hello there.';
 
+// Kind scoring: manual track beats ASR of the same language even with fewer cues.
+context.window.LctBridge = {
+    send: async () => ({
+        ok: true,
+        responses: [
+            { url: 'https://y/api/timedtext?lang=en&kind=asr', text: JSON.stringify({ events: Array.from({ length: 9 }, (_, i) => ({ tStartMs: i * 100, dDurationMs: 90, segs: [{ utf8: `asr${i}` }] })) }) },
+            { url: 'https://y/api/timedtext?lang=en', text: json3 }
+        ]
+    }),
+    toast: () => {}
+};
+const kindScored = await context.window.LctCaptionFetcher.loadCues({ languageCode: 'en', kind: '', baseUrl: 'x' });
+const okKindScoring = kindScored.length === 2 && kindScored[0].text === 'Hello there.';
+
 const results = [
     ['capture used first', okCapture],
     ['direct skipped when captured', okSkipDirect],
     ['captured cues returned', okCues],
     ['falls back to direct fetch', okFallback],
-    ['prefers matching language over more cues', okScoring]
+    ['prefers matching language over more cues', okScoring],
+    ['prefers matching track kind over more cues', okKindScoring]
 ];
 let failed = 0;
 for (const [name, pass] of results) {
