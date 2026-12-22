@@ -275,7 +275,7 @@ Compose translation has browser-free suites for policy, sessions, long-draft spl
 for test in tests/compose-*.mjs; do node "$test" || exit 1; done
 ```
 
-## YouTube caption translation (experimental, Phase 1)
+## YouTube caption translation
 
 Watch YouTube videos in your language. Caption text is sent only to your local LLM — nowhere else.
 

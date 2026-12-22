@@ -36,6 +36,9 @@
     // the popup show progress and lets a second toggle cancel the first one.
     let loading = 0;
     let requestSeq = 0;
+    // Holds targetLanguage when SPA navigation tears down a session before the
+    // next player's metadata is ready, so yt-navigate-finish can retry enable().
+    let pendingNavLang = null;
 
     const ja = () => (navigator.language || '').toLowerCase().startsWith('ja');
     const t = (en, jp) => (ja() ? jp : en);
@@ -119,6 +122,7 @@
 .cue-orig{font:400 clamp(11px,1.8vmin,22px)/1.3 'YouTube Noto',Roboto,Arial,sans-serif;color:#fff;background:rgba(0,0,0,.6);padding:3px 10px 1px;border-radius:6px 6px 0 0;max-width:88%;text-align:center;white-space:pre-wrap;text-shadow:0 1px 2px rgba(0,0,0,.6);}
 .cue{font:600 clamp(14px,2.4vmin,30px)/1.35 'YouTube Noto',Roboto,'Hiragino Kaku Gothic ProN',Meiryo,sans-serif;color:#fff;background:rgba(0,0,0,.72);padding:4px 14px;border-radius:6px;max-width:88%;text-align:center;white-space:pre-wrap;text-shadow:0 1px 2px rgba(0,0,0,.6);}
 .cue[data-pending="1"]{opacity:.85;}
+.cue:empty{display:none;}
 .cue-orig:empty{display:none;}
 .wrap{display:flex;flex-direction:column;align-items:center;gap:0;}
 `;
@@ -166,7 +170,9 @@
             return;
         }
         orig.textContent = bilingual ? current.text : '';
-        cue.textContent = current.status === 'done' ? (current.translation || current.text) : current.text;
+        cue.textContent = current.status === 'done'
+            ? (current.translation || (bilingual ? '' : current.text))
+            : (bilingual ? '' : current.text);
         cue.setAttribute('data-pending', current.status === 'done' || current.status === 'failed' ? '0' : '1');
         if (current.status === 'done') setStatus('');
     }
@@ -342,6 +348,7 @@
         const wasEnabled = !!session;
         // Also cancels an enable() that is still fetching captions.
         enableSeq++;
+        pendingNavLang = null;
         teardown();
         memory.clear();
         if (notify && wasEnabled) {
@@ -402,6 +409,7 @@
         if (token !== enableSeq) return cancelled();
 
         const sourceLanguage = Parser.normalizeLangCode(track.languageCode) || 'en';
+        pendingNavLang = null;
         session = {
             video,
             track,
@@ -486,14 +494,32 @@
     }
 
     async function handleNavigation() {
-        if (!session) return;
-        if (!isWatchPage()) return disable({ notify: false });
+        if (!isWatchPage()) {
+            pendingNavLang = null;
+            if (session) return disable({ notify: false });
+            return;
+        }
+        if (!session) {
+            if (!pendingNavLang) return;
+            const retryLang = pendingNavLang;
+            const res = await enable(retryLang);
+            if (res && res.ok && res.enabled) {
+                pendingNavLang = null;
+            }
+            return;
+        }
         const id = videoId();
         if (id && session.videoId && id === session.videoId) return;
         memory.clear();
         const language = session.targetLanguage;
+        // Set before teardown/enable so yt-navigate-finish arriving while the
+        // first enable() is still in flight can retry instead of bailing out.
+        pendingNavLang = language;
         teardown();
-        await enable(language);
+        const res = await enable(language);
+        if (res && res.ok && res.enabled) {
+            pendingNavLang = null;
+        }
     }
 
     document.addEventListener('yt-navigate-finish', handleNavigation, { passive: true });

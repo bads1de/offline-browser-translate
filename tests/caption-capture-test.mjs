@@ -248,13 +248,22 @@ const makePlayerResponse = (videoId, lang) => ({
         watchInfo);
 
     const fallbackWindow = {
-        location: { pathname: '/shorts/fallback' },
+        location: { pathname: '/shorts/fallback1' },
         ytInitialPlayerResponse: makePlayerResponse('fallback1', 'en')
     };
     const fallbackDoc = { getElementById: () => null };
     const fallbackInfo = runPlayerResponse(fallbackWindow, fallbackDoc);
     check('player response: falls back to ytInitialPlayerResponse',
         fallbackInfo && fallbackInfo.videoId === 'fallback1', fallbackInfo);
+
+    const staleWindow = {
+        location: { pathname: '/shorts/newshort' },
+        ytInitialPlayerResponse: makePlayerResponse('oldshort', 'en')
+    };
+    const staleDoc = { getElementById: () => null };
+    const staleInfo = runPlayerResponse(staleWindow, staleDoc);
+    check('player response: rejects stale mismatched ytInitialPlayerResponse',
+        staleInfo && staleInfo.error === 'VIDEO_ID_MISMATCH', staleInfo);
 }
 
 let failed = 0;

@@ -30,21 +30,40 @@ async function getPlayerCaptionsFromPage(tabId) {
         world: 'MAIN',
         func: () => {
             try {
-                const isShorts = String((window.location && window.location.pathname) || '').startsWith('/shorts/');
+                const loc = window.location || {};
+                const pathname = String(loc.pathname || '');
+                const shortsMatch = /^\/shorts\/([^/?#]+)/.exec(pathname);
+                const isShorts = !!shortsMatch;
+                let expectedVideoId = shortsMatch ? shortsMatch[1] : '';
+                if (!expectedVideoId && loc.search) {
+                    try { expectedVideoId = new URLSearchParams(loc.search).get('v') || ''; } catch (e) { /* ignore */ }
+                }
+                const matchesVideo = (candidate) => {
+                    if (!candidate || typeof candidate !== 'object') return false;
+                    const vid = (candidate.videoDetails && candidate.videoDetails.videoId) || '';
+                    return !expectedVideoId || !vid || vid === expectedVideoId;
+                };
                 const playerIds = isShorts ? ['shorts-player', 'movie_player'] : ['movie_player', 'shorts-player'];
                 let pr = null;
+                let sawMismatch = false;
                 for (const id of playerIds) {
                     const player = document.getElementById(id);
                     if (!player || typeof player.getPlayerResponse !== 'function') continue;
                     try {
                         const value = player.getPlayerResponse();
-                        if (value && typeof value === 'object') { pr = value; break; }
+                        if (!value || typeof value !== 'object') continue;
+                        if (matchesVideo(value)) { pr = value; break; }
+                        sawMismatch = true;
                     } catch (e) { /* try the next player */ }
                 }
-                if (!pr && typeof window.ytInitialPlayerResponse === 'object') {
-                    pr = window.ytInitialPlayerResponse;
+                if (!pr && typeof window.ytInitialPlayerResponse === 'object' && window.ytInitialPlayerResponse) {
+                    if (matchesVideo(window.ytInitialPlayerResponse)) {
+                        pr = window.ytInitialPlayerResponse;
+                    } else {
+                        sawMismatch = true;
+                    }
                 }
-                if (!pr) return { error: 'NO_PLAYER_RESPONSE' };
+                if (!pr) return { error: sawMismatch ? 'VIDEO_ID_MISMATCH' : 'NO_PLAYER_RESPONSE' };
                 const trackRoot = pr.captions && pr.captions.playerCaptionsTracklistRenderer;
                 const tracks = trackRoot && Array.isArray(trackRoot.captionTracks) ? trackRoot.captionTracks : [];
                 const vd = pr.videoDetails || {};
@@ -218,10 +237,16 @@ async function waitForCaptionCapture(tabId, timeoutMs, wantedLang) {
         func: async (ms, wanted) => {
             const capture = window.__lctCaptionCapture;
             if (!capture) return { responses: [] };
+            const normalizeLang = (code) => {
+                if (!code) return '';
+                const c = String(code).trim().toLowerCase();
+                const asr = c.match(/^[a-z]+\.([a-z-]+)/);
+                return (asr ? asr[1] : c).split('-')[0];
+            };
             const matches = (url) => {
                 if (!wanted) return false;
                 const m = /[?&]lang=([^&]+)/.exec(String(url || ''));
-                return !!m && decodeURIComponent(m[1]).toLowerCase().split('-')[0] === wanted;
+                return !!m && normalizeLang(decodeURIComponent(m[1])) === wanted;
             };
             const deadline = Date.now() + ms;
             let seen = 0;
@@ -277,7 +302,13 @@ async function captureCaptionsViaPlayer(tabId, track) {
     const armed = await armCaptionCapture(tabId, track);
     if (armed.error) throw new Error(armed.error);
     try {
-        const wanted = String(track.languageCode || '').toLowerCase().split('-')[0];
+        const normalizeLang = (code) => {
+            if (!code) return '';
+            const c = String(code).trim().toLowerCase();
+            const asr = c.match(/^[a-z]+\.([a-z-]+)/);
+            return (asr ? asr[1] : c).split('-')[0];
+        };
+        const wanted = normalizeLang(track && track.languageCode);
         const responses = await waitForCaptionCapture(tabId, CAPTURE_TIMEOUT_MS, wanted);
         return (responses || []).filter(r => r && r.text && r.text.trim());
     } finally {

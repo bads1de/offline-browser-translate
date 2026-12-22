@@ -188,6 +188,7 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         sendResponse(captions.disable({ notify: false }));
                         return;
                     }
+                    if (message.mode) applyCaptionMode(message.mode);
                     sendResponse(await captions.enable(message.targetLanguage || currentTargetLanguage));
                 } catch (e) {
                     console.error('[Captions] Toggle failed:', e);
