@@ -10,7 +10,7 @@
 
 const OPTIONS_I18N = {
     en: {
-        'page.title': 'Local LLM Translator - Settings',
+        'page.title': 'Locallate - Settings',
 
         // Sidebar
         'sidebar.subtitle': 'Settings',
@@ -113,7 +113,7 @@ const OPTIONS_I18N = {
 
         // PDF section
         'pdf.sectionTitle': '📄 PDF',
-        'pdf.sectionDesc': 'Configure how online PDF links open with Local LLM Translator.',
+        'pdf.sectionDesc': 'Configure how online PDF links open with Locallate.',
         'pdf.autoRedirectTitle': 'Open online PDFs in translator viewer automatically',
         'pdf.autoRedirectDesc': 'Redirects browser-viewed online PDFs to the translator viewer automatically. Enabling this asks for permission on all websites.',
         'pdf.downloadNote': 'File downloads (Content-Disposition: attachment) are left alone when supported. On Firefox, URL matching (.pdf and arXiv /pdf/) is used.',
@@ -295,7 +295,7 @@ const OPTIONS_I18N = {
     },
 
     ja: {
-        'page.title': 'Local LLM Translator - 設定',
+        'page.title': 'Locallate - 設定',
 
         // サイドバー
         'sidebar.subtitle': '設定',
@@ -398,7 +398,7 @@ const OPTIONS_I18N = {
 
         // PDF
         'pdf.sectionTitle': '📄 PDF',
-        'pdf.sectionDesc': 'オンラインの PDF リンクを Local LLM Translator で自動で開くかどうかを設定します。',
+        'pdf.sectionDesc': 'オンラインの PDF リンクを Locallate で自動で開くかどうかを設定します。',
         'pdf.autoRedirectTitle': 'オンライン PDF を自動で翻訳ビューアで開く',
         'pdf.autoRedirectDesc': 'ブラウザーで開いたオンライン PDF を自動的に翻訳ビューアへリダイレクトします。有効化時、すべてのウェブサイトでの実行許可を求めます。',
         'pdf.downloadNote': '対応ブラウザーでは添付ダウンロード（Content-Disposition: attachment）は横取りしません。Firefox 等では URL パターン（.pdf と arXiv /pdf/）で判定します。',

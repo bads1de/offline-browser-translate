@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="assets/logo.png" width="48" valign="middle"> Local LLM Translator
+  <img src="assets/logo.png" width="48" valign="middle"> Locallate
 </h1>
 
 **🌐 [日本語版 README はこちら](README.ja.md)**
@@ -323,7 +323,7 @@ Pure vanilla JavaScript — the extension loads unpacked with no build step:
 
 Enable **"Enable debug logging"** in Options → Output Settings, then Save.
 
-To view logs, go to `about:debugging#/runtime/this-firefox`, find **Local LLM Translator**, and click **Inspect** — messages with `[Background]` prefix appear in the Console tab.
+To view logs, go to `about:debugging#/runtime/this-firefox`, find **Locallate**, and click **Inspect** — messages with `[Background]` prefix appear in the Console tab.
 
 ## License
 

@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="assets/logo.png" width="48" valign="middle"> Local LLM Translator
+  <img src="assets/logo.png" width="48" valign="middle"> Locallate
 </h1>
 
 **🌐 [English README](README.md)**
@@ -311,7 +311,7 @@ node tests/languages-test.mjs # リクエスト形式の判定とホスト権限
 
 Options（オプション）→ Output Settings で **"Enable debug logging"** を有効にして保存してください。
 
-ログを見るには、`about:debugging#/runtime/this-firefox` を開き、**Local LLM Translator** を見つけ、**Inspect** をクリックします。`[Background]` プレフィックスのメッセージが Console タブに表示されます。
+ログを見るには、`about:debugging#/runtime/this-firefox` を開き、**Locallate** を見つけ、**Inspect** をクリックします。`[Background]` プレフィックスのメッセージが Console タブに表示されます。
 
 ## ライセンス
 

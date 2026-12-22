@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Local LLM Translator",
+  "name": "Locallate",
   "version": "2.2.9",
   "description": "Privacy-focused translation using local LLMs (Ollama, LMStudio, or any OpenAI-compatible server such as llama.cpp). Your data never leaves your machine.",
   "permissions": [

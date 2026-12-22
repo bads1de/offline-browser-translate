@@ -11,7 +11,7 @@
 
 const POPUP_I18N = {
     en: {
-        'page.title': 'Local LLM Translator',
+        'page.title': 'Locallate',
 
         // Header
         'header.subtitle': 'Privacy-first translation with local LLMs',
@@ -122,7 +122,7 @@ const POPUP_I18N = {
     },
 
     ja: {
-        'page.title': 'Local LLM Translator',
+        'page.title': 'Locallate',
 
         // ヘッダー
         'header.subtitle': 'ローカル LLM によるプライバシー重視の翻訳',

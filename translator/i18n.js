@@ -11,10 +11,10 @@
 
 const TRANSLATOR_I18N = {
     en: {
-        'page.title': 'Local Translator',
+        'page.title': 'Locallate',
 
         // Header
-        'header.title': 'Local Translator',
+        'header.title': 'Locallate',
         'header.subtitle': 'Privacy-first translation with local LLMs',
         'model.badgeTitle': 'Active model',
         'model.loading': 'Loading model...',
@@ -77,10 +77,10 @@ const TRANSLATOR_I18N = {
     },
 
     ja: {
-        'page.title': 'Local Translator',
+        'page.title': 'Locallate',
 
         // ヘッダー
-        'header.title': 'Local Translator',
+        'header.title': 'Locallate',
         'header.subtitle': 'ローカル LLM によるプライバシー重視の翻訳',
         'model.badgeTitle': '使用中のモデル',
         'model.loading': 'モデルを読み込み中...',
