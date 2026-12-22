@@ -116,7 +116,6 @@ function setupEventListeners() {
             // The reset also restores uiLanguage ('auto'), so re-resolve the UI
             // language before repainting.
             setUiLanguage(resolveUiLanguage());
-            updateUiLangToggle();
             applyI18nStatic();
             applySettingsToUI();
             refreshI18nDynamic();

@@ -111,7 +111,6 @@ button:focus-visible,
 .secondary-btn:focus-visible,
 .nav-link:focus-visible,
 .lang-picker-trigger:focus-visible,
-.ui-lang-btn:focus-visible,
 .chip-remove:focus-visible,
 .glossary-row-delete:focus-visible,
 .lang-pin-btn:focus-visible,
@@ -222,38 +221,6 @@ summary:focus-visible {
 .sidebar-footer {
     padding: 14px 16px;
     border-top: 1px solid var(--border);
-}
-
-/* EN / 日本語 UI language switch (options page only) */
-.ui-lang-toggle {
-    display: flex;
-    gap: 4px;
-    padding: 3px;
-    margin-bottom: 10px;
-    background: var(--bg-tertiary);
-    border-radius: var(--radius-sm);
-}
-
-.ui-lang-btn {
-    flex: 1;
-    padding: 5px 8px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-secondary);
-    background: transparent;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-    transition: var(--transition);
-}
-
-.ui-lang-btn:hover {
-    color: var(--text-primary);
-}
-
-.ui-lang-btn.active {
-    color: var(--accent);
-    background: rgba(214, 69, 96, 0.14);
 }
 
 .privacy-note {
@@ -1480,11 +1447,6 @@ button:disabled,
         gap: 12px;
         padding: 0 16px 12px;
         border-top: none;
-    }
-
-    .ui-lang-toggle {
-        width: auto;
-        margin-bottom: 0;
     }
 
     .content {

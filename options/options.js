@@ -140,8 +140,11 @@ const elements = {
     confirmDialogMessage: document.getElementById('confirmDialogMessage'),
     confirmDialogCancel: document.getElementById('confirmDialogCancel'),
     confirmDialogConfirm: document.getElementById('confirmDialogConfirm'),
-    uiLangEn: document.getElementById('uiLangEn'),
-    uiLangJa: document.getElementById('uiLangJa'),
+    uiLanguagePickerEl: document.getElementById('uiLanguagePickerEl'),
+    uiLanguageTrigger: document.getElementById('uiLanguageTrigger'),
+    uiLanguageTriggerLabel: document.getElementById('uiLanguageTriggerLabel'),
+    uiLanguageMenu: document.getElementById('uiLanguageMenu'),
+    uiLanguageList: document.getElementById('uiLanguageList'),
     toast: document.getElementById('toast')
 };
 
@@ -353,6 +356,34 @@ const neverLanguagePicker = createSimpleSelect({
     initialValue: (sortedLanguageOptions()[0] || {}).value || '',
 });
 
+const uiLanguagePicker = createSimpleSelect({
+    els: {
+        picker: elements.uiLanguagePickerEl,
+        trigger: elements.uiLanguageTrigger,
+        label: elements.uiLanguageTriggerLabel,
+        menu: elements.uiLanguageMenu,
+        list: elements.uiLanguageList,
+    },
+    getOptions: () => [
+        { value: 'auto', label: t('uiLang.auto') },
+        { value: 'en', label: 'English' },
+        { value: 'ja', label: '日本語' },
+    ],
+    initialValue: 'auto',
+});
+
+const ALL_SIMPLE_SELECTS = [
+    providerPicker,
+    sourceLanguagePicker,
+    composeSourceLanguagePicker,
+    composeTargetLanguagePicker,
+    requestFormatPicker,
+    cacheModePicker,
+    glossaryTargetLangPicker,
+    neverLanguagePicker,
+    uiLanguagePicker,
+];
+
 function initSimpleSelects() {
     providerPicker.init();
     sourceLanguagePicker.onChange = () => {
@@ -383,6 +414,10 @@ function initSimpleSelects() {
     neverLanguagePicker.init();
     // Paint the trigger label for the default selection picked at construction time.
     neverLanguagePicker.setValue(neverLanguagePicker.getValue());
+    uiLanguagePicker.onChange = (value) => {
+        previewUiLanguage(value);
+    };
+    uiLanguagePicker.init();
 }
 
 // ============================================================================
@@ -398,35 +433,21 @@ function resolveUiLanguage() {
     return uiLanguageFromSettings(currentSettings);
 }
 
-function updateUiLangToggle() {
-    if (elements.uiLangEn) elements.uiLangEn.classList.toggle('active', uiLanguage === 'en');
-    if (elements.uiLangJa) elements.uiLangJa.classList.toggle('active', uiLanguage === 'ja');
-}
-
 function initUiLanguage() {
     setUiLanguage(resolveUiLanguage());
-    updateUiLangToggle();
-    if (elements.uiLangEn) {
-        elements.uiLangEn.addEventListener('click', () => switchUiLanguage('en'));
-    }
-    if (elements.uiLangJa) {
-        elements.uiLangJa.addEventListener('click', () => switchUiLanguage('ja'));
-    }
 }
 
 // Re-render everything options.js builds at runtime. Static HTML is covered by
 // applyI18nStatic(); these are the pieces whose text is computed in JS.
 function refreshI18nDynamic() {
     // Simple-select trigger labels come from getOptions() at call time.
-    providerPicker.setValue(providerPicker.getValue());
-    sourceLanguagePicker.setValue(sourceLanguagePicker.getValue());
-    composeSourceLanguagePicker.setValue(composeSourceLanguagePicker.getValue());
-    composeTargetLanguagePicker.setValue(composeTargetLanguagePicker.getValue());
-    requestFormatPicker.setValue(requestFormatPicker.getValue());
-    cacheModePicker.setValue(cacheModePicker.getValue());
-    glossaryTargetLangPicker.setValue(glossaryTargetLangPicker.getValue());
-    neverLanguagePicker.setValue(neverLanguagePicker.getValue());
+    for (const picker of ALL_SIMPLE_SELECTS) {
+        picker.setValue(picker.getValue());
+    }
     if (modelPicker.getValue()) modelPicker.setValue(modelPicker.getValue());
+    if (pdfOcrModelPicker && pdfOcrModelPicker.getValue()) {
+        pdfOcrModelPicker.setValue(pdfOcrModelPicker.getValue());
+    }
 
     // Format description + prompt editor hint (updateFormatDescription skips
     // the hint when the format didn't change, so set it here).
@@ -440,14 +461,18 @@ function refreshI18nDynamic() {
     renderAutoTranslateLists();
 }
 
-async function switchUiLanguage(lang) {
-    if (uiLanguage === lang) return;
-    setUiLanguage(lang);
-    currentSettings.uiLanguage = lang;
-    applyI18nStatic();
-    updateUiLangToggle();
-    refreshI18nDynamic();
-    await saveCurrentSettings();
+// Preview the newly chosen UI language immediately without auto-saving
+// unrelated unsaved edits; the Save button persists uiLanguage with the rest.
+function previewUiLanguage(settingValue) {
+    const nextSetting = (settingValue === 'en' || settingValue === 'ja') ? settingValue : 'auto';
+    currentSettings.uiLanguage = nextSetting;
+    const resolved = uiLanguageFromSettings({ uiLanguage: nextSetting });
+    if (uiLanguage !== resolved) {
+        setUiLanguage(resolved);
+        applyI18nStatic();
+        refreshI18nDynamic();
+    }
+    updateDirtyState();
 }
 
 // ============================================================================
@@ -627,6 +652,7 @@ function applySettingsToUI() {
     elements.useStructuredOutput.checked = currentSettings.useStructuredOutput;
     if (elements.plainTextFallback) elements.plainTextFallback.checked = currentSettings.plainTextFallback !== false;
     elements.showGlow.checked = currentSettings.showGlow !== false;
+    uiLanguagePicker.setValue(currentSettings.uiLanguage || 'auto');
     cacheModePicker.setValue(currentSettings.cacheMode || 'off');
     elements.debugLogging.checked = !!currentSettings.debug;
     if (elements.useGlossary) elements.useGlossary.checked = currentSettings.useGlossary !== false;
@@ -703,6 +729,7 @@ function collectSettings() {
         targetLanguage: langPicker.getValue(),
         pinnedLanguages: [...langPicker.pinned],
         requestFormat: requestFormatPicker.getValue(),
+        uiLanguage: uiLanguagePicker.getValue() || 'auto',
         maxTokensPerBatch: parseInt(elements.maxTokens.value) || 2000,
         maxItemsPerBatch: parseInt(elements.maxItems.value) || 8,
         maxConcurrentRequests: parseInt(elements.maxConcurrent?.value) || 4,

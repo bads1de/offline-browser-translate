@@ -52,11 +52,6 @@
                     </a></li>
             </ul>
             <div class="sidebar-footer">
-                <!-- UI language toggle: each option is labelled in its own language -->
-                <div class="ui-lang-toggle" role="group" aria-label="UI language / 言語">
-                    <button type="button" id="uiLangEn" class="ui-lang-btn">English</button>
-                    <button type="button" id="uiLangJa" class="ui-lang-btn">日本語</button>
-                </div>
                 <p class="privacy-note" data-i18n="sidebar.privacy">🔒 Your data never leaves your machine</p>
             </div>
         </nav>
@@ -211,6 +206,25 @@
                                 </div>
                             </div>
                             <p id="formatDescription" class="hint format-description"></p>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="uiLanguageTrigger" data-i18n="uiLang.label">Interface Language</label>
+                            <div class="lang-picker simple-select" id="uiLanguagePickerEl">
+                                <button type="button" id="uiLanguageTrigger" class="lang-picker-trigger"
+                                    aria-haspopup="listbox" aria-expanded="false">
+                                    <span id="uiLanguageTriggerLabel" class="lang-picker-label">Auto (browser language)</span>
+                                    <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
+                                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                        stroke-linejoin="round" aria-hidden="true">
+                                        <polyline points="6 9 12 15 18 9"></polyline>
+                                    </svg>
+                                </button>
+                                <div id="uiLanguageMenu" class="lang-picker-menu" hidden>
+                                    <ul id="uiLanguageList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
+                                </div>
+                            </div>
+                            <p class="hint" data-i18n="uiLang.hint">Applies to the settings, popup, and translator pages.</p>
                         </div>
 
                         <!-- Prompt Editor -->
