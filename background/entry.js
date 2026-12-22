@@ -43,5 +43,5 @@ if (typeof importScripts === 'function') {
 
 // Initialize settings on startup
 LctBgSettings.loadSettings().then(() => {
-    console.log('[Background] Local LLM Translator background script loaded');
+    console.log('[Background] Locallate background script loaded');
 });

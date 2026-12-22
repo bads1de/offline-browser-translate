@@ -47,8 +47,11 @@
                 <li><a href="#section-cache" class="nav-link" data-section="section-cache">
                         <span class="nav-icon" aria-hidden="true">💾</span> <span data-i18n="nav.cache">Cache</span>
                     </a></li>
-                <li><a href="#section-experimental" class="nav-link" data-section="section-experimental">
-                        <span class="nav-icon" aria-hidden="true">🧪</span> <span data-i18n="nav.experimental">Experimental</span>
+                <li><a href="#section-glossary" class="nav-link" data-section="section-glossary">
+                        <span class="nav-icon" aria-hidden="true">📖</span> <span data-i18n="nav.glossary">Glossary</span>
+                    </a></li>
+                <li><a href="#section-advanced" class="nav-link" data-section="section-advanced">
+                        <span class="nav-icon" aria-hidden="true">🛠️</span> <span data-i18n="nav.advanced">Advanced</span>
                     </a></li>
             </ul>
             <div class="sidebar-footer">
@@ -701,25 +704,16 @@
                     </div>
                 </section>
 
-                <!-- Experimental Features -->
-                <section class="settings-section" id="section-experimental">
+                <!-- Glossary -->
+                <section class="settings-section" id="section-glossary">
                     <div class="section-header">
-                        <h2 data-i18n="experimental.sectionTitle">🧪 Experimental</h2>
-                        <p class="section-description" data-i18n="experimental.sectionDesc">These are experimental features and might not fully work.</p>
+                        <h2 data-i18n="glossary.title">📖 Glossary</h2>
+                        <p class="section-description" data-i18n="glossary.desc">
+                            Force consistent translations for specific terms. Whole-segment matches skip the model
+                            entirely; partial matches are added as hints. Only matching terms are sent per request,
+                            so a large dictionary is fine.
+                        </p>
                     </div>
-
-                    <!-- Glossary: folded in here rather than given its own sidebar item since
-                     it's an experimental feature; collapses to just the toggle when off. -->
-                    <div class="subsection">
-                        <div class="subsection-header">
-                            <h3><span data-i18n="glossary.title">📖 Glossary</span> <span class="hint-inline"
-                                    data-i18n="glossary.experimental">(experimental)</span></h3>
-                            <p class="section-description" data-i18n="glossary.desc">
-                                Force consistent translations for specific terms. Whole-segment matches skip the model
-                                entirely; partial matches are added as hints. Only matching terms are sent per request,
-                                so a large dictionary is fine.
-                            </p>
-                        </div>
 
                         <div class="toggle-row glossary-enable-row">
                             <label class="switch">
@@ -824,6 +818,13 @@
                                 </p>
                             </details>
                         </div>
+                </section>
+
+                <!-- Advanced -->
+                <section class="settings-section" id="section-advanced">
+                    <div class="section-header">
+                        <h2 data-i18n="advanced.sectionTitle">🛠️ Advanced</h2>
+                        <p class="section-description" data-i18n="advanced.sectionDesc">Diagnostics and model-specific setup helpers.</p>
                     </div>
 
                     <!-- Debug logging: kept down here at the bottom, out of the way. -->

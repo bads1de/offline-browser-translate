@@ -23,7 +23,8 @@ const OPTIONS_I18N = {
         'nav.performance': 'Performance',
         'nav.output': 'Output',
         'nav.cache': 'Cache',
-        'nav.experimental': 'Experimental',
+        'nav.glossary': 'Glossary',
+        'nav.advanced': 'Advanced',
 
         // Provider section
         'provider.sectionTitle': '🔌 Provider Configuration',
@@ -167,12 +168,12 @@ const OPTIONS_I18N = {
         'cache.cleared': 'Translation cache cleared',
         'cache.clearFailed': 'Failed to clear cache',
 
-        // Experimental section
-        'experimental.sectionTitle': '🧪 Experimental',
-        'experimental.sectionDesc': 'These are experimental features and might not fully work.',
+        // Glossary section
         'glossary.title': '📖 Glossary',
-        'glossary.experimental': '(experimental)',
         'glossary.desc': 'Force consistent translations for specific terms. Whole-segment matches skip the model entirely; partial matches are added as hints. Only matching terms are sent per request, so a large dictionary is fine.',
+        // Advanced section
+        'advanced.sectionTitle': '🛠️ Advanced',
+        'advanced.sectionDesc': 'Diagnostics and model-specific setup helpers.',
         'glossary.enable': 'Enable glossary',
         'glossary.import': '⬆️ Import TSV',
         'glossary.importTitle': 'Import from TSV file',
@@ -308,7 +309,8 @@ const OPTIONS_I18N = {
         'nav.performance': 'パフォーマンス',
         'nav.output': '出力',
         'nav.cache': 'キャッシュ',
-        'nav.experimental': '実験的機能',
+        'nav.glossary': '用語集',
+        'nav.advanced': '詳細設定',
 
         // プロバイダー
         'provider.sectionTitle': '🔌 プロバイダーの設定',
@@ -452,12 +454,12 @@ const OPTIONS_I18N = {
         'cache.cleared': '翻訳キャッシュを消去しました',
         'cache.clearFailed': 'キャッシュの消去に失敗しました',
 
-        // 実験的機能
-        'experimental.sectionTitle': '🧪 実験的機能',
-        'experimental.sectionDesc': 'これらは実験的な機能で、完全に動作しない場合があります。',
+        // 用語集
         'glossary.title': '📖 用語集',
-        'glossary.experimental': '（実験的）',
         'glossary.desc': '特定の用語の翻訳を統一します。セグメント全体が一致する場合はモデルを経由せず、部分一致はヒントとして追加されます。リクエストごとに一致した用語のみ送信されるため、大きな辞書でも問題ありません。',
+        // 詳細設定
+        'advanced.sectionTitle': '🛠️ 詳細設定',
+        'advanced.sectionDesc': 'トラブルシューティングやモデル別の設定補助です。',
         'glossary.enable': '用語集を有効化',
         'glossary.import': '⬆️ TSV をインポート',
         'glossary.importTitle': 'TSV ファイルからインポート',

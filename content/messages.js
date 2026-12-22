@@ -215,5 +215,5 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
 });
 
-console.log('Local LLM Translator content script loaded');
+console.log('Locallate content script loaded');
 

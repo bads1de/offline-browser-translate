@@ -89,7 +89,7 @@ check('skip link precedes the layout', html.indexOf('class="skip-link"') !== -1
 check('main content is a focusable skip target', /<main[^>]*id="content-main"[^>]*tabindex="-1"/.test(html));
 check('toast is a polite live region', /<div id="toast"[^>]*role="status"[^>]*aria-live="polite"/.test(html));
 check('navigation icons are decorative', !/<span class="nav-icon">/.test(html)
-    && (html.match(/<span class="nav-icon" aria-hidden="true">/g) || []).length === 9);
+    && (html.match(/<span class="nav-icon" aria-hidden="true">/g) || []).length === 10);
 
 const ids = new Set();
 const duplicateIds = [];
