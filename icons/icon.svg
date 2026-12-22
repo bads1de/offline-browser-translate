@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Locallate">
+  <!-- Rounded obsidian tile -->
+  <rect x="8" y="8" width="496" height="496" rx="108" fill="#12121A" stroke="#262636" stroke-width="6"/>
+
+  <!-- Upper-left slab (off-white): diagonal-cut vertical stem of L -->
+  <polygon fill="#F2EDEE" points="
+    170,174
+    236,108
+    236,262
+    318,196
+    170,344
+  "/>
+
+  <!-- Lower-right slab (crimson): diagonal-cut base of L -->
+  <polygon fill="#D64560" points="
+    134,404
+    324,214
+    236,314
+    236,336
+    386,336
+    318,404
+  "/>
+</svg>
