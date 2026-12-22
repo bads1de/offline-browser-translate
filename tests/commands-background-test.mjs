@@ -50,7 +50,7 @@ function boot({ respond, detectLanguage = 'en', hasCommands = true } = {}) {
             getURL: rel => rel,
             sendMessage: async () => ({})
         },
-        contextMenus: { onClicked: on('menu'), create: () => {}, removeAll: () => {} },
+        contextMenus: { onClicked: on('menu'), create: () => {}, removeAll: (cb) => { if (cb) cb(); } },
         tabs: {
             query: async () => [{ id: 7, url: 'https://example.com/a' }],
             sendMessage: async (tabId, message) => {

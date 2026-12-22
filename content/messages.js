@@ -41,6 +41,11 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
             break;
         }
 
+        case 'TRANSLATE_IMAGE':
+            startImageTranslation(message);
+            sendResponse({ started: true });
+            break;
+
         case 'SHOW_TOAST':
             showToast(message.message, !!message.isError);
             sendResponse({ ok: true });

@@ -1,6 +1,7 @@
 /**
  * Options page: all-sites permission toggles (floating button, auto-translate,
- * compose translation) and the auto-translate never-lists.
+ * compose translation, image translation, PDF auto-redirect) and the
+ * auto-translate never-lists.
  *
  * A classic script loaded after options.js; it adds its own DOMContentLoaded
  * listeners on top of the page's init().
@@ -28,7 +29,8 @@ async function applyAllSitesFeature(settingKey, enabled) {
 
     // Only hand the permission back when nothing else is still using it.
     if (!enabled && !currentSettings.floatingButton && !currentSettings.autoTranslatePages
-        && !currentSettings.composeTranslationEnabled && !currentSettings.pdfAutoRedirect) {
+        && !currentSettings.composeTranslationEnabled && !currentSettings.pdfAutoRedirect
+        && !currentSettings.imageTranslationEnabled) {
         try {
             await browserAPI.permissions.remove({ origins: ['<all_urls>'] });
         } catch (e) {
@@ -182,7 +184,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 elements.pdfAutoRedirect.checked = false;
                 updateDirtyState();
                 if (!currentSettings.floatingButton && !currentSettings.autoTranslatePages
-                    && !currentSettings.composeTranslationEnabled) {
+                    && !currentSettings.composeTranslationEnabled && !currentSettings.imageTranslationEnabled) {
                     try { await browserAPI.permissions.remove({ origins: ['<all_urls>'] }); } catch (_) {}
                 }
                 showToast(t('toast.pdfRedirectFailed'), 'error');
@@ -190,7 +192,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             if (!enabled && !currentSettings.floatingButton && !currentSettings.autoTranslatePages
-                && !currentSettings.composeTranslationEnabled) {
+                && !currentSettings.composeTranslationEnabled && !currentSettings.imageTranslationEnabled) {
                 try {
                     await browserAPI.permissions.remove({ origins: ['<all_urls>'] });
                 } catch (err) {
@@ -205,6 +207,23 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 showToast(t('toast.pdfRedirectEnabled'));
             }
+        });
+    }
+
+    if (elements.imageTranslationEnabled) {
+        elements.imageTranslationEnabled.addEventListener('change', async (e) => {
+            const enabled = e.target.checked;
+            const ok = await applyAllSitesFeature('imageTranslationEnabled', enabled);
+            if (!ok) {
+                elements.imageTranslationEnabled.checked = false;
+                updateDirtyState();
+                showToast(t('toast.imageDenied'), 'error');
+                return;
+            }
+            if (typeof updatePdfOcrVisibility === 'function') updatePdfOcrVisibility();
+            showToast(enabled
+                ? t('toast.imageEnabled')
+                : t('toast.imageDisabled'));
         });
     }
 

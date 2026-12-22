@@ -113,7 +113,7 @@ check('every aria-labelledby / aria-describedby / label-for points at a real id'
 
 const toggleIds = [
     'autoTranslatePages', 'floatingButton', 'mailBannerEnabled', 'composeTranslationEnabled',
-    'pdfAutoRedirect', 'pdfOcrEnabled', 'useStructuredOutput', 'plainTextFallback',
+    'pdfAutoRedirect', 'pdfOcrEnabled', 'imageTranslationEnabled', 'useStructuredOutput', 'plainTextFallback',
     'showGlow', 'useGlossary', 'debugLogging'
 ];
 const unlabeled = toggleIds.filter(id => {

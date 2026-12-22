@@ -35,6 +35,7 @@ if (typeof importScripts === 'function') {
         '/background/captions-bridge.js',
         '/background/pdf-bridge.js',
         '/background/pdf-redirect.js',
+        '/background/image-bridge.js',
         '/background/messages.js',
         '/background/lifecycle.js'
     );

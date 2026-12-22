@@ -31,7 +31,7 @@ function boot({ fetchImpl, savePdfImpl } = {}) {
                 menus.push(props);
                 if (cb) cb();
             },
-            removeAll: () => {}
+            removeAll: (cb) => { if (cb) cb(); }
         },
         tabs: {
             query: async () => [],

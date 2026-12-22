@@ -11,8 +11,9 @@
     const { browserAPI, debugLog } = root.LctBgCore;
     const { getSettings, saveSettings } = root.LctBgSettings;
     const { autoDetectAndSelectModel } = root.LctBgProviders;
-    const { CONTENT_SCRIPTS, syncContentScriptRegistration, translatePageInTab,
-        translateSelectionInTab, toggleTranslationInTab, translateComposeInTab } = root.LctBgContent;
+    const { CONTENT_SCRIPTS, syncContentScriptRegistration, sendToContent, translatePageInTab,
+        translateSelectionInTab, translateImageInTab, toggleTranslationInTab,
+        translateComposeInTab } = root.LctBgContent;
     const { PDF_DOCUMENT_URL_PATTERNS, openPdfInViewer } = root.LctBgPdf;
 
 async function syncPdfRedirectSafe() {
@@ -26,7 +27,38 @@ async function syncPdfRedirectSafe() {
     }
 }
 
-function ensureContextMenus() {
+// Serialize context-menu rebuilds so concurrent startup/settings/permission
+// triggers cannot interleave removeAll() and create().
+let menuSyncChain = Promise.resolve();
+
+// Rebuild the whole menu: the image item is only present while image
+// translation is enabled, and removeAll is the only cross-browser way to drop
+// an item when the setting is turned off again.
+function ensureContextMenus(settings) {
+    const run = async () => {
+        let effective = settings;
+        if (!effective) {
+            try { effective = await getSettings(); } catch (e) { effective = null; }
+        }
+        await new Promise(resolve => {
+            try {
+                if (typeof browserAPI.contextMenus.removeAll === 'function') {
+                    browserAPI.contextMenus.removeAll(() => resolve());
+                } else {
+                    resolve();
+                }
+            } catch (e) {
+                resolve();
+            }
+        });
+        createContextMenus(effective);
+    };
+    menuSyncChain = menuSyncChain.then(run, run);
+    return menuSyncChain;
+}
+
+function createContextMenus(settings) {
+
     browserAPI.contextMenus.create({
         id: "translate-page",
         title: "Translate Page",
@@ -52,6 +84,14 @@ function ensureContextMenus() {
         contexts: ["page", "frame"],
         documentUrlPatterns: PDF_DOCUMENT_URL_PATTERNS
     }, () => { if (browserAPI.runtime.lastError) {} });
+
+    if (settings && settings.imageTranslationEnabled) {
+        browserAPI.contextMenus.create({
+            id: "translate-image",
+            title: "Translate this image",
+            contexts: ["image"]
+        }, () => { if (browserAPI.runtime.lastError) {} });
+    }
 }
 
 // On browser startup, wipe the translation cache if the user chose the
@@ -59,14 +99,15 @@ function ensureContextMenus() {
 // profile launches but not on extension reload/update, so within-session
 // worker restarts don't lose the cache — only a real browser restart does.
 browserAPI.runtime.onStartup.addListener(async () => {
-    ensureContextMenus();
     try {
         const settings = await getSettings();
+        await ensureContextMenus(settings);
         if (settings.cacheMode === 'session' && typeof cacheClear === 'function') {
             await cacheClear();
         }
     } catch (e) {
         // Best-effort; a failed clear just leaves the previous session's cache.
+        await ensureContextMenus();
     }
     await syncPdfRedirectSafe();
 });
@@ -75,10 +116,10 @@ browserAPI.runtime.onStartup.addListener(async () => {
 // ============================================================================
 
 browserAPI.runtime.onInstalled.addListener(async () => {
-    ensureContextMenus();
-
     // Auto-detect and select a model on fresh install (when none is configured yet)
     await autoDetectAndSelectModel();
+
+    await ensureContextMenus();
 
     // Re-register content script auto-injection if a feature still needs it.
     // registerContentScripts() registrations are cleared on extension update/reinstall.
@@ -93,13 +134,23 @@ if (browserAPI.permissions && browserAPI.permissions.onRemoved
         if (!origins.includes('<all_urls>')) return;
         try {
             const settings = await getSettings();
-            if (settings && settings.pdfAutoRedirect && typeof saveSettings === 'function') {
-                await saveSettings({ pdfAutoRedirect: false });
+            if (settings) {
+                const patch = {};
+                if (settings.pdfAutoRedirect) patch.pdfAutoRedirect = false;
+                if (settings.imageTranslationEnabled) patch.imageTranslationEnabled = false;
+                if (Object.keys(patch).length && typeof saveSettings === 'function') {
+                    await saveSettings(patch);
+                }
             }
         } catch (e) {
-            debugLog('[Background] Failed to reset pdfAutoRedirect on permission removal:', e);
+            debugLog('[Background] Failed to reset settings on permission removal:', e);
         }
         await syncPdfRedirectSafe();
+        try {
+            await ensureContextMenus();
+        } catch (e) {
+            debugLog('[Background] Context menu sync failed after permission removal:', e);
+        }
     });
 }
 
@@ -158,6 +209,47 @@ browserAPI.contextMenus.onClicked.addListener(async (info, tab) => {
         } catch (e) {
             console.error('[Background] Context menu PDF translation failed:', e);
         }
+    } else if (info.menuItemId === "translate-image") {
+        if (!tab || !tab.id) return;
+
+        try {
+            const settings = await getSettings();
+            if (!settings.imageTranslationEnabled) return;
+            const srcUrl = typeof info.srcUrl === 'string' ? info.srcUrl : '';
+            if (!srcUrl) return;
+            const frameId = typeof info.frameId === 'number' ? info.frameId : undefined;
+            const sendOptions = typeof frameId === 'number' ? { frameId } : {};
+
+            if (!settings.pdfOcrModel) {
+                const isJa = String((typeof navigator !== 'undefined' && navigator.language) || '')
+                    .toLowerCase().startsWith('ja');
+                await sendToContent(tab.id, {
+                    type: 'SHOW_TOAST',
+                    message: isJa
+                        ? '先にオプションの PDF セクションで OCR モデルを設定してください'
+                        : 'Set an OCR model in Options (PDF section) to translate images',
+                    isError: true
+                }, sendOptions);
+                return;
+            }
+
+            // Prefetch in the background with the <all_urls> grant so CDN images
+            // work. Failure is not fatal: the content script retries the fetch
+            // (blob: URLs only resolve in the page) or shows a toast.
+            let imageDataUrl = '';
+            try {
+                const bridge = root.LctBgImage;
+                if (bridge && typeof bridge.fetchImageDataUrl === 'function') {
+                    imageDataUrl = (await bridge.fetchImageDataUrl(srcUrl)) || '';
+                }
+            } catch (e) {
+                debugLog('[Background] Image prefetch failed; content script will retry:', e);
+            }
+
+            await translateImageInTab(tab.id, { srcUrl, imageDataUrl, frameId });
+        } catch (e) {
+            console.error('[Background] Context menu image translation failed:', e);
+        }
     }
 });
 
@@ -205,4 +297,6 @@ if (browserAPI.commands && browserAPI.commands.onCommand) {
         }
     });
 }
+
+    root.LctBgLifecycle = { ensureContextMenus };
 })(typeof self !== 'undefined' ? self : globalThis);

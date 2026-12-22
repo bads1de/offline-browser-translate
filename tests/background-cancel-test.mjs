@@ -56,7 +56,7 @@ const browserAPI = {
         getURL: rel => rel,
         sendMessage: async () => ({})
     },
-    contextMenus: { onClicked: on('menu'), create: () => {}, removeAll: () => {} },
+    contextMenus: { onClicked: on('menu'), create: () => {}, removeAll: (cb) => { if (cb) cb(); } },
     tabs: {
         query: async () => [],
         sendMessage: async () => ({})

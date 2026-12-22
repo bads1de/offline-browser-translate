@@ -17,6 +17,7 @@ A privacy-focused browser extension that translates web pages using local LLMs �
 - ⚡ **Translation Cache** - Optional: translate identical text once and reuse it (great for forums). Off by default; stored locally with a session-only or persistent mode
 - 📖 **Glossary** - Force consistent translations for proper nouns and UI labels via a user-supplied dictionary
 - 🚀 **Auto-Translate** - Optional: translate foreign-language pages the moment they load, with per-language and per-site exclusions
+- 🖼️ **Image Translation (right-click)** - Right-click an image to OCR it and overlay the translation on the page
 
 ## Requirements
 
@@ -299,6 +300,17 @@ Read papers and technical PDFs in your language, on-device. PDF text is sent onl
 - **Note**: selectable-text export with embedded CJK fonts is a possible future enhancement
 
 See [docs/pdf-translation-requirements.md](docs/pdf-translation-requirements.md) for the full spec and the phase plan.
+
+## Image translation (right-click)
+
+Right-click an image on a page (diagrams, screenshots, slides, etc.) and translate it in place. The image is sent only to your local LLM server — nowhere else.
+
+- **Usage**: enable **Translate images from the right-click menu** in Options → PDF and pick an OCR model. Right-click an image and choose **Translate this image**. Enabling the feature asks for permission on all websites
+- **Display**: with a positioned OCR profile (`paddle-spotting`, `dots-json`, etc.) the translation is overlaid on the image. Without positions, or when the image element cannot be located, a bilingual panel with the OCR text and translation appears next to the image
+- **How it works**: the image is downscaled to the max-edge limit, OCR'd by the vision model on your local server, and translated through the existing TRANSLATE pipeline. It shares the scanned-PDF OCR settings (model, profile, max edge)
+- **Note**: OCR results are not cached (translated text follows the existing translation-cache setting). CSS background images fall back to the bilingual panel
+
+See [docs/image-translation-requirements.md](docs/image-translation-requirements.md) for the full spec.
 
 ## Development
 

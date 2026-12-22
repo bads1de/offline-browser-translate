@@ -105,7 +105,8 @@ function setupEventListeners() {
             await browserAPI.runtime.sendMessage({ type: 'SYNC_CONTENT_SCRIPT' });
             await browserAPI.runtime.sendMessage({ type: 'SYNC_PDF_REDIRECT' });
             if (!currentSettings.floatingButton && !currentSettings.autoTranslatePages
-                && !currentSettings.composeTranslationEnabled && !currentSettings.pdfAutoRedirect) {
+                && !currentSettings.composeTranslationEnabled && !currentSettings.pdfAutoRedirect
+                && !currentSettings.imageTranslationEnabled) {
                 try {
                     await browserAPI.permissions.remove({ origins: ['<all_urls>'] });
                 } catch (e) {

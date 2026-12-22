@@ -869,7 +869,7 @@ function bootBg({ sendMessageImpl, executeScriptImpl, registerImpl, updateImpl, 
         contextMenus: {
             onClicked: on('menu'),
             create: () => {},
-            removeAll: () => {}
+            removeAll: (cb) => { if (cb) cb(); }
         },
         tabs: {
             query: async () => [{ id: 7, url: 'https://example.com/a' }],

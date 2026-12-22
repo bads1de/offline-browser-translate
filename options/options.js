@@ -109,6 +109,7 @@ const elements = {
     composeTargetLanguageList: document.getElementById('composeTargetLanguageList'),
     pdfAutoRedirect: document.getElementById('pdfAutoRedirect'),
     pdfOcrEnabled: document.getElementById('pdfOcrEnabled'),
+    imageTranslationEnabled: document.getElementById('imageTranslationEnabled'),
     pdfOcrOptions: document.getElementById('pdfOcrOptions'),
     pdfOcrModelPickerEl: document.getElementById('pdfOcrModelPickerEl'),
     pdfOcrModelTrigger: document.getElementById('pdfOcrModelTrigger'),
@@ -645,6 +646,7 @@ function applySettingsToUI() {
         elements.pdfAutoRedirect.checked = !!currentSettings.pdfAutoRedirect;
     }
     if (elements.pdfOcrEnabled) elements.pdfOcrEnabled.checked = !!currentSettings.pdfOcrEnabled;
+    if (elements.imageTranslationEnabled) elements.imageTranslationEnabled.checked = !!currentSettings.imageTranslationEnabled;
     updatePdfOcrVisibility();
     if (pdfOcrModelPicker) pdfOcrModelPicker.setValue(currentSettings.pdfOcrModel || '');
     if (elements.pdfOcrProfile) elements.pdfOcrProfile.value = currentSettings.pdfOcrProfile || 'auto';
@@ -679,7 +681,9 @@ function updateComposeVisibility() {
 // same progressive disclosure used by compose translation and the glossary.
 function updatePdfOcrVisibility() {
     if (elements.pdfOcrOptions && elements.pdfOcrEnabled) {
-        elements.pdfOcrOptions.hidden = !elements.pdfOcrEnabled.checked;
+        const enabled = elements.pdfOcrEnabled.checked
+            || !!(elements.imageTranslationEnabled && elements.imageTranslationEnabled.checked);
+        elements.pdfOcrOptions.hidden = !enabled;
     }
 }
 
@@ -715,6 +719,7 @@ function collectSettings() {
         composeTargetLanguage: composeTargetLanguagePicker.getValue(),
         pdfAutoRedirect: elements.pdfAutoRedirect ? elements.pdfAutoRedirect.checked : false,
         pdfOcrEnabled: elements.pdfOcrEnabled ? elements.pdfOcrEnabled.checked : false,
+        imageTranslationEnabled: elements.imageTranslationEnabled ? elements.imageTranslationEnabled.checked : false,
         pdfOcrModel: pdfOcrModelPicker ? (pdfOcrModelPicker.getValue() || '') : '',
         pdfOcrProfile: elements.pdfOcrProfile ? elements.pdfOcrProfile.value : 'auto',
         pdfOcrMaxEdge: elements.pdfOcrMaxEdge

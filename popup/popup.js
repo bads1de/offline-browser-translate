@@ -15,6 +15,8 @@ const settingsClient = SettingsClient.createSettingsClient(browserAPI);
 // Injected in this order; must match background/content-injection.js CONTENT_SCRIPTS.
 const CONTENT_SCRIPTS = [
     '/translate-client.js',
+    '/hash.js',
+    '/pdf/ocr.js',
     '/compose/policy.js',
     '/compose/session.js',
     '/compose/split.js',
@@ -28,6 +30,7 @@ const CONTENT_SCRIPTS = [
     '/content/page.js',
     '/content/messages.js',
     '/content/selection.js',
+    '/content/image.js',
     '/content/captions.js',
     '/content/startup.js',
     '/captions/parser.js',

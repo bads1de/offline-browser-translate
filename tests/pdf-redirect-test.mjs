@@ -39,7 +39,7 @@ function boot({
         contextMenus: {
             onClicked: on('menu'),
             create: (props, cb) => { if (cb) cb(); },
-            removeAll: () => {}
+            removeAll: (cb) => { if (cb) cb(); }
         },
         tabs: {
             query: async () => [],

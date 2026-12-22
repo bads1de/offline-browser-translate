@@ -69,7 +69,11 @@ const DEFAULT_SETTINGS = {
     pdfOcrProfile: 'auto', // 'auto' infers from the model id; or 'paddle-ocr' | 'paddle-spotting' | 'dots-json' | 'glm-json' | 'generic'
     pdfOcrMaxEdge: 'auto', // 'auto' fits the image to the server context length; or a number (800-2400)
     pdfOcrMaxTokens: 4096,
-    pdfAutoRedirect: false
+    pdfAutoRedirect: false,
+    // Right-click "Translate this image": OCRs the image with the same local
+    // vision model as scanned PDFs and overlays the translation on the page.
+    // Requires <all_urls> permission (shared with the other all-sites features).
+    imageTranslationEnabled: false
 };
 
 // Export for the other classic scripts. The background worker shares this

@@ -30,6 +30,8 @@ const backgroundScripts = scriptsFrom(readBackgroundSources());
 const popupScripts = scriptsFrom(read('popup/popup.js')).map(file => file.replace(/^\//, ''));
 const expected = [
     'translate-client.js',
+    'hash.js',
+    'pdf/ocr.js',
     'compose/policy.js',
     'compose/session.js',
     'compose/split.js',
@@ -43,6 +45,7 @@ const expected = [
     'content/page.js',
     'content/messages.js',
     'content/selection.js',
+    'content/image.js',
     'content/captions.js',
     'content/startup.js',
     'captions/parser.js',

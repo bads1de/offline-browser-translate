@@ -8,7 +8,7 @@
 (function (root) {
     'use strict';
     if (root.LctBgMessages) return;
-    const { browserAPI, makePartialReporter } = root.LctBgCore;
+    const { browserAPI, debugLog, makePartialReporter } = root.LctBgCore;
     const { getSettings, saveSettings } = root.LctBgSettings;
     const { detectProviders, listModels, detectModelProvider, getModelContextLength, getLMStudioModelState,
         autoDetectAndSelectModel } = root.LctBgProviders;
@@ -60,6 +60,16 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     // Register or unregister based on the *current* settings, so
                     // callers only have to save their setting and ask for a sync.
                     const registered = await syncContentScriptRegistration();
+                    // Context menu items also depend on settings (image
+                    // translation), so rebuild them alongside the registration.
+                    const lifecycle = root.LctBgLifecycle;
+                    if (lifecycle && typeof lifecycle.ensureContextMenus === 'function') {
+                        try {
+                            await lifecycle.ensureContextMenus(settings);
+                        } catch (e) {
+                            debugLog('[Background] Context menu sync failed:', e);
+                        }
+                    }
                     sendResponse({ ok: true, registered });
                     break;
                 }

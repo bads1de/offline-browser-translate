@@ -467,6 +467,23 @@
                         </div>
                     </div>
 
+                    <div class="toggle-card" style="margin-top:16px">
+                        <div class="toggle-card-header">
+                            <div>
+                                <div class="toggle-card-title" id="imageTranslationEnabledTitle" data-i18n="pdf.imageTranslationTitle">Translate images from the right-click menu</div>
+                                <div class="toggle-card-desc" id="imageTranslationEnabledDesc" data-i18n="pdf.imageTranslationDesc">
+                                    Right-click an image and choose "Translate this image". It reuses the OCR model
+                                    below; enabling this asks for permission on all websites.
+                                </div>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" id="imageTranslationEnabled"
+                                    aria-labelledby="imageTranslationEnabledTitle" aria-describedby="imageTranslationEnabledDesc">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+
                     <div id="pdfOcrOptions" hidden>
                         <div class="form-grid pdf-ocr-grid">
                         <div class="form-group">

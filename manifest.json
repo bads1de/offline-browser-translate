@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Local LLM Translator",
-  "version": "2.2.8",
+  "version": "2.2.9",
   "description": "Privacy-focused translation using local LLMs (Ollama, LMStudio, or any OpenAI-compatible server such as llama.cpp). Your data never leaves your machine.",
   "permissions": [
     "activeTab",
@@ -66,6 +66,7 @@
       "background/captions-bridge.js",
       "background/pdf-bridge.js",
       "background/pdf-redirect.js",
+      "background/image-bridge.js",
       "background/messages.js",
       "background/lifecycle.js",
       "background/entry.js"

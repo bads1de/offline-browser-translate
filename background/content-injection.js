@@ -28,6 +28,8 @@ const CONTENT_SCRIPT_ID = 'llm-translator-content';
 // in this order. Caption modules attach to window and are wired at the end.
 const CONTENT_SCRIPTS = [
     'translate-client.js',
+    'hash.js',
+    'pdf/ocr.js',
     'compose/policy.js',
     'compose/session.js',
     'compose/split.js',
@@ -41,6 +43,7 @@ const CONTENT_SCRIPTS = [
     'content/page.js',
     'content/messages.js',
     'content/selection.js',
+    'content/image.js',
     'content/captions.js',
     'content/startup.js',
     'captions/parser.js',
@@ -266,8 +269,26 @@ async function translateSelectionInTab(tabId, options = {}) {
     return res;
 }
 
+// Right-click "Translate this image": hand the image (prefetched by the
+// background when possible) to the content script, which OCRs it and overlays
+// the translation on the page. Keep 'auto' as-is instead of calling
+// resolveSourceLanguage(): images frequently contain text in a different
+// language than the host page's <html lang>.
+async function translateImageInTab(tabId, options = {}) {
+    const settings = await getSettings();
+    const hasExplicitFrame = typeof options.frameId === 'number';
+    const srcUrl = typeof options.srcUrl === 'string' ? options.srcUrl : '';
+    return sendToContent(tabId, {
+        type: 'TRANSLATE_IMAGE',
+        srcUrl,
+        imageDataUrl: typeof options.imageDataUrl === 'string' ? options.imageDataUrl : '',
+        targetLanguage: settings.targetLanguage,
+        sourceLanguage: settings.sourceLanguage || 'auto'
+    }, hasExplicitFrame ? { frameId: options.frameId } : {});
+}
+
 // Alt+B: translated <-> original. With nothing translated and no cache there is
-// nothing to switch back to, so start a run instead of doing nothing.
+// nothing to switch back to; start a run instead of doing nothing.
 async function toggleTranslationInTab(tabId) {
     const response = await sendToContent(tabId, { type: 'TOGGLE_TRANSLATION' });
     if (response && response.showing === 'original' && !response.hasCache) {
@@ -292,6 +313,7 @@ async function translateComposeInTab(tabId) {
         resolveSourceLanguage,
         translatePageInTab,
         translateSelectionInTab,
+        translateImageInTab,
         toggleTranslationInTab,
         translateComposeInTab
     };
