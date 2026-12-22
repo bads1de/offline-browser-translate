@@ -105,9 +105,9 @@ class FakeElement {
     get shadowRoot() { return this._shadow; }
     closest(selector) {
         let node = this;
-        const wanted = String(selector).split(',').map(s => s.trim().toUpperCase());
+        const parts = String(selector).split(',').map((s) => s.trim()).filter(Boolean);
         while (node) {
-            if (node.tagName && wanted.includes(node.tagName)) return node;
+            if (node.nodeType === 1 && parts.some((part) => node.matches(part))) return node;
             node = node.parentElement;
         }
         return null;
@@ -168,6 +168,7 @@ function matchSimple(el, simple) {
     if (attrMatch) {
         const [, name, value] = attrMatch;
         const actual = name === 'class' ? el.className : el.getAttribute(name);
+        if (actual === null) return false;
         if (value !== undefined && actual !== value) return false;
         simple = simple.replace(attrMatch[0], '') || '*';
     }
@@ -351,6 +352,65 @@ const JA_BODY = 'こんにちは、ご連絡ありがとうございます。明
     h.addGmailBody('XJ-4021 QPRT-8842 ZXQ-1190 VWK-5520 '.repeat(4));
     session.scan();
     check('no banner for undetectable text', h.getBannerHost() === null);
+}
+
+// ---------------------------------------------------------------------------
+// Gmail inbox list isolation & nested-body deduplication
+// ---------------------------------------------------------------------------
+
+{
+    const h = createHarness();
+    await h.flush();
+    const session = h.context.LctMailSession;
+
+    // Simulate Gmail inbox list rows inside [role="main"] (no opened div.a3s).
+    const grid = h.document.createElement('table');
+    grid.setAttribute('role', 'grid');
+    const row = h.document.createElement('tr');
+    row.className = 'zA';
+    row.setAttribute('role', 'row');
+    const cell = h.document.createElement('td');
+    cell.setAttribute('role', 'gridcell');
+    const outer = h.document.createElement('div');
+    const inner = h.document.createElement('div');
+    inner.setAttribute('dir', 'auto');
+    const snippet = h.document.createElement('div');
+    snippet.textContent = JA_BODY;
+    inner.appendChild(snippet);
+    outer.appendChild(inner);
+    cell.appendChild(outer);
+    row.appendChild(cell);
+    grid.appendChild(row);
+    h.mainEl.appendChild(grid);
+
+    // Also place a standalone plain div with paragraph-like children in [role="main"].
+    const plain = h.document.createElement('div');
+    const plainP = h.document.createElement('div');
+    plainP.textContent = JA_BODY;
+    plain.appendChild(plainP);
+    h.mainEl.appendChild(plain);
+
+    session.scan();
+    check('no banner appears on Gmail inbox list view', h.document.querySelectorAll('.lct-mail-banner-host').length === 0);
+}
+
+{
+    const h = createHarness();
+    await h.flush();
+    const session = h.context.LctMailSession;
+
+    // Nested div.a3s (e.g. quoted/forwarded message inside an opened body) must
+    // only receive one banner on the outer body.
+    const outerBody = h.addGmailBody(JA_BODY);
+    const nestedBody = h.document.createElement('div');
+    nestedBody.className = 'a3s';
+    const p = h.document.createElement('p');
+    p.textContent = JA_BODY;
+    nestedBody.appendChild(p);
+    outerBody.appendChild(nestedBody);
+
+    session.scan();
+    check('nested Gmail bodies get only a single banner', h.document.querySelectorAll('.lct-mail-banner-host').length === 1);
 }
 
 // ---------------------------------------------------------------------------

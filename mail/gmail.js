@@ -12,14 +12,18 @@
     if (root.LctMailGmail) return;
 
     // Expanded-message bodies, most stable first. `div.a3s` is the classic
-    // message-body container; the role-based fallbacks survive class renames.
+    // message-body container; the attribute/role fallbacks stay scoped to an
+    // opened message container so inbox list rows in `[role="main"]` never match.
     const BODY_SELECTORS = [
         'div.a3s',
-        '[role="main"] div[dir="auto"]',
+        '[data-message-id] div[dir="auto"]',
         'div[role="listitem"] div[dir="auto"]',
-        '[role="main"] [data-message-body]',
-        'div[role="main"] div'
+        '[role="main"] [data-message-body]'
     ];
+
+    // Mail list rows/grids live inside `[role="main"]` too; never attach a
+    // banner to a list preview row even if a fallback selector matches inside it.
+    const LIST_CONTAINER_SELECTOR = '[role="row"], [role="grid"], [role="gridcell"], tr.zA';
 
     function looksLikeBody(el) {
         if (!el || !el.isConnected) return false;
@@ -30,15 +34,17 @@
         // contenteditable, opened messages are not.
         if (el.isContentEditable) return false;
         if (el.closest('[contenteditable="true"]')) return false;
+        if (el.closest(LIST_CONTAINER_SELECTOR)) return false;
         return true;
     }
 
-    function hasParagraphLikeText(el) {
-        const hasBlockChild = [...el.children].some((child) => {
-            const tag = child.tagName;
-            return tag === 'P' || tag === 'DIV' || tag === 'BLOCKQUOTE';
-        });
-        return hasBlockChild || (el.innerText || '').includes('\n');
+    function isAncestor(ancestor, node) {
+        let cur = node && (node.parentElement || node.parentNode);
+        while (cur) {
+            if (cur === ancestor) return true;
+            cur = cur.parentElement || cur.parentNode;
+        }
+        return false;
     }
 
     // All currently expanded message bodies, in document order. Collapsed
@@ -47,19 +53,18 @@
     function findBodies(doc = document) {
         const seen = new Set();
         const bodies = [];
-        for (let idx = 0; idx < BODY_SELECTORS.length; idx++) {
-            const selector = BODY_SELECTORS[idx];
-            const isGenericFallback = selector === 'div[role="main"] div';
+        for (const selector of BODY_SELECTORS) {
             for (const el of doc.querySelectorAll(selector)) {
                 if (seen.has(el)) continue;
                 seen.add(el);
                 if (!looksLikeBody(el)) continue;
-                if (isGenericFallback && !hasParagraphLikeText(el)) continue;
                 const style = doc.defaultView
                     ? doc.defaultView.getComputedStyle(el)
                     : null;
                 if (style && (style.display === 'none' || style.visibility === 'hidden')) continue;
-                if (isGenericFallback && style && style.position === 'fixed') continue;
+                // Avoid stacking banners on nested containers inside an already
+                // matched message body.
+                if (bodies.some((parent) => isAncestor(parent, el))) continue;
                 bodies.push(el);
             }
             if (bodies.length) break;
