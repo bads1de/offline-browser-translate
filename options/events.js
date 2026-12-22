@@ -21,6 +21,26 @@ function setupEventListeners() {
         });
     }
 
+    // Unsaved-changes indicator: every form edit refreshes it; picker callbacks
+    // also call updateDirtyState() directly since they emit no DOM event.
+    document.addEventListener('input', updateDirtyState);
+    document.addEventListener('change', updateDirtyState);
+
+    // Ctrl/Cmd+S saves from anywhere on the page.
+    document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            if (!elements.saveSettings.disabled) elements.saveSettings.click();
+        }
+    });
+
+    // Warn before closing the tab with unsaved edits.
+    window.addEventListener('beforeunload', (e) => {
+        if (!hasUnsavedChanges()) return;
+        e.preventDefault();
+        e.returnValue = '';
+    });
+
     // (Request format selection is handled by requestFormatPicker.onChange.)
     // (Model selection is handled by modelPicker.onChange.)
 
@@ -44,50 +64,81 @@ function setupEventListeners() {
 
     // Save settings
     elements.saveSettings.addEventListener('click', async () => {
-        // Request host permission for any non-localhost server URL (opt-in).
-        // Must run inside this click gesture, before any other awaits.
-        const granted = await ensureHostPermissions([
-            elements.ollamaUrl.value,
-            elements.lmstudioUrl.value
-        ]);
-        await saveCurrentSettings();
-        if (!granted) {
-            showToast(t('toast.customServerDenied'), 'error', 5000);
-        } else {
-            showToast(t('toast.saved'));
+        if (elements.saveSettings.disabled) return;
+        elements.saveSettings.disabled = true;
+        try {
+            // Request host permission for any non-localhost server URL (opt-in).
+            // Must run inside this click gesture, before any other awaits.
+            const granted = await ensureHostPermissions([
+                elements.ollamaUrl.value,
+                elements.lmstudioUrl.value
+            ]);
+            await saveCurrentSettings();
+            if (!granted) {
+                showToast(t('toast.customServerDenied'), 'error', 5000);
+            } else {
+                showToast(t('toast.saved'));
+            }
+        } catch (e) {
+            console.error('Failed to save settings:', e);
+            showToast(t('toast.saveFailed'), 'error', 5000);
+        } finally {
+            elements.saveSettings.disabled = false;
+            updateDirtyState();
         }
     });
 
     // Reset settings
     elements.resetSettings.addEventListener('click', async () => {
-        currentSettings = { ...DEFAULT_SETTINGS };
-        promptDrafts = {};
-        activePromptFormat = null;
-        currentSettings = await settingsClient.save(currentSettings);
-        await browserAPI.runtime.sendMessage({ type: 'SYNC_CONTENT_SCRIPT' });
-        await browserAPI.runtime.sendMessage({ type: 'SYNC_PDF_REDIRECT' });
-        if (!currentSettings.floatingButton && !currentSettings.autoTranslatePages
-            && !currentSettings.composeTranslationEnabled && !currentSettings.pdfAutoRedirect) {
-            try {
-                await browserAPI.permissions.remove({ origins: ['<all_urls>'] });
-            } catch (e) {
-                // Permission may already be absent
+        const confirmed = await confirmAction({
+            title: t('confirm.resetTitle'),
+            message: t('confirm.resetMessage'),
+            confirmLabel: t('confirm.resetConfirm'),
+        });
+        if (!confirmed) return;
+        elements.resetSettings.disabled = true;
+        try {
+            currentSettings = structuredClone(DEFAULT_SETTINGS);
+            promptDrafts = {};
+            activePromptFormat = null;
+            currentSettings = await persistSettings(currentSettings);
+            await browserAPI.runtime.sendMessage({ type: 'SYNC_CONTENT_SCRIPT' });
+            await browserAPI.runtime.sendMessage({ type: 'SYNC_PDF_REDIRECT' });
+            if (!currentSettings.floatingButton && !currentSettings.autoTranslatePages
+                && !currentSettings.composeTranslationEnabled && !currentSettings.pdfAutoRedirect) {
+                try {
+                    await browserAPI.permissions.remove({ origins: ['<all_urls>'] });
+                } catch (e) {
+                    // Permission may already be absent
+                }
             }
+            // The reset also restores uiLanguage ('auto'), so re-resolve the UI
+            // language before repainting.
+            setUiLanguage(resolveUiLanguage());
+            updateUiLangToggle();
+            applyI18nStatic();
+            applySettingsToUI();
+            refreshI18nDynamic();
+            await loadModels();
+            resetDirtyBaseline();
+            showToast(t('toast.resetToDefaults'));
+        } catch (e) {
+            console.error('Failed to reset settings:', e);
+            showToast(t('toast.resetFailed'), 'error', 5000);
+        } finally {
+            elements.resetSettings.disabled = false;
         }
-        // The reset also restores uiLanguage ('auto'), so re-resolve the UI
-        // language before repainting.
-        setUiLanguage(resolveUiLanguage());
-        updateUiLangToggle();
-        applyI18nStatic();
-        applySettingsToUI();
-        refreshI18nDynamic();
-        await loadModels();
-        showToast(t('toast.resetToDefaults'));
     });
 
     // Clear translation cache
     if (elements.clearCache) {
         elements.clearCache.addEventListener('click', async () => {
+            const confirmed = await confirmAction({
+                title: t('confirm.clearCacheTitle'),
+                message: t('confirm.clearCacheMessage'),
+                confirmLabel: t('confirm.clearCacheConfirm'),
+            });
+            if (!confirmed) return;
             try {
                 await browserAPI.runtime.sendMessage({ type: 'CLEAR_CACHE' });
                 await refreshCacheCount();
@@ -101,6 +152,11 @@ function setupEventListeners() {
     // Glossary: collapse/expand the editor immediately when toggled
     if (elements.useGlossary) {
         elements.useGlossary.addEventListener('change', updateGlossaryVisibility);
+    }
+
+    // PDF OCR: show/hide the model and profile fields immediately (saved on Save)
+    if (elements.pdfOcrEnabled) {
+        elements.pdfOcrEnabled.addEventListener('change', updatePdfOcrVisibility);
     }
 
     // Glossary: filter the visible rows
@@ -177,7 +233,12 @@ function setupEventListeners() {
     // Glossary: clear all
     if (elements.clearGlossary) {
         elements.clearGlossary.addEventListener('click', async () => {
-            if (!confirm(t('confirm.clearGlossary'))) return;
+            const confirmed = await confirmAction({
+                title: t('confirm.clearGlossaryTitle'),
+                message: t('confirm.clearGlossary'),
+                confirmLabel: t('confirm.clearGlossaryConfirm'),
+            });
+            if (!confirmed) return;
             const res = await browserAPI.runtime.sendMessage({ type: 'CLEAR_GLOSSARY' });
             if (res && res.ok) {
                 glossaryEditorTargetLang = '';
@@ -264,44 +325,122 @@ function setupEventListeners() {
 }
 
 // ============================================================================
-// Sidebar scrollspy — highlight the nav link matching the visible section
+// Sidebar scrollspy — highlight the nav link matching the current scroll position
 // ============================================================================
 function initSidebarScrollspy() {
-    const navLinks = document.querySelectorAll('.nav-link[data-section]');
+    const content = document.querySelector('.content');
+    const navLinks = Array.from(document.querySelectorAll('.nav-link[data-section]'));
     if (!navLinks.length) return;
 
-    // Only sections that have a nav link. Observing the others (e.g. the
-    // conditionally shown custom-prompts section) would clear the highlight
-    // entirely whenever one of them scrolled into view.
-    const sections = [...navLinks]
+    const sections = navLinks
         .map(link => document.getElementById(link.dataset.section))
         .filter(Boolean);
     if (!sections.length) return;
 
-    // Highlight the visible section nearest the top of the viewport rather than
-    // whichever entry the observer happened to report last.
-    const visible = new Set();
-    const observer = new IntersectionObserver((entries) => {
-        for (const entry of entries) {
-            if (entry.isIntersecting) visible.add(entry.target);
-            else visible.delete(entry.target);
+    const firstSection = sections[0];
+    const lastSection = sections[sections.length - 1];
+    const editableTags = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+    const scrollKeys = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
+    let frame = null;
+    let pinnedSection = null;
+    let userScrollIntent = false;
+
+    function getScrollMetrics() {
+        // Desktop scrolls inside .content; narrow layouts fall back to the window.
+        if (content && content.scrollHeight > content.clientHeight + 1) {
+            return {
+                scrollTop: content.scrollTop,
+                viewport: content.clientHeight,
+                maxScroll: content.scrollHeight - content.clientHeight
+            };
         }
-        if (!visible.size) return;
-        const topmost = [...visible].reduce((best, el) =>
-            el.getBoundingClientRect().top < best.getBoundingClientRect().top ? el : best);
+        const doc = document.scrollingElement || document.documentElement;
+        const viewport = window.innerHeight;
+        return {
+            scrollTop: window.scrollY,
+            viewport,
+            maxScroll: Math.max(0, doc.scrollHeight - viewport)
+        };
+    }
+
+    function setActive(section) {
         navLinks.forEach(link => {
-            link.classList.toggle('active', link.dataset.section === topmost.id);
+            const isActive = link.dataset.section === section.id;
+            link.classList.toggle('active', isActive);
+            if (isActive) link.setAttribute('aria-current', 'true');
+            else link.removeAttribute('aria-current');
         });
-    }, { threshold: 0.3 });
+    }
 
-    sections.forEach(s => observer.observe(s));
+    function updateActiveSection() {
+        frame = null;
+        if (pinnedSection) {
+            setActive(pinnedSection);
+            return;
+        }
+        const { scrollTop, viewport, maxScroll } = getScrollMetrics();
+        let triggerY = 48;
+        if (maxScroll > 0) {
+            // Near the bottom the last sections can never reach the top of the
+            // viewport before scrolling maxes out. Slide the trigger down over
+            // the final viewport of scroll so every trailing section still gets
+            // its own active range.
+            const rampStart = Math.max(0, maxScroll - viewport);
+            const rampRange = Math.max(1, maxScroll - rampStart);
+            const progress = Math.min(1, Math.max(0, (scrollTop - rampStart) / rampRange));
+            const bottomTrigger = Math.min(viewport * 0.85, viewport - 60);
+            triggerY += progress * Math.max(0, bottomTrigger - triggerY);
+        }
+        let active = firstSection;
+        for (const section of sections) {
+            if (section.getBoundingClientRect().top <= triggerY) active = section;
+            else break;
+        }
+        if (maxScroll > 0 && scrollTop >= maxScroll - 2) active = lastSection;
+        setActive(active);
+    }
 
-    // Smooth-scroll on nav click
+    function scheduleUpdate() {
+        if (pinnedSection && userScrollIntent) {
+            pinnedSection = null;
+            userScrollIntent = false;
+        }
+        if (frame !== null) return;
+        frame = requestAnimationFrame(updateActiveSection);
+    }
+
+    function markUserScrollIntent() {
+        if (pinnedSection) userScrollIntent = true;
+    }
+
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    if (content) content.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate);
+    window.addEventListener('wheel', markUserScrollIntent, { passive: true });
+    window.addEventListener('touchmove', markUserScrollIntent, { passive: true });
+    window.addEventListener('keydown', (e) => {
+        if (!scrollKeys.has(e.key)) return;
+        const target = e.target;
+        if (target && (editableTags.has(target.tagName) || target.isContentEditable)) return;
+        markUserScrollIntent();
+    });
+    document.addEventListener('pointerdown', (e) => {
+        const doc = document.scrollingElement || document.documentElement;
+        if (e.target === content || e.target === doc) markUserScrollIntent();
+    });
+    updateActiveSection();
+
+    // Clicking a nav link pins it so the highlight follows the user's choice
+    // even when scrolling maxes out before the section reaches the top.
     navLinks.forEach(link => {
         link.addEventListener('click', (e) => {
             e.preventDefault();
             const target = document.getElementById(link.dataset.section);
-            if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (!target) return;
+            pinnedSection = target;
+            userScrollIntent = false;
+            setActive(target);
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
     });
 }

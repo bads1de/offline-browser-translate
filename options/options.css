@@ -1,6 +1,8 @@
 /* Options Page Styles for Local LLM Translator (BADWAVE Black & Crimson Theme) */
 
 :root {
+    color-scheme: dark;
+
     /* Rich Black surfaces (cool undertone, layered) */
     --bg-dim:  #09090E;
     --bg0:     #0D0D13;
@@ -69,6 +71,62 @@ body {
     min-height: 100vh;
     line-height: 1.6;
     font-size: 14px;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+.skip-link {
+    position: fixed;
+    top: -60px;
+    left: 16px;
+    z-index: 1100;
+    padding: 8px 14px;
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: top 0.15s ease;
+}
+
+.skip-link:focus {
+    top: 12px;
+}
+
+/* Keyboard focus: one consistent crimson ring across links, buttons, pickers
+   and the visually-hidden switch inputs. */
+button:focus-visible,
+.secondary-btn:focus-visible,
+.nav-link:focus-visible,
+.lang-picker-trigger:focus-visible,
+.ui-lang-btn:focus-visible,
+.chip-remove:focus-visible,
+.glossary-row-delete:focus-visible,
+.lang-pin-btn:focus-visible,
+summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.switch input:focus-visible + .slider {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.content:focus {
+    outline: none;
 }
 
 /* ============================================================
@@ -274,6 +332,14 @@ body {
 
 .form-group.span-full {
     grid-column: 1 / -1;
+}
+
+.pdf-ocr-grid {
+    margin-top: 12px;
+}
+
+#pdfOcrOptions > .hint {
+    margin-top: 12px;
 }
 
 label {
@@ -665,6 +731,14 @@ input[type="range"]::-webkit-slider-thumb:hover {
     flex-shrink: 0;
 }
 
+/* Expand the clickable area to a comfortable target without enlarging the
+   visual switch. */
+.switch::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
+}
+
 .switch input { opacity: 0; width: 0; height: 0; }
 
 .slider {
@@ -918,13 +992,18 @@ input:checked + .slider::before {
 }
 
 .chip-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
     background: none;
     border: none;
     color: var(--text-muted);
     cursor: pointer;
     font-size: 14px;
     line-height: 1;
-    padding: 1px 5px;
     border-radius: 999px;
     transition: var(--transition);
 }
@@ -1004,12 +1083,17 @@ input:checked + .slider::before {
 }
 
 .glossary-row-delete {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
     background: none;
     border: none;
     color: var(--text-muted);
     cursor: pointer;
     font-size: 15px;
-    padding: 2px 6px;
     border-radius: 4px;
     transition: var(--transition);
     line-height: 1;
@@ -1171,6 +1255,17 @@ button, .secondary-btn {
     background: rgba(230, 126, 128, 0.12);
 }
 
+button:disabled,
+.primary-btn:disabled,
+.secondary-btn:disabled,
+.danger-btn:disabled,
+.icon-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
 /* ============================================================
    Content footer
    ============================================================ */
@@ -1186,6 +1281,118 @@ button, .secondary-btn {
     background: var(--bg-primary);
     box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.25);
     z-index: 20;
+}
+
+.unsaved-indicator {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--warning);
+    white-space: nowrap;
+}
+
+#saveSettings.is-dirty {
+    box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+/* ============================================================
+   Collapsible help notes
+   ============================================================ */
+.help-details {
+    margin-top: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+}
+
+.help-details > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+    cursor: pointer;
+    list-style: none;
+    border-radius: var(--radius-sm);
+    transition: color 0.18s ease, background 0.18s ease;
+}
+
+.help-details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.help-details > summary::before {
+    content: '';
+    width: 0;
+    height: 0;
+    border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent;
+    border-left: 5px solid var(--accent);
+    flex-shrink: 0;
+    transition: transform 0.15s ease;
+}
+
+.help-details[open] > summary::before {
+    transform: rotate(90deg);
+}
+
+.help-details > summary:hover {
+    color: var(--text-primary);
+    background: var(--bg-tertiary);
+}
+
+.help-details[open] > summary {
+    border-bottom: 1px solid var(--border);
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+
+.help-details > .hint {
+    padding: 10px 12px;
+}
+
+.help-details > .hint + .hint {
+    padding-top: 0;
+}
+
+/* ============================================================
+   Confirmation dialog
+   ============================================================ */
+.confirm-dialog {
+    margin: auto;
+    width: min(400px, calc(100vw - 32px));
+    padding: 22px 24px 20px;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.45);
+}
+
+.confirm-dialog::backdrop {
+    background: rgba(5, 5, 9, 0.72);
+}
+
+.confirm-dialog-title {
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.confirm-dialog-message {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    margin-bottom: 18px;
+}
+
+.confirm-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
 }
 
 /* ============================================================
@@ -1217,3 +1424,112 @@ button, .secondary-btn {
 
 .toast-icon { font-size: 15px; }
 .toast-message { font-size: 13px; }
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+@media (max-width: 820px) {
+    .app-layout {
+        flex-direction: column;
+    }
+
+    .sidebar {
+        width: 100%;
+        min-width: 0;
+        height: auto;
+        position: static;
+        overflow: visible;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .sidebar-header {
+        padding: 12px 16px 8px;
+        border-bottom: none;
+    }
+
+    .nav-list {
+        display: flex;
+        gap: 4px;
+        padding: 0 8px 8px;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .nav-list::-webkit-scrollbar {
+        display: none;
+    }
+
+    .nav-link {
+        flex: 0 0 auto;
+        padding: 6px 10px;
+        border-left: none;
+        border-bottom: 2px solid transparent;
+        border-radius: var(--radius-sm);
+        white-space: nowrap;
+    }
+
+    .nav-link.active {
+        border-left-color: transparent;
+        border-bottom-color: var(--accent);
+    }
+
+    .sidebar-footer {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 16px 12px;
+        border-top: none;
+    }
+
+    .ui-lang-toggle {
+        width: auto;
+        margin-bottom: 0;
+    }
+
+    .content {
+        height: auto;
+        overflow: visible;
+    }
+
+    .content-inner {
+        padding: 20px 16px;
+    }
+
+    .settings-section {
+        margin-bottom: 32px;
+    }
+
+    .section-header {
+        margin-bottom: 16px;
+    }
+
+    .form-grid,
+    .toggles-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .content-footer {
+        padding: 12px 16px;
+        flex-wrap: wrap;
+    }
+}
+
+@media (max-width: 640px) {
+    input[type="text"],
+    input[type="number"],
+    select,
+    textarea,
+    .glossary-input {
+        font-size: 16px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

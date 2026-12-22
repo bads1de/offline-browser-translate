@@ -23,7 +23,7 @@ async function applyAllSitesFeature(settingKey, enabled) {
     }
 
     currentSettings[settingKey] = enabled;
-    currentSettings = await settingsClient.save(currentSettings);
+    currentSettings = await persistSettings(currentSettings);
     await browserAPI.runtime.sendMessage({ type: 'SYNC_CONTENT_SCRIPT' });
 
     // Only hand the permission back when nothing else is still using it.
@@ -101,7 +101,7 @@ function renderAutoTranslateLists() {
 }
 
 async function persistAutoTranslateLists() {
-    currentSettings = await settingsClient.save(currentSettings);
+    currentSettings = await persistSettings(currentSettings);
     renderAutoTranslateLists();
 }
 
@@ -111,16 +111,22 @@ browserAPI.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes.settings) return;
     const updated = changes.settings.newValue;
     if (!updated) return;
+    const adopted = {};
     if (typeof updated.pdfAutoRedirect === 'boolean' && elements.pdfAutoRedirect) {
         currentSettings.pdfAutoRedirect = updated.pdfAutoRedirect;
         elements.pdfAutoRedirect.checked = updated.pdfAutoRedirect;
+        adopted.pdfAutoRedirect = updated.pdfAutoRedirect;
     }
     const sites = updated.autoTranslateNeverSites;
-    if (!Array.isArray(sites)) return;
-    const current = currentSettings.autoTranslateNeverSites || [];
-    if (sites.length === current.length && sites.every((s, i) => s === current[i])) return;
-    currentSettings.autoTranslateNeverSites = [...sites];
-    renderAutoTranslateLists();
+    if (Array.isArray(sites)) {
+        const current = currentSettings.autoTranslateNeverSites || [];
+        if (sites.length !== current.length || !sites.every((s, i) => s === current[i])) {
+            currentSettings.autoTranslateNeverSites = [...sites];
+            adopted.autoTranslateNeverSites = [...sites];
+            renderAutoTranslateLists();
+        }
+    }
+    if (Object.keys(adopted).length) adoptPersistedValues(adopted);
 });
 
 // Accepts a bare hostname or a pasted URL, and stores just the host.
@@ -143,6 +149,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const ok = await applyAllSitesFeature('composeTranslationEnabled', enabled);
         if (!ok) {
             elements.composeTranslationEnabled.checked = false;
+            updateDirtyState();
             showToast(t('toast.composeDenied'), 'error');
             return;
         }
@@ -159,19 +166,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 const granted = await browserAPI.permissions.request({ origins: ['<all_urls>'] });
                 if (!granted) {
                     elements.pdfAutoRedirect.checked = false;
+                    updateDirtyState();
                     showToast(t('toast.pdfRedirectDenied'), 'error');
                     return;
                 }
             }
 
             currentSettings.pdfAutoRedirect = enabled;
-            currentSettings = await settingsClient.save(currentSettings);
+            currentSettings = await persistSettings(currentSettings);
             const syncRes = await browserAPI.runtime.sendMessage({ type: 'SYNC_PDF_REDIRECT' });
 
             if (enabled && (!syncRes || !syncRes.ok)) {
                 currentSettings.pdfAutoRedirect = false;
-                currentSettings = await settingsClient.save(currentSettings);
+                currentSettings = await persistSettings(currentSettings);
                 elements.pdfAutoRedirect.checked = false;
+                updateDirtyState();
                 if (!currentSettings.floatingButton && !currentSettings.autoTranslatePages
                     && !currentSettings.composeTranslationEnabled) {
                     try { await browserAPI.permissions.remove({ origins: ['<all_urls>'] }); } catch (_) {}
@@ -204,6 +213,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const ok = await applyAllSitesFeature('floatingButton', enabled);
         if (!ok) {
             elements.floatingButton.checked = false;
+            updateDirtyState();
             showToast(t('toast.floatingDenied'), 'error');
             return;
         }
@@ -218,6 +228,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const ok = await applyAllSitesFeature('autoTranslatePages', enabled);
             if (!ok) {
                 elements.autoTranslatePages.checked = false;
+                updateDirtyState();
                 showToast(t('toast.autoTranslateDenied'), 'error');
                 return;
             }
@@ -235,7 +246,7 @@ document.addEventListener('DOMContentLoaded', () => {
         elements.mailBannerEnabled.addEventListener('change', async (e) => {
             const enabled = e.target.checked;
             currentSettings.mailBannerEnabled = enabled;
-            currentSettings = await settingsClient.save(currentSettings);
+            currentSettings = await persistSettings(currentSettings);
             elements.mailBannerEnabled.checked = !!currentSettings.mailBannerEnabled;
             showToast(enabled
                 ? t('toast.mailEnabled')

@@ -73,6 +73,7 @@ function createPicker(config) {
         select(id) {
             this.setValue(id);
             this.close();
+            els.trigger.focus();
             if (this.onChange) this.onChange(id);
         },
 
@@ -420,6 +421,7 @@ function createSimpleSelect(config) {
             } else if (e.key === 'Escape') {
                 e.preventDefault();
                 this.close();
+                els.trigger.focus();
             }
         }
     };

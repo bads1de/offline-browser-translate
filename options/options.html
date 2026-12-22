@@ -9,6 +9,7 @@
 </head>
 
 <body>
+    <a href="#content-main" class="skip-link" data-i18n="a11y.skipToContent">Skip to settings</a>
     <div class="app-layout">
 
         <!-- Sidebar Navigation -->
@@ -16,37 +17,38 @@
             <div class="sidebar-header">
                 <img class="sidebar-logo" src="../icons/icon48.png" alt="">
                 <div>
-                    <div class="sidebar-title">LLM Translator</div>
+                    <h1 class="sidebar-title">LLM Translator</h1>
                     <div class="sidebar-subtitle" data-i18n="sidebar.subtitle">Settings</div>
                 </div>
             </div>
             <ul class="nav-list">
-                <li><a href="#section-provider" class="nav-link active" data-section="section-provider">
-                        <span class="nav-icon">🔌</span> <span data-i18n="nav.provider">Provider</span>
+                <li><a href="#section-provider" class="nav-link active" data-section="section-provider"
+                        aria-current="true">
+                        <span class="nav-icon" aria-hidden="true">🔌</span> <span data-i18n="nav.provider">Provider</span>
                     </a></li>
                 <li><a href="#section-translation" class="nav-link" data-section="section-translation">
-                        <span class="nav-icon">🌍</span> <span data-i18n="nav.translation">Translation</span>
+                        <span class="nav-icon" aria-hidden="true">🌍</span> <span data-i18n="nav.translation">Translation</span>
                     </a></li>
                 <li><a href="#section-autotranslate" class="nav-link" data-section="section-autotranslate">
-                        <span class="nav-icon">🚀</span> <span data-i18n="nav.autotranslate">Auto-Translate</span>
+                        <span class="nav-icon" aria-hidden="true">🚀</span> <span data-i18n="nav.autotranslate">Auto-Translate</span>
                     </a></li>
                 <li><a href="#section-compose" class="nav-link" data-section="section-compose">
-                        <span class="nav-icon">文</span> <span data-i18n="nav.compose">Compose Translation</span>
+                        <span class="nav-icon" aria-hidden="true">文</span> <span data-i18n="nav.compose">Compose Translation</span>
                     </a></li>
                 <li><a href="#section-pdf" class="nav-link" data-section="section-pdf">
-                        <span class="nav-icon">📄</span> <span data-i18n="nav.pdf">PDF</span>
+                        <span class="nav-icon" aria-hidden="true">📄</span> <span data-i18n="nav.pdf">PDF</span>
                     </a></li>
                 <li><a href="#section-performance" class="nav-link" data-section="section-performance">
-                        <span class="nav-icon">⚡</span> <span data-i18n="nav.performance">Performance</span>
+                        <span class="nav-icon" aria-hidden="true">⚡</span> <span data-i18n="nav.performance">Performance</span>
                     </a></li>
                 <li><a href="#section-output" class="nav-link" data-section="section-output">
-                        <span class="nav-icon">📤</span> <span data-i18n="nav.output">Output</span>
+                        <span class="nav-icon" aria-hidden="true">📤</span> <span data-i18n="nav.output">Output</span>
                     </a></li>
                 <li><a href="#section-cache" class="nav-link" data-section="section-cache">
-                        <span class="nav-icon">💾</span> <span data-i18n="nav.cache">Cache</span>
+                        <span class="nav-icon" aria-hidden="true">💾</span> <span data-i18n="nav.cache">Cache</span>
                     </a></li>
                 <li><a href="#section-experimental" class="nav-link" data-section="section-experimental">
-                        <span class="nav-icon">🧪</span> <span data-i18n="nav.experimental">Experimental</span>
+                        <span class="nav-icon" aria-hidden="true">🧪</span> <span data-i18n="nav.experimental">Experimental</span>
                     </a></li>
             </ul>
             <div class="sidebar-footer">
@@ -60,7 +62,7 @@
         </nav>
 
         <!-- Main content -->
-        <main class="content">
+        <main class="content" id="content-main" tabindex="-1">
             <div class="content-inner">
 
                 <!-- Provider Settings -->
@@ -119,6 +121,7 @@
                                         <div class="lang-picker-search-wrap">
                                             <input type="text" id="modelSearch" class="lang-picker-search"
                                                 placeholder="Search models…" data-i18n-placeholder="model.searchPlaceholder"
+                                                data-i18n-aria-label="model.searchPlaceholder"
                                                 autocomplete="off" spellcheck="false">
                                         </div>
                                         <ul id="modelList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
@@ -157,6 +160,7 @@
                                     <div class="lang-picker-search-wrap">
                                         <input type="text" id="targetLangSearch" class="lang-picker-search"
                                             placeholder="Search languages…" data-i18n-placeholder="lang.searchPlaceholder"
+                                            data-i18n-aria-label="lang.searchPlaceholder"
                                             autocomplete="off" spellcheck="false">
                                     </div>
                                     <ul id="targetLangList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
@@ -249,14 +253,15 @@
                         <div class="toggle-card">
                             <div class="toggle-card-header">
                                 <div>
-                                    <div class="toggle-card-title" data-i18n="autoTranslate.pagesTitle">Automatically translate pages</div>
-                                    <div class="toggle-card-desc" data-i18n="autoTranslate.pagesDesc">
+                                    <div class="toggle-card-title" id="autoTranslatePagesTitle" data-i18n="autoTranslate.pagesTitle">Automatically translate pages</div>
+                                    <div class="toggle-card-desc" id="autoTranslatePagesDesc" data-i18n="autoTranslate.pagesDesc">
                                         Translates pages automatically on load, using your own machine. Asks for
                                         permission to run on all websites.
                                     </div>
                                 </div>
                                 <label class="switch">
-                                    <input type="checkbox" id="autoTranslatePages">
+                                    <input type="checkbox" id="autoTranslatePages"
+                                        aria-labelledby="autoTranslatePagesTitle" aria-describedby="autoTranslatePagesDesc">
                                     <span class="slider"></span>
                                 </label>
                             </div>
@@ -265,13 +270,14 @@
                         <div class="toggle-card">
                             <div class="toggle-card-header">
                                 <div>
-                                    <div class="toggle-card-title" data-i18n="autoTranslate.floatingTitle">Floating translate button</div>
-                                    <div class="toggle-card-desc" data-i18n="autoTranslate.floatingDesc">A small button appears next to selected text so you
+                                    <div class="toggle-card-title" id="floatingButtonTitle" data-i18n="autoTranslate.floatingTitle">Floating translate button</div>
+                                    <div class="toggle-card-desc" id="floatingButtonDesc" data-i18n="autoTranslate.floatingDesc">A small button appears next to selected text so you
                                         can translate it without right-clicking. Enabling this will ask for permission
                                         to run on all websites.</div>
                                 </div>
                                 <label class="switch">
-                                    <input type="checkbox" id="floatingButton">
+                                    <input type="checkbox" id="floatingButton"
+                                        aria-labelledby="floatingButtonTitle" aria-describedby="floatingButtonDesc">
                                     <span class="slider"></span>
                                 </label>
                             </div>
@@ -280,13 +286,14 @@
                         <div class="toggle-card">
                             <div class="toggle-card-header">
                                 <div>
-                                    <div class="toggle-card-title" data-i18n="autoTranslate.mailTitle">Mail translate banner (Gmail / Outlook)</div>
-                                    <div class="toggle-card-desc" data-i18n="autoTranslate.mailDesc">Shows a banner above an opened message written in another language.
+                                    <div class="toggle-card-title" id="mailBannerEnabledTitle" data-i18n="autoTranslate.mailTitle">Mail translate banner (Gmail / Outlook)</div>
+                                    <div class="toggle-card-desc" id="mailBannerEnabledDesc" data-i18n="autoTranslate.mailDesc">Shows a banner above an opened message written in another language.
                                         Clicking it translates only that message, in place. Nothing is translated
                                         until you click.</div>
                                 </div>
                                 <label class="switch">
-                                    <input type="checkbox" id="mailBannerEnabled">
+                                    <input type="checkbox" id="mailBannerEnabled"
+                                        aria-labelledby="mailBannerEnabledTitle" aria-describedby="mailBannerEnabledDesc">
                                     <span class="slider"></span>
                                 </label>
                             </div>
@@ -351,14 +358,15 @@
                     <div class="toggle-card">
                         <div class="toggle-card-header">
                             <div>
-                                <div class="toggle-card-title" data-i18n="compose.enableTitle">Translate text in input fields</div>
-                                <div class="toggle-card-desc" data-i18n="compose.enableDesc">
+                                <div class="toggle-card-title" id="composeTranslationEnabledTitle" data-i18n="compose.enableTitle">Translate text in input fields</div>
+                                <div class="toggle-card-desc" id="composeTranslationEnabledDesc" data-i18n="compose.enableDesc">
                                     Shows a small translation button near supported input fields. Drafts are sent to your local LLM
                                     only when you press it. Enabling this asks for permission to run on all websites.
                                 </div>
                             </div>
                             <label class="switch">
-                                <input type="checkbox" id="composeTranslationEnabled">
+                                <input type="checkbox" id="composeTranslationEnabled"
+                                    aria-labelledby="composeTranslationEnabledTitle" aria-describedby="composeTranslationEnabledDesc">
                                 <span class="slider"></span>
                             </label>
                         </div>
@@ -429,13 +437,14 @@
                     <div class="toggle-card">
                         <div class="toggle-card-header">
                             <div>
-                                <div class="toggle-card-title" data-i18n="pdf.autoRedirectTitle">Open online PDFs in translator viewer automatically</div>
-                                <div class="toggle-card-desc" data-i18n="pdf.autoRedirectDesc">
+                                <div class="toggle-card-title" id="pdfAutoRedirectTitle" data-i18n="pdf.autoRedirectTitle">Open online PDFs in translator viewer automatically</div>
+                                <div class="toggle-card-desc" id="pdfAutoRedirectDesc" data-i18n="pdf.autoRedirectDesc">
                                     Redirects browser-viewed online PDFs to the translator viewer automatically. Enabling this asks for permission on all websites.
                                 </div>
                             </div>
                             <label class="switch">
-                                <input type="checkbox" id="pdfAutoRedirect">
+                                <input type="checkbox" id="pdfAutoRedirect"
+                                    aria-labelledby="pdfAutoRedirectTitle" aria-describedby="pdfAutoRedirectDesc">
                                 <span class="slider"></span>
                             </label>
                         </div>
@@ -444,20 +453,22 @@
                     <div class="toggle-card" style="margin-top:16px">
                         <div class="toggle-card-header">
                             <div>
-                                <div class="toggle-card-title" data-i18n="pdf.ocrTitle">OCR scanned PDFs with a local vision model</div>
-                                <div class="toggle-card-desc" data-i18n="pdf.ocrDesc">
+                                <div class="toggle-card-title" id="pdfOcrEnabledTitle" data-i18n="pdf.ocrTitle">OCR scanned PDFs with a local vision model</div>
+                                <div class="toggle-card-desc" id="pdfOcrEnabledDesc" data-i18n="pdf.ocrDesc">
                                     Pages without a text layer are read by a vision model on your existing local
                                     server. OCR runs before translation so the server does not swap models per page.
                                 </div>
                             </div>
                             <label class="switch">
-                                <input type="checkbox" id="pdfOcrEnabled">
+                                <input type="checkbox" id="pdfOcrEnabled"
+                                    aria-labelledby="pdfOcrEnabledTitle" aria-describedby="pdfOcrEnabledDesc">
                                 <span class="slider"></span>
                             </label>
                         </div>
                     </div>
 
-                    <div class="form-grid" style="margin-top:12px">
+                    <div id="pdfOcrOptions" hidden>
+                        <div class="form-grid pdf-ocr-grid">
                         <div class="form-group">
                             <label for="pdfOcrModelTrigger" data-i18n="pdf.ocrModelLabel">OCR model</label>
                             <div class="lang-picker" id="pdfOcrModelPickerEl">
@@ -472,6 +483,7 @@
                                     <div class="lang-picker-search-wrap">
                                         <input type="text" id="pdfOcrModelSearch" class="lang-picker-search"
                                             placeholder="Search models…" data-i18n-placeholder="model.searchPlaceholder"
+                                            data-i18n-aria-label="model.searchPlaceholder"
                                             autocomplete="off" spellcheck="false">
                                     </div>
                                     <ul id="pdfOcrModelList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
@@ -508,18 +520,22 @@
                             <label for="pdfOcrMaxTokens" data-i18n="pdf.ocrMaxTokensLabel">Max output tokens</label>
                             <input type="number" id="pdfOcrMaxTokens" min="512" max="16384" step="256">
                         </div>
+                        </div>
+
+                        <p class="hint" data-i18n="pdf.ocrServerNote">
+                            OCR uses a vision model added to your existing local server — no second server is needed. With llama.cpp router mode, --models-max 2 lets the translation model and the OCR model stay resident; --models-max 1 swaps models per page and is very slow. Vision models need their mmproj file next to the .gguf (filenames starting with mmproj).
+                        </p>
                     </div>
 
-                    <p class="hint" data-i18n="pdf.ocrServerNote">
-                        OCR uses a vision model added to your existing local server — no second server is needed. With llama.cpp router mode, --models-max 2 lets the translation model and the OCR model stay resident; --models-max 1 swaps models per page and is very slow. Vision models need their mmproj file next to the .gguf (filenames starting with mmproj).
-                    </p>
-
-                    <p class="hint" data-i18n="pdf.downloadNote">
-                        File downloads (Content-Disposition: attachment) are left alone when supported. On Firefox, URL matching (.pdf and arXiv /pdf/) is used.
-                    </p>
-                    <p class="hint" data-i18n="pdf.nativeViewerNote">
-                        You can always return to the browser's built-in viewer from the "Open in built-in viewer" link inside the translator viewer.
-                    </p>
+                    <details class="help-details">
+                        <summary data-i18n="common.details">Details</summary>
+                        <p class="hint" data-i18n="pdf.downloadNote">
+                            File downloads (Content-Disposition: attachment) are left alone when supported. On Firefox, URL matching (.pdf and arXiv /pdf/) is used.
+                        </p>
+                        <p class="hint" data-i18n="pdf.nativeViewerNote">
+                            You can always return to the browser's built-in viewer from the "Open in built-in viewer" link inside the translator viewer.
+                        </p>
+                    </details>
                 </section>
 
                 <!-- Performance Settings -->
@@ -571,12 +587,13 @@
                         <div class="toggle-card">
                             <div class="toggle-card-header">
                                 <div>
-                                    <div class="toggle-card-title" data-i18n="output.structuredTitle">Structured JSON output</div>
-                                    <div class="toggle-card-desc" data-i18n="output.structuredDesc">Requests JSON format from the model. Disable if the
+                                    <div class="toggle-card-title" id="useStructuredOutputTitle" data-i18n="output.structuredTitle">Structured JSON output</div>
+                                    <div class="toggle-card-desc" id="useStructuredOutputDesc" data-i18n="output.structuredDesc">Requests JSON format from the model. Disable if the
                                         model struggles with JSON.</div>
                                 </div>
                                 <label class="switch">
-                                    <input type="checkbox" id="useStructuredOutput" checked>
+                                    <input type="checkbox" id="useStructuredOutput" checked
+                                        aria-labelledby="useStructuredOutputTitle" aria-describedby="useStructuredOutputDesc">
                                     <span class="slider"></span>
                                 </label>
                             </div>
@@ -585,12 +602,13 @@
                         <div class="toggle-card">
                             <div class="toggle-card-header">
                                 <div>
-                                    <div class="toggle-card-title" data-i18n="output.fallbackTitle">Plain-text fallback</div>
-                                    <div class="toggle-card-desc" data-i18n="output.fallbackDesc">If a segment keeps coming back malformed, retranslate
+                                    <div class="toggle-card-title" id="plainTextFallbackTitle" data-i18n="output.fallbackTitle">Plain-text fallback</div>
+                                    <div class="toggle-card-desc" id="plainTextFallbackDesc" data-i18n="output.fallbackDesc">If a segment keeps coming back malformed, retranslate
                                         it as plain text. Slower, but avoids leaving text untranslated.</div>
                                 </div>
                                 <label class="switch">
-                                    <input type="checkbox" id="plainTextFallback" checked>
+                                    <input type="checkbox" id="plainTextFallback" checked
+                                        aria-labelledby="plainTextFallbackTitle" aria-describedby="plainTextFallbackDesc">
                                     <span class="slider"></span>
                                 </label>
                             </div>
@@ -599,12 +617,13 @@
                         <div class="toggle-card">
                             <div class="toggle-card-header">
                                 <div>
-                                    <div class="toggle-card-title" data-i18n="output.glowTitle">Translation glow effect</div>
-                                    <div class="toggle-card-desc" data-i18n="output.glowDesc">Visual indicator when text has been translated on the
+                                    <div class="toggle-card-title" id="showGlowTitle" data-i18n="output.glowTitle">Translation glow effect</div>
+                                    <div class="toggle-card-desc" id="showGlowDesc" data-i18n="output.glowDesc">Visual indicator when text has been translated on the
                                         page.</div>
                                 </div>
                                 <label class="switch">
-                                    <input type="checkbox" id="showGlow">
+                                    <input type="checkbox" id="showGlow"
+                                        aria-labelledby="showGlowTitle" aria-describedby="showGlowDesc">
                                     <span class="slider"></span>
                                 </label>
                             </div>
@@ -673,10 +692,10 @@
 
                         <div class="toggle-row glossary-enable-row">
                             <label class="switch">
-                                <input type="checkbox" id="useGlossary">
+                                <input type="checkbox" id="useGlossary" aria-labelledby="glossaryEnableLabel">
                                 <span class="slider"></span>
                             </label>
-                            <span class="toggle-label" data-i18n="glossary.enable">Enable glossary</span>
+                            <span class="toggle-label" id="glossaryEnableLabel" data-i18n="glossary.enable">Enable glossary</span>
                             <span id="glossaryStatusBadge" class="glossary-badge"></span>
                         </div>
 
@@ -725,6 +744,7 @@
                             <!-- Inline term editor -->
                             <div class="glossary-editor" id="glossaryEditor">
                                 <div class="glossary-filter-bar">
+                                    <label class="sr-only" for="glossaryFilter" data-i18n="glossary.filterLabel">Filter glossary terms</label>
                                     <input type="search" id="glossaryFilter" class="glossary-input"
                                         placeholder="🔍 Filter terms…" data-i18n-placeholder="glossary.filterPlaceholder"
                                         autocomplete="off">
@@ -741,8 +761,10 @@
                                     <!-- Rows injected by JS -->
                                 </div>
                                 <div class="glossary-add-row">
+                                    <label class="sr-only" for="newTermSource" data-i18n="glossary.newTermLabel">New source term</label>
                                     <input type="text" id="newTermSource" placeholder="Add new term…"
                                         data-i18n-placeholder="glossary.newTermPlaceholder" class="glossary-input">
+                                    <label class="sr-only" for="newTermTarget" data-i18n="glossary.newTranslationLabel">Translation for the new term</label>
                                     <input type="text" id="newTermTarget" placeholder="Translation…"
                                         data-i18n-placeholder="glossary.newTranslationPlaceholder"
                                         class="glossary-input">
@@ -760,13 +782,16 @@
                                 <button id="saveGlossary" class="primary-btn btn-sm" data-i18n="glossary.save">💾 Save glossary</button>
                             </div>
 
-                            <p class="hint" style="margin-top: 0.75rem;">
-                                <strong data-i18n="glossary.tsvStrong">Import/export uses TSV</strong><span
-                                    data-i18n="glossary.tsvPart1"> (Tab-Separated Values): one line per term, with
-                                    the term and its translation separated by a Tab, e.g. </span><code>Server&#9;Servidor</code><span
-                                    data-i18n="glossary.tsvPart2">. Any spreadsheet app can save to this format. Add a </span><code>#target: ja</code><span
-                                    data-i18n="glossary.tsvPart3"> line to limit the file to one target language.</span>
-                            </p>
+                            <details class="help-details glossary-help">
+                                <summary data-i18n="glossary.tsvSummary">TSV format</summary>
+                                <p class="hint">
+                                    <strong data-i18n="glossary.tsvStrong">Import/export uses TSV</strong><span
+                                        data-i18n="glossary.tsvPart1"> (Tab-Separated Values): one line per term, with
+                                        the term and its translation separated by a Tab, e.g. </span><code>Server&#9;Servidor</code><span
+                                        data-i18n="glossary.tsvPart2">. Any spreadsheet app can save to this format. Add a </span><code>#target: ja</code><span
+                                        data-i18n="glossary.tsvPart3"> line to limit the file to one target language.</span>
+                                </p>
+                            </details>
                         </div>
                     </div>
 
@@ -779,10 +804,10 @@
                         </div>
                         <div class="toggle-row">
                             <label class="switch">
-                                <input type="checkbox" id="debugLogging">
+                                <input type="checkbox" id="debugLogging" aria-labelledby="debugEnableLabel">
                                 <span class="slider"></span>
                             </label>
-                            <span class="toggle-label" data-i18n="debug.enable">Enable debug logging</span>
+                            <span class="toggle-label" id="debugEnableLabel" data-i18n="debug.enable">Enable debug logging</span>
                         </div>
                     </div>
 
@@ -813,15 +838,27 @@
             <div class="content-footer">
                 <button id="saveSettings" class="primary-btn" data-i18n="footer.save">💾 Save Settings</button>
                 <button id="resetSettings" class="danger-btn" data-i18n="footer.reset">🔄 Reset to Defaults</button>
+                <span id="unsavedIndicator" class="unsaved-indicator" role="status" aria-live="polite"
+                    hidden data-i18n="footer.unsaved">● Unsaved changes</span>
             </div>
 
         </main>
     </div>
 
-    <div id="toast" class="toast">
-        <span class="toast-icon">✅</span>
+    <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true">
+        <span class="toast-icon" aria-hidden="true">✅</span>
         <span class="toast-message" data-i18n="toast.saved">Settings saved!</span>
     </div>
+
+    <dialog id="confirmDialog" class="confirm-dialog" aria-labelledby="confirmDialogTitle"
+        aria-describedby="confirmDialogMessage">
+        <h2 id="confirmDialogTitle" class="confirm-dialog-title"></h2>
+        <p id="confirmDialogMessage" class="confirm-dialog-message"></p>
+        <div class="confirm-dialog-actions">
+            <button type="button" id="confirmDialogCancel" class="secondary-btn" data-i18n="common.cancel">Cancel</button>
+            <button type="button" id="confirmDialogConfirm" class="danger-btn"></button>
+        </div>
+    </dialog>
 
     <script src="../settings/defaults.js"></script>
     <script src="../settings/client.js"></script>

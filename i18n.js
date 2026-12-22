@@ -74,4 +74,7 @@ function applyI18nStatic() {
         el.title = t(el.dataset.i18nTitle);
         el.setAttribute('aria-label', el.title);
     });
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+        el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
+    });
 }

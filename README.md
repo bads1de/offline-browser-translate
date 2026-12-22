@@ -240,10 +240,11 @@ node tests/pdf-head-test.mjs       # FR-12 content-type + wiring
 node tests/pdf-head-functional-test.mjs # FR-12 HEAD probe vs a local server
 ```
 
-Settings defaults have one guard:
+Settings defaults and options page UX have two guards:
 
 ```
 node tests/settings-keys-test.mjs  # settings/defaults.js keys vs. keys the scripts read
+node tests/options-ux-test.mjs     # unsaved state, confirm dialog, OCR disclosure, a11y, i18n
 ```
 
 Background prompt handling and glossary matching have two suites:

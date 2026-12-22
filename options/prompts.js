@@ -125,6 +125,30 @@ function getEffectiveFormat() {
 let promptDrafts = {};
 let activePromptFormat = null;
 
+// Build the customPrompts map to persist: in-memory drafts with the active
+// editor overlaid on top, minus untouched built-in templates so simply viewing
+// another format never stores a redundant override.
+function collectCustomPrompts() {
+    const saved = currentSettings.customPrompts || {};
+    const merged = { ...saved, ...promptDrafts };
+    if (activePromptFormat && activePromptFormat !== 'auto' && elements.systemPrompt && elements.userPrompt) {
+        merged[activePromptFormat] = {
+            system: elements.systemPrompt.value,
+            user: elements.userPrompt.value,
+        };
+    }
+    for (const format of Object.keys(merged)) {
+        if (saved[format]) continue;
+        const fallback = PROMPT_TEMPLATES[format];
+        if (!fallback) continue;
+        if (merged[format].system === (fallback.system || '')
+            && merged[format].user === (fallback.user || '')) {
+            delete merged[format];
+        }
+    }
+    return merged;
+}
+
 // Update format description and prompt editor. 'auto' has no single template —
 // it resolves to a concrete format per model — so the editor is hidden while
 // it's selected. For any concrete format, shows (in priority order) an

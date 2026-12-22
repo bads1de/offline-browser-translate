@@ -178,11 +178,14 @@ const OPTIONS_I18N = {
         'glossary.targetLangHint': '(glossary only applies when translating to this language)',
         'glossary.anyLang': 'Any language (always apply)',
         'glossary.filterPlaceholder': '🔍 Filter terms…',
+        'glossary.filterLabel': 'Filter glossary terms',
         'glossary.colSource': 'Source term',
         'glossary.colTranslation': 'Translation',
         'glossary.colTranslationHint': '(leave empty to keep as-is)',
         'glossary.newTermPlaceholder': 'Add new term…',
+        'glossary.newTermLabel': 'New source term',
         'glossary.newTranslationPlaceholder': 'Translation…',
+        'glossary.newTranslationLabel': 'Translation for the new term',
         'glossary.addTerm': 'Add term',
         'glossary.unsavedHint': '● Unsaved changes',
         'glossary.save': '💾 Save glossary',
@@ -198,6 +201,7 @@ const OPTIONS_I18N = {
         'glossary.noteTotalOne': '1 term.',
         'glossary.noteTotal': '{total} terms.',
         'glossary.loadFailed': 'Could not load the glossary. Reload this page to try again.',
+        'glossary.tsvSummary': 'TSV format',
         'glossary.tsvStrong': 'Import/export uses TSV',
         'glossary.tsvPart1': ' (Tab-Separated Values): one line per term, with the term and its translation separated by a Tab, e.g. ',
         'glossary.tsvPart2': '. Any spreadsheet app can save to this format. Add a ',
@@ -214,6 +218,12 @@ const OPTIONS_I18N = {
         // Footer
         'footer.save': '💾 Save Settings',
         'footer.reset': '🔄 Reset to Defaults',
+        'footer.unsaved': '● Unsaved changes',
+
+        // Shared controls
+        'common.cancel': 'Cancel',
+        'common.details': 'Details',
+        'a11y.skipToContent': 'Skip to settings',
 
         // Shared picker strings
         'picker.pinned': 'Pinned',
@@ -232,8 +242,10 @@ const OPTIONS_I18N = {
         // Toasts / confirms
         'toast.modelsRefreshed': 'Models refreshed',
         'toast.saved': 'Settings saved!',
+        'toast.saveFailed': 'Failed to save settings',
         'toast.customServerDenied': "Saved, but permission for the custom server was denied. Remote models won't load until you allow it.",
         'toast.resetToDefaults': 'Settings reset to defaults',
+        'toast.resetFailed': 'Failed to reset settings',
         'toast.glossarySaved': 'Glossary saved: {count} terms',
         'toast.glossarySaveFailed': 'Failed to save glossary',
         'toast.glossaryCleared': 'Glossary cleared',
@@ -263,7 +275,15 @@ const OPTIONS_I18N = {
         'toast.pdfRedirectFailed': 'Failed to enable PDF auto-redirect',
         'toast.alreadyInList': 'Already in the list',
         'toast.invalidHostname': 'Enter a hostname like example.com',
-        'confirm.clearGlossary': 'Clear all glossary terms?'
+        'confirm.resetTitle': 'Reset settings?',
+        'confirm.resetMessage': 'All settings will return to their defaults. This cannot be undone.',
+        'confirm.resetConfirm': 'Reset settings',
+        'confirm.clearCacheTitle': 'Clear translation cache?',
+        'confirm.clearCacheMessage': 'All cached translations will be deleted. This cannot be undone.',
+        'confirm.clearCacheConfirm': 'Clear cache',
+        'confirm.clearGlossaryTitle': 'Clear glossary?',
+        'confirm.clearGlossary': 'All glossary terms will be deleted. This cannot be undone.',
+        'confirm.clearGlossaryConfirm': 'Clear glossary'
     },
 
     ja: {
@@ -435,11 +455,14 @@ const OPTIONS_I18N = {
         'glossary.targetLangHint': '（この言語への翻訳時のみ用語集が適用されます）',
         'glossary.anyLang': 'すべての言語（常に適用）',
         'glossary.filterPlaceholder': '🔍 用語を絞り込み…',
+        'glossary.filterLabel': '用語を絞り込み',
         'glossary.colSource': '元の用語',
         'glossary.colTranslation': '訳語',
         'glossary.colTranslationHint': '（空欄で元のまま）',
         'glossary.newTermPlaceholder': '新しい用語を追加…',
+        'glossary.newTermLabel': '追加する元の用語',
         'glossary.newTranslationPlaceholder': '訳語…',
+        'glossary.newTranslationLabel': '追加する用語の訳語',
         'glossary.addTerm': '用語を追加',
         'glossary.unsavedHint': '● 未保存の変更',
         'glossary.save': '💾 用語集を保存',
@@ -455,6 +478,7 @@ const OPTIONS_I18N = {
         'glossary.noteTotalOne': '1 項目。',
         'glossary.noteTotal': '{total} 項目。',
         'glossary.loadFailed': '用語集を読み込めませんでした。ページを再読み込みして再試行してください。',
+        'glossary.tsvSummary': 'TSV 形式について',
         'glossary.tsvStrong': 'インポート/エクスポートは TSV 形式です',
         'glossary.tsvPart1': '（タブ区切り形式）: 1 行に 1 項目、用語とその訳語をタブで区切ります。例: ',
         'glossary.tsvPart2': '。表計算ソフトならどれでもこの形式で保存できます。翻訳先を 1 つの言語に限定するには ',
@@ -471,6 +495,12 @@ const OPTIONS_I18N = {
         // フッター
         'footer.save': '💾 設定を保存',
         'footer.reset': '🔄 既定値に戻す',
+        'footer.unsaved': '● 未保存の変更',
+
+        // 共通コントロール
+        'common.cancel': 'キャンセル',
+        'common.details': '詳細を表示',
+        'a11y.skipToContent': '設定へスキップ',
 
         // ピッカー共通
         'picker.pinned': 'ピン留め',
@@ -489,8 +519,10 @@ const OPTIONS_I18N = {
         // トースト / 確認
         'toast.modelsRefreshed': 'モデル一覧を更新しました',
         'toast.saved': '設定を保存しました！',
+        'toast.saveFailed': '設定の保存に失敗しました',
         'toast.customServerDenied': '保存しましたが、カスタムサーバーの権限が拒否されました。許可するまでリモートのモデルは読み込めません。',
         'toast.resetToDefaults': '設定を既定値に戻しました',
+        'toast.resetFailed': '既定値への復元に失敗しました',
         'toast.glossarySaved': '用語集を保存しました: {count} 項目',
         'toast.glossarySaveFailed': '用語集の保存に失敗しました',
         'toast.glossaryCleared': '用語集を消去しました',
@@ -520,7 +552,15 @@ const OPTIONS_I18N = {
         'toast.pdfRedirectFailed': 'PDF 自動リダイレクトの有効化に失敗しました',
         'toast.alreadyInList': '既にリストに含まれています',
         'toast.invalidHostname': 'example.com のようなホスト名を入力してください',
-        'confirm.clearGlossary': 'すべての用語集の項目を消去しますか？'
+        'confirm.resetTitle': '設定をリセットしますか？',
+        'confirm.resetMessage': 'すべての設定が既定値に戻ります。この操作は取り消せません。',
+        'confirm.resetConfirm': '設定をリセット',
+        'confirm.clearCacheTitle': '翻訳キャッシュを消去しますか？',
+        'confirm.clearCacheMessage': '保存されている翻訳キャッシュがすべて削除されます。この操作は取り消せません。',
+        'confirm.clearCacheConfirm': 'キャッシュを消去',
+        'confirm.clearGlossaryTitle': '用語集を消去しますか？',
+        'confirm.clearGlossary': '用語集の項目がすべて削除されます。この操作は取り消せません。',
+        'confirm.clearGlossaryConfirm': '用語集を消去'
     }
 };
 

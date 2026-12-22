@@ -109,6 +109,7 @@ const elements = {
     composeTargetLanguageList: document.getElementById('composeTargetLanguageList'),
     pdfAutoRedirect: document.getElementById('pdfAutoRedirect'),
     pdfOcrEnabled: document.getElementById('pdfOcrEnabled'),
+    pdfOcrOptions: document.getElementById('pdfOcrOptions'),
     pdfOcrModelPickerEl: document.getElementById('pdfOcrModelPickerEl'),
     pdfOcrModelTrigger: document.getElementById('pdfOcrModelTrigger'),
     pdfOcrModelTriggerLabel: document.getElementById('pdfOcrModelTriggerLabel'),
@@ -132,12 +133,21 @@ const elements = {
     copyTemplate: document.getElementById('copyTemplate'),
     saveSettings: document.getElementById('saveSettings'),
     resetSettings: document.getElementById('resetSettings'),
+    unsavedIndicator: document.getElementById('unsavedIndicator'),
+    confirmDialog: document.getElementById('confirmDialog'),
+    confirmDialogTitle: document.getElementById('confirmDialogTitle'),
+    confirmDialogMessage: document.getElementById('confirmDialogMessage'),
+    confirmDialogCancel: document.getElementById('confirmDialogCancel'),
+    confirmDialogConfirm: document.getElementById('confirmDialogConfirm'),
     uiLangEn: document.getElementById('uiLangEn'),
     uiLangJa: document.getElementById('uiLangJa'),
     toast: document.getElementById('toast')
 };
 
 let currentSettings = { ...DEFAULT_SETTINGS };
+
+// Snapshot of what is actually persisted, used by the unsaved-changes indicator.
+let savedSettingsBaseline = null;
 
 // The picker factories and createSimpleSelect() live in
 // ../components/picker.js, shared with the popup page.
@@ -188,6 +198,7 @@ const pdfOcrModelPicker = elements.pdfOcrModelPickerEl ? createModelPicker({
 function initTargetLangPicker() {
     langPicker.onChange = (code) => {
         currentSettings.targetLanguage = code;
+        updateDirtyState();
     };
     langPicker.onPinnedChange = (pinned) => {
         currentSettings.pinnedLanguages = pinned;
@@ -201,6 +212,7 @@ function initModelPicker() {
         currentSettings.selectedModel = id;
         updateFormatDescription(requestFormatPicker.getValue());
         updateVisibility();
+        updateDirtyState();
     };
     modelPicker.onPinnedChange = (pinned) => {
         currentSettings.pinnedModels = pinned;
@@ -210,6 +222,7 @@ function initModelPicker() {
     if (pdfOcrModelPicker) {
         pdfOcrModelPicker.onChange = (id) => {
             currentSettings.pdfOcrModel = id;
+            updateDirtyState();
         };
         pdfOcrModelPicker.init();
     }
@@ -341,20 +354,29 @@ const neverLanguagePicker = createSimpleSelect({
 
 function initSimpleSelects() {
     providerPicker.init();
+    sourceLanguagePicker.onChange = () => {
+        updateDirtyState();
+    };
     sourceLanguagePicker.init();
     composeSourceLanguagePicker.onChange = (value) => {
         currentSettings.composeSourceLanguage = value;
+        updateDirtyState();
     };
     composeSourceLanguagePicker.init();
     composeTargetLanguagePicker.onChange = (value) => {
         currentSettings.composeTargetLanguage = value;
+        updateDirtyState();
     };
     composeTargetLanguagePicker.init();
     requestFormatPicker.onChange = (value) => {
         updateFormatDescription(value);
         updateVisibility();
+        updateDirtyState();
     };
     requestFormatPicker.init();
+    cacheModePicker.onChange = () => {
+        updateDirtyState();
+    };
     cacheModePicker.init();
     glossaryTargetLangPicker.init();
     neverLanguagePicker.init();
@@ -427,6 +449,51 @@ async function switchUiLanguage(lang) {
     await saveCurrentSettings();
 }
 
+// ============================================================================
+// Confirmation dialog (promise-based wrapper around <dialog>)
+// ============================================================================
+
+let confirmDialogResolve = null;
+let confirmDialogReturnFocus = null;
+
+function initConfirmDialog() {
+    if (!elements.confirmDialog) return;
+    elements.confirmDialogCancel.addEventListener('click', () => closeConfirmDialog(false));
+    elements.confirmDialogConfirm.addEventListener('click', () => closeConfirmDialog(true));
+    elements.confirmDialog.addEventListener('click', (e) => {
+        if (e.target === elements.confirmDialog) closeConfirmDialog(false);
+    });
+    elements.confirmDialog.addEventListener('cancel', (e) => {
+        e.preventDefault();
+        closeConfirmDialog(false);
+    });
+}
+
+function closeConfirmDialog(result) {
+    if (!elements.confirmDialog || !elements.confirmDialog.open) return;
+    elements.confirmDialog.close();
+    const resolve = confirmDialogResolve;
+    confirmDialogResolve = null;
+    const returnFocus = confirmDialogReturnFocus;
+    confirmDialogReturnFocus = null;
+    if (resolve) resolve(result);
+    if (returnFocus && typeof returnFocus.focus === 'function') returnFocus.focus();
+}
+
+// Focus starts on Cancel (least destructive). Escape or a backdrop click resolves
+// false, and focus returns to whatever opened the dialog.
+function confirmAction({ title, message, confirmLabel }) {
+    if (!elements.confirmDialog) return Promise.resolve(window.confirm(message));
+    if (confirmDialogResolve) closeConfirmDialog(false);
+    elements.confirmDialogTitle.textContent = title;
+    elements.confirmDialogMessage.textContent = message;
+    elements.confirmDialogConfirm.textContent = confirmLabel;
+    confirmDialogReturnFocus = document.activeElement;
+    elements.confirmDialog.showModal();
+    elements.confirmDialogCancel.focus();
+    return new Promise((resolve) => { confirmDialogResolve = resolve; });
+}
+
 // Initialize
 async function init() {
     initTargetLangPicker();
@@ -438,11 +505,13 @@ async function init() {
     applySettingsToUI();
     initPromptEditors(); // Initialize editors
     await loadModels();
+    initConfirmDialog();
     setupEventListeners();
     await refreshGlossaryStatus();
     initSidebarScrollspy();
     refreshCacheCount();
-    refreshCacheBackend();
+    await refreshCacheBackend();
+    resetDirtyBaseline();
 
     // The options page opens in a persistent tab, so init() only runs once. Refresh
     // the cached-entry count whenever the tab is re-focused (e.g. after translating
@@ -537,6 +606,8 @@ function applySettingsToUI() {
     providerPicker.setValue(currentSettings.provider);
     elements.ollamaUrl.value = currentSettings.ollamaUrl;
     elements.lmstudioUrl.value = currentSettings.lmstudioUrl;
+    modelPicker.setPinned(currentSettings.pinnedModels || []);
+    modelPicker.setValue(currentSettings.selectedModel || '');
     sourceLanguagePicker.setValue(currentSettings.sourceLanguage || 'auto');
     langPicker.setPinned(currentSettings.pinnedLanguages || []);
     langPicker.setValue(currentSettings.targetLanguage);
@@ -574,6 +645,7 @@ function applySettingsToUI() {
         elements.pdfAutoRedirect.checked = !!currentSettings.pdfAutoRedirect;
     }
     if (elements.pdfOcrEnabled) elements.pdfOcrEnabled.checked = !!currentSettings.pdfOcrEnabled;
+    updatePdfOcrVisibility();
     if (pdfOcrModelPicker) pdfOcrModelPicker.setValue(currentSettings.pdfOcrModel || '');
     if (elements.pdfOcrProfile) elements.pdfOcrProfile.value = currentSettings.pdfOcrProfile || 'auto';
     if (elements.pdfOcrMaxEdge) {
@@ -603,19 +675,20 @@ function updateComposeVisibility() {
     }
 }
 
-// Save current settings
-async function saveCurrentSettings() {
-    // Whatever's currently in the editor belongs to activePromptFormat and hasn't
-    // been captured into promptDrafts yet unless the user already switched away
-    // from it (updateFormatDescription does that capture on every switch).
-    if (activePromptFormat && activePromptFormat !== 'auto' && elements.systemPrompt && elements.userPrompt) {
-        promptDrafts[activePromptFormat] = {
-            system: elements.systemPrompt.value,
-            user: elements.userPrompt.value,
-        };
+// Hide the OCR model/profile fields until OCR is actually switched on — the
+// same progressive disclosure used by compose translation and the glossary.
+function updatePdfOcrVisibility() {
+    if (elements.pdfOcrOptions && elements.pdfOcrEnabled) {
+        elements.pdfOcrOptions.hidden = !elements.pdfOcrEnabled.checked;
     }
+}
 
-    const nextSettings = {
+// ============================================================================
+// Unsaved-changes tracking
+// ============================================================================
+
+function collectSettings() {
+    return {
         ...currentSettings,
         provider: providerPicker.getValue(),
         ollamaUrl: elements.ollamaUrl.value,
@@ -648,11 +721,46 @@ async function saveCurrentSettings() {
             ? (elements.pdfOcrMaxEdge.value === 'auto' ? 'auto' : (parseInt(elements.pdfOcrMaxEdge.value, 10) || 'auto'))
             : 'auto',
         pdfOcrMaxTokens: elements.pdfOcrMaxTokens ? (parseInt(elements.pdfOcrMaxTokens.value, 10) || 4096) : 4096,
-        // Merge in this session's prompt edits, keyed by the format each one belongs to.
-        customPrompts: { ...currentSettings.customPrompts, ...promptDrafts }
+        customPrompts: collectCustomPrompts(),
     };
+}
 
-    currentSettings = await settingsClient.save(nextSettings);
+function hasUnsavedChanges() {
+    if (!savedSettingsBaseline) return false;
+    return Object.keys(SettingsClient.settingsPatch(savedSettingsBaseline, collectSettings())).length > 0;
+}
+
+function updateDirtyState() {
+    const dirty = hasUnsavedChanges();
+    if (elements.unsavedIndicator) elements.unsavedIndicator.hidden = !dirty;
+    if (elements.saveSettings) elements.saveSettings.classList.toggle('is-dirty', dirty);
+    return dirty;
+}
+
+function resetDirtyBaseline() {
+    savedSettingsBaseline = structuredClone(collectSettings());
+    updateDirtyState();
+}
+
+async function persistSettings(nextSettings) {
+    const saved = await settingsClient.save(nextSettings);
+    savedSettingsBaseline = structuredClone(saved);
+    updateDirtyState();
+    return saved;
+}
+
+// Merge values another tab saved (via the storage listener) into the persisted
+// baseline so adopting them does not look like a local unsaved edit.
+function adoptPersistedValues(values) {
+    if (!savedSettingsBaseline) return;
+    savedSettingsBaseline = { ...savedSettingsBaseline, ...structuredClone(values) };
+    updateDirtyState();
+}
+
+// Save current settings
+async function saveCurrentSettings() {
+    const nextSettings = collectSettings();
+    currentSettings = await persistSettings(nextSettings);
 }
 
 // Show toast notification (shared with the popup and translator pages).
