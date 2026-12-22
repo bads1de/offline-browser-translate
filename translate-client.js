@@ -7,11 +7,14 @@
  * asleep → no response, `response.error`, per-item entries). This module is
  * the one place that speaks the protocol:
  *
- *   - `translate(send, texts, { targetLanguage, sourceLanguage })` posts one
- *     batch and resolves with the raw response, throwing an Error with a
- *     stable message when the background did not answer or reported an
- *     error. Extra fields on the response (fromCache, total, cacheActive)
- *     pass through untouched.
+ *   - `translate(send, texts, { targetLanguage, sourceLanguage, requestId })`
+ *     posts one batch and resolves with the raw response, throwing an Error
+ *     with a stable message when the background did not answer or reported
+ *     an error. Extra fields on the response (fromCache, total, cacheActive)
+ *     pass through untouched. A caller-supplied `requestId` lets it be
+ *     cancelled later with `cancel()`.
+ *   - `cancel(send, requestId)` asks the background to abort the matching
+ *     request. Resolves false when it was already finished or unknown.
  *   - `firstTranslation(response, id)` picks the entry for one requested id
  *     (or the first entry) and throws the item's own error — or the caller's
  *     fallback message — when there is no usable translation.
@@ -38,6 +41,7 @@
         };
         if (options.silentPartials !== false) message.silentPartials = true;
         if (options.priority !== undefined) message.priority = options.priority;
+        if (options.requestId) message.requestId = options.requestId;
 
         const response = await send(message);
         // sendMessage resolves undefined when the worker was asleep or a
@@ -49,6 +53,16 @@
             throw new Error(response.error);
         }
         return response;
+    }
+
+    async function cancel(send, requestId) {
+        if (!requestId) return false;
+        try {
+            const response = await send({ type: 'CANCEL_TRANSLATE', requestId });
+            return !!(response && response.ok);
+        } catch (e) {
+            return false;
+        }
     }
 
     function firstTranslation(response, id, fallbackMessage = 'Translation failed') {
@@ -64,5 +78,5 @@
         return entry;
     }
 
-    root.LctTranslateClient = { translate, firstTranslation };
+    root.LctTranslateClient = { translate, cancel, firstTranslation };
 })(typeof window !== 'undefined' ? window : globalThis);

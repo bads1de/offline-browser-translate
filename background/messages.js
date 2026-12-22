@@ -20,6 +20,10 @@
     const { probePdf, fetchPdf } = root.LctBgPdf;
     const { syncPdfRedirectRules, openOriginalPdf } = root.LctBgPdfRedirect || {};
 
+// Optional requestId -> AbortController registry for cancellable TRANSLATE
+// requests. Requests without a requestId never register and behave as before.
+const activeTranslateControllers = new Map();
+
 browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // console.log('[Background] Received message:', message.type);
 
@@ -164,43 +168,68 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 }
 
 
-                case 'TRANSLATE':
-                    // Pass sourceLanguage for TranslateGemma support
-                    let settingsWithSource = {
-                        ...settings,
-                        sourceLanguage: message.sourceLanguage || settings.sourceLanguage || 'en'
-                    };
-
-                    // WARNING LOG: Check if source language is missing or 'auto'
-                    if (!settingsWithSource.sourceLanguage || settingsWithSource.sourceLanguage === 'auto') {
-                        console.warn('[Background] WARNING: Source language is "auto" or missing. Some models (like TranslateGemma) require a specific source language code to function correctly.');
-                    }
-
-                    // Auto-detect model if none selected (e.g. fresh install, providers not ready at install time)
-                    if (!settingsWithSource.selectedModel) {
-                        await autoDetectAndSelectModel();
-                        const refreshed = await getSettings();
-                        settingsWithSource = {
-                            ...settingsWithSource,
-                            selectedModel: refreshed.selectedModel,
-                            provider: refreshed.provider,
-                            requestFormat: refreshed.requestFormat
+                case 'TRANSLATE': {
+                    const requestId = typeof message.requestId === 'string' ? message.requestId : '';
+                    const controller = requestId ? new AbortController() : null;
+                    if (controller) activeTranslateControllers.set(requestId, controller);
+                    try {
+                        // Pass sourceLanguage for TranslateGemma support
+                        let settingsWithSource = {
+                            ...settings,
+                            sourceLanguage: message.sourceLanguage || settings.sourceLanguage || 'en'
                         };
-                    }
 
-                    const result = await translate(
-                        message.texts,
-                        message.targetLanguage,
-                        settingsWithSource,
-                        message.silentPartials ? null : makePartialReporter(sender)
-                    );
-                    sendResponse({
-                        translations: result.translations,
-                        fromCache: result.fromCache,
-                        total: result.total,
-                        cacheActive: result.cacheActive
-                    });
+                        // WARNING LOG: Check if source language is missing or 'auto'
+                        if (!settingsWithSource.sourceLanguage || settingsWithSource.sourceLanguage === 'auto') {
+                            console.warn('[Background] WARNING: Source language is "auto" or missing. Some models (like TranslateGemma) require a specific source language code to function correctly.');
+                        }
+
+                        // Auto-detect model if none selected (e.g., fresh install, providers not ready at install time)
+                        if (!settingsWithSource.selectedModel) {
+                            await autoDetectAndSelectModel();
+                            const refreshed = await getSettings();
+                            settingsWithSource = {
+                                ...settingsWithSource,
+                                selectedModel: refreshed.selectedModel,
+                                provider: refreshed.provider,
+                                requestFormat: refreshed.requestFormat
+                            };
+                        }
+
+                        const result = await translate(
+                            message.texts,
+                            message.targetLanguage,
+                            settingsWithSource,
+                            message.silentPartials ? null : makePartialReporter(sender),
+                            controller ? { signal: controller.signal } : undefined
+                        );
+                        sendResponse({
+                            translations: result.translations,
+                            fromCache: result.fromCache,
+                            total: result.total,
+                            cacheActive: result.cacheActive
+                        });
+                    } catch (e) {
+                        if (e && e.name === 'AbortError') {
+                            sendResponse({ error: 'Translation aborted' });
+                        } else {
+                            throw e;
+                        }
+                    } finally {
+                        if (controller && activeTranslateControllers.get(requestId) === controller) {
+                            activeTranslateControllers.delete(requestId);
+                        }
+                    }
                     break;
+                }
+
+                case 'CANCEL_TRANSLATE': {
+                    const requestId = typeof message.requestId === 'string' ? message.requestId : '';
+                    const controller = requestId ? activeTranslateControllers.get(requestId) : null;
+                    if (controller) controller.abort();
+                    sendResponse({ ok: !!controller });
+                    break;
+                }
 
                 case 'OCR_PAGE': {
                     try {

@@ -224,7 +224,7 @@ Caption code has four browser-free self-tests:
 node tests/caption-selftest.mjs    # parsing, cue assembly, cue lookup
 node tests/caption-wiring-test.mjs # fetch paths and fallbacks
 node tests/caption-capture-test.mjs # page-side hook arming and release
-node tests/caption-session-test.mjs # enable() ownership, loading cancel, stale drain
+node tests/caption-session-test.mjs # enable() ownership, loading cancel, stale drain, ratechange/popstate, seek abort, memo clear
 ```
 
 PDF paragraph recovery has eight:
@@ -247,11 +247,12 @@ node tests/settings-keys-test.mjs  # settings/defaults.js keys vs. keys the scri
 node tests/options-ux-test.mjs     # unsaved state, confirm dialog, OCR disclosure, a11y, i18n
 ```
 
-Background prompt handling and glossary matching have two suites:
+Background prompt handling, glossary matching, and translation cancellation have three suites:
 
 ```
 node tests/background-prompt-test.mjs   # response parsing, ID remap, truncation, cleanup
 node tests/background-glossary-test.mjs # term boundaries, target gating, cache signature
+node tests/background-cancel-test.mjs   # requestId TRANSLATE + CANCEL_TRANSLATE abort path
 ```
 
 Shared language/model helpers have one suite:
@@ -282,8 +283,9 @@ Watch YouTube videos in your language. Caption text is sent only to your local L
 - **Display**: The popup's "Show original + translation (bilingual)" checkbox switches between translated-only and original+translation
 - **How it works**: The caption track the player already uses (`/api/timedtext`) is fetched as `json3`, merged into sentence-length cues, translated through the existing pipeline, and painted on a shadow-root overlay on the player. Native captions are visually hidden but kept in the DOM
 - **Note**: The first cues take a few seconds (caption fetch + translation). Only videos that have captions are supported
+- **Follow-ups**: playback-rate changes widen the prefetch window immediately, seeks/back-forward rebuild the session, and an in-flight translation is cancelled when its cue is no longer near the playhead
 
-See [docs/youtube-captions-requirements.md](docs/youtube-captions-requirements.md) for the spec and limitations.
+See [docs/youtube-captions-requirements.md](docs/youtube-captions-requirements.md) for the spec and limitations, and [docs/youtube-captions-phase4.md](docs/youtube-captions-phase4.md) for the follow-up changes.
 
 ## PDF translation
 

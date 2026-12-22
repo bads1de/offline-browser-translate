@@ -15,6 +15,17 @@
         isSuspiciousTranslation, parseTranslationResponse, TRANSLATION_JSON_SCHEMA } = root.LctBgPrompt;
     const { buildGlossaryBlock, getGlossarySignature, getGlossaryExactIndex } = root.LctBgGlossary;
 
+function isAbortError(e) {
+    return !!(e && e.name === 'AbortError');
+}
+
+function throwIfAborted(signal) {
+    if (!signal || !signal.aborted) return;
+    const error = new Error('Translation aborted');
+    error.name = 'AbortError';
+    throw error;
+}
+
 // PLaMo's per-item path is batched by joining segments with newlines. Kept in
 // line with the page-side batch size, and capped by characters so one very long
 // stretch of text can't overflow the model's context or dilute alignment.
@@ -81,12 +92,13 @@ async function postChat(provider, settings, modelId, messages, options = {}) {
     const data = await ProviderTransport.postJson(chatEndpoint(provider, settings), body, {
         timeoutMs: options.timeoutMs,
         timeoutMessage: options.timeoutMessage,
-        connectionErrorMessage: options.connectionErrorMessage
+        connectionErrorMessage: options.connectionErrorMessage,
+        signal: options.signal
     });
     return chatResult(provider, data);
 }
 
-async function callOllama(settings, modelId, systemPrompt, userPrompt, jsonOutput) {
+async function callOllama(settings, modelId, systemPrompt, userPrompt, jsonOutput, options = {}) {
     const body = {
         model: modelId,
         stream: false
@@ -110,7 +122,10 @@ async function callOllama(settings, modelId, systemPrompt, userPrompt, jsonOutpu
         data = await ProviderTransport.postJson(
             `${normalizeServerUrl(settings.ollamaUrl)}/api/generate`,
             body,
-            { timeoutMessage: 'Ollama request timed out after 5 minutes' }
+            {
+                timeoutMessage: 'Ollama request timed out after 5 minutes',
+                signal: options.signal
+            }
         );
     } catch (e) {
         if (e.status === 403) {
@@ -128,7 +143,7 @@ async function callOllama(settings, modelId, systemPrompt, userPrompt, jsonOutpu
 
 
 
-async function callLMStudio(settings, modelId, systemPrompt, userPrompt, jsonOutput) {
+async function callLMStudio(settings, modelId, systemPrompt, userPrompt, jsonOutput, options = {}) {
     const messages = [];
 
     if (systemPrompt) {
@@ -153,7 +168,8 @@ async function callLMStudio(settings, modelId, systemPrompt, userPrompt, jsonOut
         result = await postChat('lmstudio', settings, modelId, messages, {
             openaiExtras,
             timeoutMessage: 'LMStudio request timed out after 5 minutes',
-            connectionErrorMessage: 'Failed to connect to LMStudio. The extension is being blocked by LMStudio\'s CORS policy or the server is offline. You need to enable CORS in LMStudio.'
+            connectionErrorMessage: 'Failed to connect to LMStudio. The extension is being blocked by LMStudio\'s CORS policy or the server is offline. You need to enable CORS in LMStudio.',
+            signal: options.signal
         });
     } catch (e) {
         // Older OpenAI-compatible servers (llama.cpp before mid-2024, older vLLM)
@@ -161,7 +177,7 @@ async function callLMStudio(settings, modelId, systemPrompt, userPrompt, jsonOut
         // the prompt already asks for JSON and the parser tolerates loose output.
         if (e.status === 400 && jsonOutput && /response_format|json_schema|guided/i.test(e.responseText || '')) {
             debugWarn('[Background] Server rejected structured output; retrying without response_format');
-            return callLMStudio(settings, modelId, systemPrompt, userPrompt, false);
+            return callLMStudio(settings, modelId, systemPrompt, userPrompt, false, options);
         }
         if (e.status) throw httpError(e, 'LMStudio', 'plain');
         throw e;
@@ -178,11 +194,11 @@ async function callLMStudio(settings, modelId, systemPrompt, userPrompt, jsonOut
 }
 
 // Low-level call to whichever provider, returning { content, finishReason }.
-async function callProvider(provider, settings, modelId, systemPrompt, userPrompt, jsonOutput) {
+async function callProvider(provider, settings, modelId, systemPrompt, userPrompt, jsonOutput, options = {}) {
     if (provider === 'ollama') {
-        return callOllama(settings, modelId, systemPrompt, userPrompt, jsonOutput);
+        return callOllama(settings, modelId, systemPrompt, userPrompt, jsonOutput, options);
     }
-    return callLMStudio(settings, modelId, systemPrompt, userPrompt, jsonOutput);
+    return callLMStudio(settings, modelId, systemPrompt, userPrompt, jsonOutput, options);
 }
 
 // --------------------------------------------------------------- OCR vision
@@ -273,7 +289,7 @@ async function ocrPage(request, settings) {
 // in a single user message, the target language is passed via chat_template_kwargs,
 // and the reply is a bare translation (no JSON). This helper handles that contract
 // for both the OpenAI-compatible (llama.cpp / LM Studio) and Ollama paths.
-async function translatePlamoItem(provider, settings, modelId, text, targetLangCode) {
+async function translatePlamoItem(provider, settings, modelId, text, targetLangCode, options = {}) {
     const lang = (targetLangCode || 'ja').toLowerCase();
     const isOllama = provider === 'ollama';
     const stop = ['<|plamo:tag|>', '<|plamo:bos|>'];
@@ -293,7 +309,8 @@ async function translatePlamoItem(provider, settings, modelId, text, targetLangC
                 : 'Request timed out after 5 minutes',
             connectionErrorMessage: isOllama
                 ? undefined
-                : 'Failed to connect to the server. CORS policy or server offline.'
+                : 'Failed to connect to the server. CORS policy or server offline.',
+            signal: options.signal
         });
     } catch (e) {
         if (e.status) throw httpError(e, isOllama ? 'Ollama' : 'Server');
@@ -305,10 +322,10 @@ async function translatePlamoItem(provider, settings, modelId, text, targetLangC
 // Translate a single text as plain text (no JSON), used as the last-resort
 // fallback when structured output keeps failing. The whole response IS the
 // translation — nothing to parse, nothing to break the page.
-async function translatePlainItem(provider, settings, modelId, text, vars) {
+async function translatePlainItem(provider, settings, modelId, text, vars, options = {}) {
     const systemPrompt = `You are a professional translator. Translate the user's text into ${vars.targetLang}. Output ONLY the translation, with no quotes, labels, JSON, or commentary.`;
     const userPrompt = text;
-    const { content } = await callProvider(provider, settings, modelId, systemPrompt, userPrompt, false);
+    const { content } = await callProvider(provider, settings, modelId, systemPrompt, userPrompt, false, options);
     return cleanTranslationText((content || '').trim());
 }
 
@@ -365,8 +382,9 @@ async function resolveTranslateContext(targetLanguage, settings) {
 
 // Run one batched request for the given subset of items, returning a Map of
 // id -> good translation text (suspicious/empty results are dropped).
-async function requestBatch(ctx, settings, targetLanguage, items) {
+async function requestBatch(ctx, settings, targetLanguage, items, options = {}) {
     if (ctx.plamoMode) return new Map();
+    throwIfAborted(options.signal);
     // Map items to 0-indexed sequential IDs for the prompt to avoid confusing the LLM
     const mappedItems = items.map((item, index) => ({ id: index, text: item.text, originalId: item.id }));
 
@@ -384,7 +402,7 @@ async function requestBatch(ctx, settings, targetLanguage, items) {
         if (glossaryBlock) userPrompt = `${glossaryBlock}\n\n${userPrompt}`;
     }
     const llmStartTs = performance.now();
-    const { content: raw, finishReason } = await callProvider(ctx.provider, settings, ctx.modelId, systemPrompt, userPrompt, ctx.wantJson);
+    const { content: raw, finishReason } = await callProvider(ctx.provider, settings, ctx.modelId, systemPrompt, userPrompt, ctx.wantJson, options);
     perfMark('bg.llm', performance.now() - llmStartTs, { n: items.length });
     debugLog(`[Background] Raw LLM response (first 300 chars):`, (raw || '').substring(0, 300));
 
@@ -408,13 +426,14 @@ async function requestBatch(ctx, settings, targetLanguage, items) {
 // Translate one item on its own, using the format's own template with a single
 // unmarked segment — the shape these models were trained on. There is no batch
 // structure to parse, so the result cannot land on the wrong item.
-async function requestOne(ctx, settings, targetLanguage, text) {
+async function requestOne(ctx, settings, targetLanguage, text, options = {}) {
+    throwIfAborted(options.signal);
     if (ctx.plamoMode) {
-        return await translatePlamoItem(ctx.provider, settings, ctx.modelId, text, targetLanguage);
+        return await translatePlamoItem(ctx.provider, settings, ctx.modelId, text, targetLanguage, options);
     }
     const vars = { ...ctx.baseVars, texts: text };
     const { content } = await callProvider(ctx.provider, settings, ctx.modelId,
-        buildPrompt(ctx.systemTemplate, vars), buildPrompt(ctx.userTemplate, vars), false);
+        buildPrompt(ctx.systemTemplate, vars), buildPrompt(ctx.userTemplate, vars), false, options);
     return cleanTranslationText((content || '').trim());
 }
 
@@ -450,13 +469,15 @@ async function lookupCache({ cacheEnabled, unresolvedGroups, groups, textItems, 
 
 // Attempt the batched request, retrying only the items that came back
 // missing or malformed. maxOutputRetries extra attempts after the first.
-async function runBatchAttempts(ctx, settings, targetLanguage, pending, results) {
+async function runBatchAttempts(ctx, settings, targetLanguage, pending, results, options = {}) {
     const maxRetries = Number.isInteger(settings.maxOutputRetries) ? settings.maxOutputRetries : 2;
     for (let attempt = 0; attempt <= maxRetries && pending.length > 0; attempt++) {
+        throwIfAborted(options.signal);
         let good;
         try {
-            good = await requestBatch(ctx, settings, targetLanguage, pending);
+            good = await requestBatch(ctx, settings, targetLanguage, pending, options);
         } catch (e) {
+            if (isAbortError(e)) throw e;
             if (attempt === maxRetries) throw e; // bubble transport errors on last try
             debugWarn(`[Background] batch attempt ${attempt + 1} threw:`, e.message);
             continue;
@@ -483,7 +504,7 @@ async function runBatchAttempts(ctx, settings, targetLanguage, pending, results)
 
 // Run the PLaMo block batches, resolving what it can in `results` and
 // returning the items that still need the exact per-item path.
-async function runPlamoBatches(ctx, settings, targetLanguage, pending, results, onPartial) {
+async function runPlamoBatches(ctx, settings, targetLanguage, pending, results, onPartial, options = {}) {
     const leftover = [];
     const batchable = [];
     for (const item of pending) {
@@ -507,10 +528,11 @@ async function runPlamoBatches(ctx, settings, targetLanguage, pending, results, 
     if (chunk.length) chunks.push(chunk);
 
     for (const group of chunks) {
+        throwIfAborted(options.signal);
         const batchStartTs = performance.now();
         try {
             const text = await translatePlamoItem(ctx.provider, settings, ctx.modelId,
-                group.map(i => i.text).join('\n'), targetLanguage);
+                group.map(i => i.text).join('\n'), targetLanguage, options);
             const lines = text.split('\n').map(l => l.trim());
             if (lines.length !== group.length) {
                 debugWarn(`[Background] PLaMo batch returned ${lines.length} line(s) for ${group.length} item(s) - falling back to per-item`);
@@ -530,6 +552,7 @@ async function runPlamoBatches(ctx, settings, targetLanguage, pending, results, 
                 }
             });
         } catch (e) {
+            if (isAbortError(e)) throw e;
             debugWarn(`[Background] PLaMo batch failed (${e.message}) - falling back to per-item`);
             leftover.push(...group);
         }
@@ -537,13 +560,14 @@ async function runPlamoBatches(ctx, settings, targetLanguage, pending, results, 
     return leftover;
 }
 
-async function runPerItemFallback(ctx, settings, targetLanguage, pending, results, onPartial) {
+async function runPerItemFallback(ctx, settings, targetLanguage, pending, results, onPartial, options = {}) {
     debugWarn(`[Background] Falling back to per-item translation for ${pending.length} item(s)`);
     for (const item of pending) {
+        throwIfAborted(options.signal);
         try {
             const text = ctx.isPlainText
-                ? await requestOne(ctx, settings, targetLanguage, item.text)
-                : await translatePlainItem(ctx.provider, settings, ctx.modelId, item.text, ctx.baseVars);
+                ? await requestOne(ctx, settings, targetLanguage, item.text, options)
+                : await translatePlainItem(ctx.provider, settings, ctx.modelId, item.text, ctx.baseVars, options);
             if (text && !isSuspiciousTranslation(text)) {
                 results.set(item.id, text);
                 if (onPartial) {
@@ -551,6 +575,7 @@ async function runPerItemFallback(ctx, settings, targetLanguage, pending, result
                 }
             }
         } catch (e) {
+            if (isAbortError(e)) throw e;
             debugWarn(`[Background] per-item fallback failed for id ${item.id}:`, e.message);
         }
     }
@@ -570,9 +595,12 @@ async function persistResults(cacheEnabled, missGroups, results) {
     }
 }
 
-async function translate(textItems, targetLanguage, settings, onPartial = null) {
+async function translate(textItems, targetLanguage, settings, onPartial = null, options = {}) {
+    const signal = options.signal || null;
+    throwIfAborted(signal);
     const translateStartTs = performance.now();
     const ctx = await resolveTranslateContext(targetLanguage, settings);
+    throwIfAborted(signal);
     const { modelId, provider, format, plamoMode, systemTemplate, userTemplate, sourceLangCode, wantJson } = ctx;
 
     const results = new Map();          // originalId -> final translated text
@@ -630,6 +658,7 @@ async function translate(textItems, targetLanguage, settings, onPartial = null) 
     const cacheLookup = await lookupCache({
         cacheEnabled, unresolvedGroups, groups, textItems, results, translateStartTs
     });
+    throwIfAborted(signal);
     const missGroups = cacheLookup.missGroups;
     const fromCacheItems = cacheLookup.fromCacheItems;
 
@@ -637,8 +666,9 @@ async function translate(textItems, targetLanguage, settings, onPartial = null) 
 
     debugLog(`[Background] translate: provider=${provider} model=${modelId} format=${format} items=${textItems.length} json=${wantJson}`);
     if (!plamoMode) {
-        pending = await runBatchAttempts(ctx, settings, targetLanguage, pending, results);
+        pending = await runBatchAttempts(ctx, settings, targetLanguage, pending, results, options);
     }
+    throwIfAborted(signal);
 
     // PLaMo is a plain-text model whose per-item path is its main path, so one
     // request per segment dominates page time. It translates a newline-separated
@@ -647,8 +677,9 @@ async function translate(textItems, targetLanguage, settings, onPartial = null) 
     // discarded and those items fall through to the per-item loop below, so a
     // misaligned answer can never land on the wrong element.
     if (plamoMode && pending.length > 1 && settings.plainTextFallback !== false) {
-        pending = await runPlamoBatches(ctx, settings, targetLanguage, pending, results, onPartial);
+        pending = await runPlamoBatches(ctx, settings, targetLanguage, pending, results, onPartial, options);
     }
+    throwIfAborted(signal);
 
     // Per-item fallback: translate the still-failing items one at a time, with no
     // batch structure to parse. Plain-text formats need this too — they carry the
@@ -656,8 +687,9 @@ async function translate(textItems, targetLanguage, settings, onPartial = null) 
     // Each finished item is streamed to the tab immediately (onPartial) instead of
     // waiting for the whole batch.
     if (pending.length > 0 && settings.plainTextFallback !== false) {
-        await runPerItemFallback(ctx, settings, targetLanguage, pending, results, onPartial);
+        await runPerItemFallback(ctx, settings, targetLanguage, pending, results, onPartial, options);
     }
+    throwIfAborted(signal);
 
     await persistResults(cacheEnabled, missGroups, results);
 

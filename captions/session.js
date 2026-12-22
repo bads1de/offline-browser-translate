@@ -35,6 +35,7 @@
     // enable() calls that are still loading captions. status().enabling lets
     // the popup show progress and lets a second toggle cancel the first one.
     let loading = 0;
+    let requestSeq = 0;
 
     const ja = () => (navigator.language || '').toLowerCase().startsWith('ja');
     const t = (en, jp) => (ja() ? jp : en);
@@ -43,6 +44,17 @@
             console.log('[Captions]', ...args);
         }
     };
+
+    function abortError() {
+        const error = new Error('Translation aborted');
+        error.name = 'AbortError';
+        return error;
+    }
+
+    function nextRequestId() {
+        requestSeq++;
+        return `caption-${Date.now().toString(36)}-${requestSeq}-${Math.random().toString(36).slice(2, 8)}`;
+    }
 
     const isYouTubeHost = () => {
         const h = location.hostname;
@@ -184,14 +196,14 @@
         return out;
     }
 
-    async function translate(s, text) {
+    async function translate(s, text, requestId) {
         const key = `${s.sourceLanguage}|${s.targetLanguage}|${text}`;
         if (memory.has(key)) return memory.get(key);
 
         const res = await window.LctTranslateClient.translate(
             message => Bridge().send(message),
             [{ id: 1, text, priority: 10 }],
-            { targetLanguage: s.targetLanguage, sourceLanguage: s.sourceLanguage }
+            { targetLanguage: s.targetLanguage, sourceLanguage: s.sourceLanguage, requestId }
         );
 
         const ok = window.LctTranslateClient.firstTranslation(res, 1, 'translation missing in response');
@@ -210,6 +222,31 @@
         drain(session);
     }
 
+    function cueInPrefetchWindow(s, cue) {
+        const nowMs = s.video.currentTime * 1000;
+        const rate = s.video.playbackRate > 0 ? s.video.playbackRate : 1;
+        const horizon = nowMs + PREFETCH_AHEAD_MS * rate;
+        return cue.endMs > nowMs - 1000 && cue.startMs <= horizon;
+    }
+
+    function cancelInflight(s) {
+        const active = s && s.inflight;
+        if (!active) return;
+        s.inflight = null;
+        active.cancelled = true;
+        if (active.rejectLocal) {
+            const reject = active.rejectLocal;
+            active.rejectLocal = null;
+            reject(abortError());
+        }
+        try {
+            window.LctTranslateClient.cancel(
+                message => Bridge().send(message),
+                active.requestId
+            );
+        } catch (e) { /* bridge unavailable */ }
+    }
+
     // The queue and the draining flag belong to one session object. A loop that
     // outlives its session sees `s !== session` and stops instead of picking up
     // cues queued by the replacement session.
@@ -226,25 +263,43 @@
                     continue;
                 }
 
+                const active = { cue, requestId: nextRequestId(), cancelled: false, rejectLocal: null };
+                s.inflight = active;
                 cue.status = 'inflight';
                 paint();
+                const pending = translate(s, cue.text, active.requestId);
+                const localAbort = new Promise((resolve, reject) => {
+                    active.rejectLocal = reject;
+                });
                 try {
-                    cue.translation = await translate(s, cue.text);
+                    cue.translation = await Promise.race([pending, localAbort]);
                     if (s !== session) continue;
                     cue.status = 'done';
                     s.failures = 0;
                 } catch (e) {
+                    if (s !== session) continue;
+                    if (active.cancelled) {
+                        debug('translation aborted:', cue.text);
+                        cue.status = 'pending';
+                        cue.translation = '';
+                        prefetch();
+                        continue;
+                    }
                     debug('translation failed:', e.message);
                     cue.status = 'failed';
                     cue.translation = '';
-                    if (s !== session) continue;
                     s.failures++;
                     if (s.failures >= FAILURE_THRESHOLD) {
                         s.backoffUntil = Date.now() + FAILURE_BACKOFF_MS;
                         setStatus(t('Caption translation failed. Check your local LLM.',
                             '字幕の翻訳に失敗しました。ローカル LLM を確認してください。'));
                     }
+                } finally {
+                    active.rejectLocal = null;
+                    if (s.inflight === active) s.inflight = null;
+                    pending.catch(() => {});
                 }
+                if (s !== session) continue;
                 paint();
             }
         } finally {
@@ -271,11 +326,13 @@
         // Detach first: an in-flight drain() checks identity and must not touch
         // anything this session owned (including its overlay and timer).
         session = null;
+        cancelInflight(old);
         old.queue.length = 0;
         clearInterval(old.timer);
         if (old.handlers && old.video) {
             old.video.removeEventListener('timeupdate', old.handlers.tick);
             old.video.removeEventListener('seeked', old.handlers.seek);
+            old.video.removeEventListener('ratechange', old.handlers.ratechange);
         }
         if (old.overlay.host) old.overlay.host.remove();
         hideNativeCaptions(false);
@@ -286,6 +343,7 @@
         // Also cancels an enable() that is still fetching captions.
         enableSeq++;
         teardown();
+        memory.clear();
         if (notify && wasEnabled) {
             Bridge().toast(t('Caption translation disabled', '字幕翻訳をオフにしました'));
         }
@@ -354,6 +412,7 @@
             cues,
             queue: [],
             draining: false,
+            inflight: null,
             failures: 0,
             backoffUntil: 0,
             overlay: { host: null, status: null, orig: null, cue: null },
@@ -378,15 +437,23 @@
                 prefetch();
             },
             seek: () => {
-                // Drop stale queued work; in-flight translations stay valid.
+                if (!session) return;
                 for (const cue of session.cues) if (cue.status === 'queued') cue.status = 'pending';
                 session.queue.length = 0;
+                if (session.inflight && !cueInPrefetchWindow(session, session.inflight.cue)) {
+                    cancelInflight(session);
+                }
                 paint();
+                prefetch();
+            },
+            ratechange: () => {
+                if (!session) return;
                 prefetch();
             }
         };
         video.addEventListener('timeupdate', session.handlers.tick, { passive: true });
         video.addEventListener('seeked', session.handlers.seek, { passive: true });
+        video.addEventListener('ratechange', session.handlers.ratechange, { passive: true });
         session.timer = setInterval(session.handlers.tick, TICK_MS);
 
         session.handlers.tick();
@@ -423,12 +490,14 @@
         if (!isWatchPage()) return disable({ notify: false });
         const id = videoId();
         if (id && session.videoId && id === session.videoId) return;
+        memory.clear();
         const language = session.targetLanguage;
         teardown();
         await enable(language);
     }
 
     document.addEventListener('yt-navigate-finish', handleNavigation, { passive: true });
+    window.addEventListener('popstate', handleNavigation, { passive: true });
 
     window.LctCaptionSession = {
         enable, disable, status, setMode, rebuildForLanguage, isWatchPage, debugEnabled: false

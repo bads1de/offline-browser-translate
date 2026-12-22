@@ -165,5 +165,42 @@ async function expectError(action, expected) {
         error && error.message === 'Server error (502): bad gateway');
 }
 
+{
+    const controller = new AbortController();
+    let captured;
+    context.ProviderTransport.postJson = async (url, body, options) => {
+        captured = options;
+        return { response: 'ok' };
+    };
+    await callOllama({ ollamaUrl: 'http://localhost:11434' }, 'm', '', 'u', false, { signal: controller.signal });
+    check('ollama: forwards the abort signal', captured && captured.signal === controller.signal, captured);
+}
+
+{
+    const controller = new AbortController();
+    const signals = [];
+    context.ProviderTransport.postJson = async (url, body, options) => {
+        signals.push(options.signal);
+        if (signals.length === 1) throw httpError(400, 'response_format is unsupported');
+        return { choices: [{ message: { content: '{"translations":[]}' }, finish_reason: 'stop' }] };
+    };
+    await callLMStudio({ lmstudioUrl: 'http://localhost:1234', temperature: 0.3 },
+        'm', 'system', 'user', true, { signal: controller.signal });
+    check('lmstudio: forwards the abort signal on retry too',
+        signals.length === 2 && signals.every(signal => signal === controller.signal), signals.length);
+}
+
+{
+    const controller = new AbortController();
+    let captured;
+    context.ProviderTransport.postJson = async (url, body, options) => {
+        captured = options;
+        return { message: { content: 'ok' } };
+    };
+    await translatePlamoItem('ollama', { ollamaUrl: 'http://localhost:11434' },
+        'plamo', 'source', 'ja', { signal: controller.signal });
+    check('plamo: forwards the abort signal', captured && captured.signal === controller.signal, captured);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;

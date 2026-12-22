@@ -3,12 +3,32 @@
 
     const DEFAULT_TIMEOUT_MS = 300000;
 
+    function abortError(message) {
+        const error = new Error(message || 'Request aborted');
+        error.name = 'AbortError';
+        return error;
+    }
+
     // One fetch with an abort-after-timeout guard. Callers get the raw
     // Response (probe flows need the status even on failure), or — via
     // requestJson below — the parsed JSON body with the same error shape
     // postJson has always thrown (status/responseText on HTTP errors).
+    // An optional external AbortSignal cancels the request immediately while
+    // staying distinguishable from a timeout.
     async function fetchWithTimeout(url, init = {}, options = {}) {
+        const externalSignal = options.signal || (init && init.signal) || null;
+        if (externalSignal && externalSignal.aborted) {
+            throw abortError(options.abortMessage);
+        }
         const controller = new AbortController();
+        let abortedExternally = false;
+        const onExternalAbort = () => {
+            abortedExternally = true;
+            controller.abort();
+        };
+        if (externalSignal) {
+            externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+        }
         const timeoutId = setTimeout(
             () => controller.abort(),
             options.timeoutMs ?? DEFAULT_TIMEOUT_MS
@@ -17,6 +37,9 @@
             return await fetch(url, { ...init, signal: controller.signal });
         } catch (e) {
             if (e.name === 'AbortError') {
+                if (abortedExternally || (externalSignal && externalSignal.aborted)) {
+                    throw abortError(options.abortMessage);
+                }
                 throw new Error(options.timeoutMessage || 'Request timed out');
             }
             if (e.name === 'TypeError' && options.connectionErrorMessage) {
@@ -25,6 +48,9 @@
             throw e;
         } finally {
             clearTimeout(timeoutId);
+            if (externalSignal) {
+                externalSignal.removeEventListener('abort', onExternalAbort);
+            }
         }
     }
 

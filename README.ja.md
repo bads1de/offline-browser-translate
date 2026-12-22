@@ -167,8 +167,9 @@ TSV 形式の辞書を読み込み（Options → Glossary）、特定の用語�
 - **表示**: ポップアップの「原文と訳を併記する（バイリンガル）」で、原文＋訳の併記／訳のみを切り替えられます
 - **仕組み**: プレイヤーが使う字幕トラック（`/api/timedtext`）を `json3` で取得し、文単位に連結して既存の翻訳パイプラインで翻訳、プレイヤー上にオーバーレイ表示します。ネイティブ字幕は視覚的に隠します（DOM には残します）
 - **注意**: 初回は字幕取得と翻訳に数秒かかります。字幕が存在する動画でのみ動作します
+- **追従仕上げ**: 再生速度の変更でプリフェッチ窓を即時拡大し、シークやブラウザの戻る/進むではセッションを再構築、再生位置から離れた実行中の翻訳リクエストは中断します
 
-仕様と制限は [docs/youtube-captions-requirements.md](docs/youtube-captions-requirements.md) を参照してください。
+仕様と制限は [docs/youtube-captions-requirements.md](docs/youtube-captions-requirements.md)、追従仕上げの変更は [docs/youtube-captions-phase4.md](docs/youtube-captions-phase4.md) を参照してください。
 
 ## PDF 翻訳
 
@@ -250,7 +251,7 @@ TSV 形式の辞書を読み込み（Options → Glossary）、特定の用語�
 node tests/caption-selftest.mjs    # 解析・連結・キュー検索
 node tests/caption-wiring-test.mjs # 取得経路のフォールバック
 node tests/caption-capture-test.mjs # ページ側フックの設置と解放
-node tests/caption-session-test.mjs # enable の世代管理・読み込み中キャンセル・旧 drain 停止
+node tests/caption-session-test.mjs # enable の世代管理・読み込み中キャンセル・旧 drain 停止・ratechange/popstate・シーク中断・メモリ整理
 ```
 
 PDF の段落復元には次の 8 つのテストがあります。
@@ -273,11 +274,12 @@ for test in tests/compose-*.mjs; do node "$test" || exit 1; done
 node tests/settings-keys-test.mjs # settings/defaults.js のキーと各スクリプトの参照
 ```
 
-Background のプロンプト組み立て・応答解析と用語集マッチングには次のテストがあります。
+Background のプロンプト組み立て・応答解析・用語集マッチング・翻訳キャンセルには次のテストがあります。
 
 ```
 node tests/background-prompt-test.mjs   # 応答解析・ID 再割当・切断時の扱い・クリーンアップ
 node tests/background-glossary-test.mjs # 用語の境界一致・対象言語の絞り込み・キャッシュ署名
+node tests/background-cancel-test.mjs   # requestId 付き TRANSLATE + CANCEL_TRANSLATE の中断経路
 ```
 
 言語・モデル共通ヘルパーには次のテストがあります。

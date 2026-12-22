@@ -87,6 +87,66 @@ function check(name, condition, detail) {
 }
 
 {
+    const timeouts = [];
+    const cleared = [];
+    let fetchCalls = 0;
+    const transport = loadTransport({
+        fetchImpl: (url, init) => {
+            fetchCalls++;
+            return new Promise((resolve, reject) => {
+                init.signal.addEventListener('abort', () => {
+                    const error = new Error('aborted');
+                    error.name = 'AbortError';
+                    reject(error);
+                });
+            });
+        },
+        setTimeoutImpl: (callback, ms) => {
+            timeouts.push({ callback, ms });
+            return 42;
+        },
+        clearTimeoutImpl: id => cleared.push(id)
+    });
+    const controller = new AbortController();
+    let error = null;
+    const pending = transport.postJson('http://localhost/api', {}, {
+        signal: controller.signal,
+        timeoutMessage: 'should not be used'
+    }).catch(e => { error = e; });
+    controller.abort();
+    await pending;
+    check('transport: external abort rejects with AbortError',
+        error && error.name === 'AbortError', error && error.message);
+    check('transport: external abort is not reported as a timeout',
+        error && error.message !== 'should not be used', error && error.message);
+    check('transport: clears the timeout after an external abort',
+        isDeepStrictEqual(cleared, [42]), cleared);
+    check('transport: fetches once and registers the timeout before abort',
+        fetchCalls === 1 && timeouts.length === 1, { fetchCalls, timeouts: timeouts.length });
+}
+
+{
+    let fetchCalls = 0;
+    const controller = new AbortController();
+    controller.abort();
+    const transport = loadTransport({
+        fetchImpl: async () => {
+            fetchCalls++;
+            return { ok: true, json: async () => ({}) };
+        }
+    });
+    let error = null;
+    try {
+        await transport.postJson('http://localhost/api', {}, { signal: controller.signal });
+    } catch (e) {
+        error = e;
+    }
+    check('transport: a pre-aborted signal rejects before fetch',
+        error && error.name === 'AbortError' && fetchCalls === 0,
+        { name: error && error.name, fetchCalls });
+}
+
+{
     const transport = loadTransport({
         fetchImpl: async () => { throw new TypeError('network unavailable'); }
     });

@@ -24,9 +24,10 @@ const flush = async () => {
 
 // One isolated module instance per scenario: session state lives in the IIFE.
 function createHarness(options = {}) {
-    const counters = { timeupdate: 0, seeked: 0 };
+    const counters = { timeupdate: 0, seeked: 0, ratechange: 0 };
     const created = [];
     const docListeners = {};
+    const winListeners = {};
     const locationState = {
         hostname: 'www.youtube.com',
         pathname: '/watch',
@@ -35,8 +36,11 @@ function createHarness(options = {}) {
     };
     const state = {
         cueTexts: [],
+        cueSpans: null,
         loads: 0,
         sentTexts: [],
+        translateMessages: [],
+        cancelMessages: [],
         inFlight: 0,
         maxInFlight: 0,
         captionWaiters: [],
@@ -53,6 +57,7 @@ function createHarness(options = {}) {
             id: '',
             attrs: {},
             listeners: {},
+            handlers: {},
             children: [],
             parent: null,
             isConnected: false,
@@ -77,13 +82,19 @@ function createHarness(options = {}) {
                     el.parent = null;
                 }
             },
-            addEventListener(type) {
+            addEventListener(type, fn) {
                 if (counters[type] !== undefined) counters[type]++;
                 el.listeners[type] = (el.listeners[type] || 0) + 1;
+                (el.handlers[type] = el.handlers[type] || []).push(fn);
             },
-            removeEventListener(type) {
+            removeEventListener(type, fn) {
                 if (counters[type] !== undefined) counters[type]--;
                 el.listeners[type] = Math.max(0, (el.listeners[type] || 0) - 1);
+                const handlers = el.handlers[type];
+                if (handlers) {
+                    const at = handlers.indexOf(fn);
+                    if (at >= 0) handlers.splice(at, 1);
+                }
             },
             attachShadow() { const root = makeEl('shadow'); el.shadow = root; return root; }
         };
@@ -133,31 +144,51 @@ function createHarness(options = {}) {
                     tracks: [{ baseUrl: 'https://www.youtube.com/api/timedtext?v=vid1&lang=en', languageCode: 'en', kind: '' }]
                 };
             }
+            if (message.type === 'CANCEL_TRANSLATE') {
+                state.cancelMessages.push(message);
+                const at = state.translateWaiters.findIndex(w => w.requestId === message.requestId);
+                if (at < 0) return { ok: false };
+                const [waiter] = state.translateWaiters.splice(at, 1);
+                const error = new Error('aborted');
+                error.name = 'AbortError';
+                waiter.fail(error);
+                return { ok: true };
+            }
             if (message.type === 'TRANSLATE') {
                 const text = message.texts[0].text;
                 state.sentTexts.push(text);
+                state.translateMessages.push(message);
                 state.inFlight++;
                 state.maxInFlight = Math.max(state.maxInFlight, state.inFlight);
-                if (hold.translate) {
-                    await new Promise(res => state.translateWaiters.push({ text, release: res }));
+                try {
+                    if (hold.translate) {
+                        await new Promise((resolve, reject) => {
+                            state.translateWaiters.push({
+                                text,
+                                requestId: message.requestId || '',
+                                release: () => resolve(),
+                                fail: (error) => reject(error)
+                            });
+                        });
+                    }
+                    return { translations: [{ id: 1, text: `T:${text}` }] };
+                } finally {
+                    state.inFlight--;
                 }
-                state.inFlight--;
-                return { translations: [{ id: 1, text: `T:${text}` }] };
             }
             return {};
         },
         toast(message) { state.toasts.push(message); }
     };
 
-    const realSetInterval = setInterval;
-    const realClearInterval = clearInterval;
     const intervalFns = new Map();
+    let nextTimerId = 1;
     const context = vm.createContext({
         console,
         setTimeout,
         clearTimeout,
         setInterval: (fn, ms) => {
-            const id = realSetInterval(fn, ms);
+            const id = nextTimerId++;
             state.timers.add(id);
             intervalFns.set(id, fn);
             return id;
@@ -165,7 +196,6 @@ function createHarness(options = {}) {
         clearInterval: (id) => {
             state.timers.delete(id);
             intervalFns.delete(id);
-            realClearInterval(id);
         },
         Date,
         Map,
@@ -185,16 +215,24 @@ function createHarness(options = {}) {
             LctCaptionFetcher: {
                 async loadCues() {
                     state.loads++;
-                    return state.cueTexts.map((text, i) => ({
-                        index: i,
-                        startMs: i * 1000,
-                        endMs: i * 1000 + 900,
-                        text,
-                        status: 'pending',
-                        translation: ''
-                    }));
+                    return state.cueTexts.map((text, i) => {
+                        const span = state.cueSpans && state.cueSpans[i];
+                        const startMs = span ? span.startMs : i * 1000;
+                        return {
+                            index: i,
+                            startMs,
+                            endMs: span ? span.endMs : startMs + 900,
+                            text,
+                            status: 'pending',
+                            translation: ''
+                        };
+                    });
                 }
-            }
+            },
+            addEventListener(type, fn) {
+                (winListeners[type] = winListeners[type] || []).push(fn);
+            },
+            removeEventListener() {}
         }
     });
     vm.runInContext(clientSource, context);
@@ -215,6 +253,12 @@ function createHarness(options = {}) {
         listeners: () => ({ ...counters }),
         async fireDocumentEvent(type) {
             for (const fn of docListeners[type] || []) await fn();
+        },
+        async fireWindowEvent(type) {
+            for (const fn of winListeners[type] || []) await fn();
+        },
+        async fireVideoEvent(type, target = movieVideo) {
+            for (const fn of [...((target.handlers || {})[type] || [])]) await fn();
         },
         async runTimer() {
             for (const fn of [...intervalFns.values()]) {
@@ -480,6 +524,137 @@ function createHarness(options = {}) {
             movie: h.video.listeners,
             shorts: h.shortsVideo.listeners
         });
+    h.S.disable({ notify: false });
+}
+
+// 9. ratechange immediately widens the prefetch window without waiting for a tick.
+{
+    const h = createHarness();
+    h.state.cueTexts = ['r1', 'r2'];
+    h.state.cueSpans = [{ startMs: 0, endMs: 900 }, { startMs: 30000, endMs: 30900 }];
+    await h.S.enable('ja');
+    await flush();
+    check('ratechange: far cue is not prefetched at 1x',
+        h.state.sentTexts.join(',') === 'r1', h.state.sentTexts);
+    check('ratechange: listener is attached to the video',
+        h.video.listeners.ratechange === 1 && h.listeners().ratechange === 1,
+        { video: h.video.listeners, all: h.listeners() });
+
+    h.video.playbackRate = 4;
+    await h.fireVideoEvent('ratechange');
+    await flush();
+    check('ratechange: speeding up prefetches the farther cue immediately',
+        h.state.sentTexts.join(',') === 'r1,r2', h.state.sentTexts);
+
+    h.S.disable({ notify: false });
+    check('ratechange: disable removes the listener',
+        h.video.listeners.ratechange === 0 && h.listeners().ratechange === 0,
+        { video: h.video.listeners, all: h.listeners() });
+}
+
+// 10. popstate rebuilds the session for the new video and drops the old memo.
+{
+    const h = createHarness();
+    h.state.cueTexts = ['same'];
+    await h.S.enable('ja');
+    await flush();
+    check('popstate setup: first video is translated',
+        h.state.sentTexts.join(',') === 'same' && h.state.loads === 1, h.state.sentTexts);
+
+    h.state.videoId = 'vid2';
+    h.location.href = 'https://www.youtube.com/watch?v=vid2';
+    h.state.cueTexts = ['same'];
+    await h.fireWindowEvent('popstate');
+    await flush();
+
+    check('popstate: new video reloads captions and translates the cue again',
+        h.state.loads === 2 && h.state.sentTexts.join(',') === 'same,same',
+        { loads: h.state.loads, sent: h.state.sentTexts });
+    check('popstate: replacement keeps exactly one overlay and timer',
+        h.overlayCount() === 1 && h.activeTimers() === 1,
+        { overlays: h.overlayCount(), timers: h.activeTimers() });
+    check('popstate: video listeners move to the rebuilt session',
+        h.video.listeners.timeupdate === 1 && h.video.listeners.seeked === 1
+        && h.video.listeners.ratechange === 1,
+        h.video.listeners);
+    h.S.disable({ notify: false });
+}
+
+// 11. A far seek aborts the in-flight request and starts the new position's cue.
+{
+    const h = createHarness();
+    h.state.cueTexts = ['s1', 's2'];
+    h.state.cueSpans = [{ startMs: 0, endMs: 900 }, { startMs: 60000, endMs: 60900 }];
+    h.hold.translate = true;
+    await h.S.enable('ja');
+    await flush();
+    const firstRequestId = h.state.translateMessages[0].requestId;
+    check('seek abort setup: first cue is in flight with a request id',
+        h.state.sentTexts.join(',') === 's1' && !!firstRequestId && h.state.translateWaiters.length === 1,
+        { sent: h.state.sentTexts, requestId: firstRequestId });
+
+    h.video.currentTime = 60;
+    await h.fireVideoEvent('seeked');
+    await flush();
+
+    check('seek abort: old request is cancelled by id',
+        h.state.cancelMessages.length === 1
+        && h.state.cancelMessages[0].requestId === firstRequestId,
+        { cancels: h.state.cancelMessages, firstRequestId });
+    check('seek abort: new cue starts without waiting for the old request',
+        h.state.sentTexts.join(',') === 's1,s2',
+        h.state.sentTexts);
+    h.hold.translate = false;
+    h.releaseTranslation('s2');
+    await flush();
+    h.S.disable({ notify: false });
+}
+
+// 12. A seek that keeps the in-flight cue in the prefetch window does not abort it.
+{
+    const h = createHarness();
+    h.state.cueTexts = ['k1'];
+    h.hold.translate = true;
+    await h.S.enable('ja');
+    await flush();
+
+    h.video.currentTime = 0.5;
+    await h.fireVideoEvent('seeked');
+    await flush();
+
+    check('seek keep: nearby seek leaves the in-flight request running',
+        h.state.cancelMessages.length === 0
+        && h.state.translateWaiters.length === 1
+        && h.state.sentTexts.join(',') === 'k1',
+        { cancels: h.state.cancelMessages, waiters: h.state.translateWaiters.length, sent: h.state.sentTexts });
+    h.hold.translate = false;
+    h.releaseTranslation('k1');
+    await flush();
+    h.S.disable({ notify: false });
+}
+
+// 13. disable() aborts in-flight work and clears the memo for the next run.
+{
+    const h = createHarness();
+    h.state.cueTexts = ['d1'];
+    h.hold.translate = true;
+    await h.S.enable('ja');
+    await flush();
+    const requestId = h.state.translateMessages[0].requestId;
+
+    h.S.disable({ notify: false });
+    await flush();
+    check('disable: in-flight request is cancelled by id',
+        h.state.cancelMessages.length === 1 && h.state.cancelMessages[0].requestId === requestId,
+        { cancels: h.state.cancelMessages, requestId });
+
+    h.hold.translate = false;
+    h.state.cueTexts = ['d1'];
+    await h.S.enable('ja');
+    await flush();
+    check('disable: memo is cleared so the same text is translated again',
+        h.state.loads === 2 && h.state.sentTexts.join(',') === 'd1,d1',
+        { loads: h.state.loads, sent: h.state.sentTexts });
     h.S.disable({ notify: false });
 }
 
