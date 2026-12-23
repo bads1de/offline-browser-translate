@@ -116,6 +116,7 @@ async function startTranslation() {
                 targetLanguage: currentSettings.targetLanguage,
                 sourceLanguage: finalSourceLang,
                 showGlow: currentSettings.showGlow,
+                pageTranslationMode: currentSettings.pageTranslationMode || 'replace',
                 maxConcurrentRequests: currentSettings.maxConcurrentRequests || 4
             });
             if (response && response.started) {

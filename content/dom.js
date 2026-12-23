@@ -13,6 +13,7 @@
 const textNodeMap = new Map(); // Maps nodeId -> { node, originalText, segments: [...] }
 const segmentToNodeIdMap = new Map(); // Maps segmentId -> nodeId
 const translatedNodeSet = new Set(); // Track which nodes have been translated
+const translatedBlockSet = new Set(); // Track which block elements have been translated in bilingual mode
 let translationInProgress = false;
 let translationCancelled = false;  // Flag to cancel ongoing translation
 let nextNodeId = 0;
@@ -22,6 +23,7 @@ let currentSourceLanguage = 'auto';
 let maxConcurrentRequests = 4; // Default parallel requests (1-32, tunable in Settings > Performance)
 let autoTranslateEnabled = false;
 let showGlow = false; // Setting for glow effect (disabled by default)
+let pageTranslationMode = 'replace'; // 'replace' | 'bilingual'
 let mutationObserver = null;
 let pendingNewNodes = [];
 let autoTranslateDebounceTimer = null;
@@ -159,7 +161,7 @@ const TAG_PRIORITY = {
 };
 
 function calculatePriority(node) {
-    const parent = node.parentElement;
+    const parent = node && node.nodeType === 1 ? node : (node && node.parentElement);
     if (!parent) return 0;
 
     let priority = 0;
@@ -227,16 +229,146 @@ function registerTextNode(node) {
     return textItems;
 }
 
+const BILINGUAL_BLOCK_TAGS = new Set([
+    'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    'LI', 'BLOCKQUOTE', 'TD', 'TH', 'DD', 'DT', 'FIGCAPTION', 'SUMMARY'
+]);
+const BILINGUAL_FALLBACK_TAGS = new Set(['DIV', 'ARTICLE', 'SECTION']);
+const BILINGUAL_MAX_CHARS = 4000;
+
+function ensureBilingualStyle() {
+    if (typeof document.getElementById !== 'function' || document.getElementById('lct-bilingual-style')) return;
+    const style = document.createElement('style');
+    style.id = 'lct-bilingual-style';
+    style.textContent = `
+.lct-bilingual-translation {
+    display: block;
+    margin-top: 0.35em;
+    padding: 0.25em 0.6em;
+    border-left: 3px solid #D64560;
+    background: rgba(214, 69, 96, 0.06);
+    border-radius: 0 4px 4px 0;
+    font-size: 0.94em;
+    line-height: 1.55;
+    font-weight: 400;
+    color: inherit;
+    white-space: pre-wrap;
+}
+`;
+    (document.head || document.documentElement).appendChild(style);
+}
+
+function removeBilingualTranslations() {
+    if (typeof document.querySelectorAll !== 'function') return;
+    for (const el of document.querySelectorAll('.lct-bilingual-translation')) {
+        if (typeof el.remove === 'function') el.remove();
+    }
+}
+
+function extractBlockText(block) {
+    if (!block) return '';
+    let out = '';
+    const walk = (node) => {
+        if (!node) return;
+        if (node.nodeType === 3) {
+            out += node.textContent || '';
+            return;
+        }
+        if (node.nodeType !== 1) return;
+        if (SKIP_TAGS.has(node.tagName)) return;
+        if (node.classList && (node.classList.contains('lct-bilingual-translation') || node.classList.contains('lct-hover-translation'))) return;
+        if (node.getAttribute && node.getAttribute('translate') === 'no') return;
+        for (const child of (node.childNodes || [])) walk(child);
+    };
+    walk(block);
+    return out.replace(/\s+/g, ' ').trim();
+}
+
+function hasNestedBilingualBlock(el) {
+    if (!el || !el.childNodes) return false;
+    for (const child of el.childNodes) {
+        if (child.nodeType !== 1) continue;
+        if (child.classList && (child.classList.contains('lct-bilingual-translation') || child.classList.contains('lct-hover-translation'))) continue;
+        if (BILINGUAL_BLOCK_TAGS.has(child.tagName) || BILINGUAL_FALLBACK_TAGS.has(child.tagName)) {
+            if (isTranslatableText(extractBlockText(child))) return true;
+        }
+        if (hasNestedBilingualBlock(child)) return true;
+    }
+    return false;
+}
+
+function registerBilingualBlock(block, text) {
+    const nodeId = nextNodeId++;
+    const priority = calculatePriority(block);
+    const { segments, textItems } = buildTranslatedSegments(text, nodeId, priority);
+    textNodeMap.set(nodeId, {
+        mode: 'bilingual',
+        block,
+        node: block,
+        originalText: text,
+        translationEl: null,
+        segments
+    });
+    translatedBlockSet.add(block);
+    return textItems;
+}
+
+function extractBilingualBlocks(root = document.body, onlyNew = false) {
+    const textItems = [];
+    if (!root) return textItems;
+
+    const visit = (el) => {
+        if (!el || el.nodeType !== 1) return;
+        if (shouldSkipElement(el)) return;
+        if (el.classList && (el.classList.contains('lct-bilingual-translation') || el.classList.contains('lct-hover-translation'))) return;
+        const style = window.getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') return;
+        if (onlyNew && translatedBlockSet.has(el)) return;
+
+        const isSemantic = BILINGUAL_BLOCK_TAGS.has(el.tagName);
+        const isFallback = !isSemantic && BILINGUAL_FALLBACK_TAGS.has(el.tagName) && !hasNestedBilingualBlock(el);
+
+        if (isSemantic || isFallback) {
+            // For semantic containers like <li> or <blockquote> that wrap nested <p> blocks,
+            // descend into the inner blocks rather than duplicating the whole container.
+            if (isSemantic && hasNestedBilingualBlock(el)) {
+                for (const child of (el.childNodes || [])) visit(child);
+                return;
+            }
+            const text = extractBlockText(el);
+            if (text.length <= BILINGUAL_MAX_CHARS && isTranslatableText(text)) {
+                textItems.push(...registerBilingualBlock(el, text));
+            }
+            return;
+        }
+
+        for (const child of (el.childNodes || [])) visit(child);
+    };
+
+    visit(root);
+    textItems.sort((a, b) => b.priority - a.priority);
+    return textItems;
+}
+
 /**
  * Extract visible text nodes from the page (or from a specific root)
  */
 function extractTextNodes(root = document.body, onlyNew = false) {
     if (!onlyNew) {
+        if (isShowingTranslations && textNodeMap.size > 0) {
+            restoreOriginalText();
+        }
+        removeBilingualTranslations();
         textNodeMap.clear();
         segmentToNodeIdMap.clear();
         translatedNodeSet.clear();
+        translatedBlockSet.clear();
         nextNodeId = 0;
         nextSegmentId = 0;
+    }
+
+    if (pageTranslationMode === 'bilingual') {
+        return extractBilingualBlocks(root, onlyNew);
     }
 
     const walker = document.createTreeWalker(
@@ -283,6 +415,15 @@ function extractNewTextNodes(addedNodes) {
     const textItems = [];
 
     for (const node of addedNodes) {
+        if (pageTranslationMode === 'bilingual') {
+            if (node.nodeType === Node.ELEMENT_NODE) {
+                if (node.classList && (node.classList.contains('lct-bilingual-translation') || node.classList.contains('lct-hover-translation'))) {
+                    continue;
+                }
+                textItems.push(...extractBilingualBlocks(node, true));
+            }
+            continue;
+        }
         if (node.nodeType === Node.TEXT_NODE) {
             if (!isNodeProcessed(node) && isTranslatableText(node.textContent)) {
                 const parent = node.parentElement;
@@ -679,6 +820,32 @@ function replaceTextNode(segmentId, translatedText) {
         segment.processedTranslatedText = processedText;
         segment.translated = true;
 
+        if (entry.mode === 'bilingual' && entry.block) {
+            ensureBilingualStyle();
+            const bilingualText = segments
+                .filter(s => s.translated && s.processedTranslatedText !== null)
+                .map(s => s.processedTranslatedText)
+                .join('')
+                .trim();
+            if (!entry.translationEl) {
+                const box = document.createElement('span');
+                box.className = 'lct-bilingual-translation';
+                box.setAttribute('translate', 'no');
+                entry.translationEl = box;
+                entry.block.appendChild(box);
+            } else if (!entry.translationEl.parentNode) {
+                entry.block.appendChild(entry.translationEl);
+            }
+            entry.translationEl.textContent = bilingualText;
+            if (showGlow && entry.translationEl.style) {
+                entry.translationEl.style.textShadow = '0 0 8px #C93A52, 0 0 2px #C93A52';
+            }
+            if (entry.translationEl.dataset) entry.translationEl.dataset.translated = 'true';
+            translatedBlockSet.add(entry.block);
+            debugLog(`[Translator] Bilingual segment ${segmentId} in block ${nodeId}: "${segOriginalText}" -> "${processedText}"`);
+            return true;
+        }
+
         // Reconstruct full node text
         const joinedText = segments.map(s => s.translated && s.processedTranslatedText !== null ? s.processedTranslatedText : s.originalText).join('');
         node.textContent = joinedText;
@@ -709,8 +876,15 @@ function restoreOriginalText() {
         let hasAnyTranslated = entry.segments.some(s => s.translated);
         if (hasAnyTranslated) {
             try {
-                entry.node.textContent = entry.originalText;
-                translatedNodeSet.delete(entry.node);
+                if (entry.mode === 'bilingual') {
+                    if (entry.translationEl && typeof entry.translationEl.remove === 'function') {
+                        entry.translationEl.remove();
+                    }
+                    translatedBlockSet.delete(entry.block);
+                } else {
+                    entry.node.textContent = entry.originalText;
+                    translatedNodeSet.delete(entry.node);
+                }
             } catch (e) {
                 // Node may have been removed
             }
@@ -732,10 +906,29 @@ function restoreCachedTranslations() {
         let hasAnyTranslated = entry.segments.some(s => s.translated && s.processedTranslatedText !== null);
         if (hasAnyTranslated) {
             try {
-                const joinedText = entry.segments.map(s => s.translated && s.processedTranslatedText !== null ? s.processedTranslatedText : s.originalText).join('');
-                entry.node.textContent = joinedText;
-                translatedNodeSet.add(entry.node);
-                restoredCount++;
+                if (entry.mode === 'bilingual' && entry.block) {
+                    ensureBilingualStyle();
+                    const bilingualText = entry.segments
+                        .filter(s => s.translated && s.processedTranslatedText !== null)
+                        .map(s => s.processedTranslatedText)
+                        .join('')
+                        .trim();
+                    if (!entry.translationEl) {
+                        const box = document.createElement('span');
+                        box.className = 'lct-bilingual-translation';
+                        box.setAttribute('translate', 'no');
+                        entry.translationEl = box;
+                    }
+                    entry.translationEl.textContent = bilingualText;
+                    if (!entry.translationEl.parentNode) entry.block.appendChild(entry.translationEl);
+                    translatedBlockSet.add(entry.block);
+                    restoredCount++;
+                } else {
+                    const joinedText = entry.segments.map(s => s.translated && s.processedTranslatedText !== null ? s.processedTranslatedText : s.originalText).join('');
+                    entry.node.textContent = joinedText;
+                    translatedNodeSet.add(entry.node);
+                    restoredCount++;
+                }
             } catch (e) {
                 // Node may have been removed
             }

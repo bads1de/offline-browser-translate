@@ -237,6 +237,7 @@ async function translatePageInTab(tabId) {
         targetLanguage: settings.targetLanguage,
         sourceLanguage: await resolveSourceLanguage(tabId, settings),
         showGlow: settings.showGlow,
+        pageTranslationMode: settings.pageTranslationMode || 'replace',
         maxConcurrentRequests: settings.maxConcurrentRequests || 4
     });
 }

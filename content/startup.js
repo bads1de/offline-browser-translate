@@ -24,6 +24,9 @@ browserAPI.runtime.sendMessage({ type: 'GET_SETTINGS' }).then(r => {
         }
         applyCaptionMode(r.settings.youtubeCaptionMode);
         applyCaptionStyle(r.settings);
+        if (r.settings.pageTranslationMode) {
+            pageTranslationMode = r.settings.pageTranslationMode === 'bilingual' ? 'bilingual' : 'replace';
+        }
         floatingButtonEnabled = !!r.settings.floatingButton;
         hoverTranslateEnabled = !!r.settings.hoverTranslateEnabled;
         if (r.settings.hoverTranslateKey) hoverTranslateKey = r.settings.hoverTranslateKey;
@@ -62,6 +65,9 @@ browserAPI.storage.onChanged.addListener((changes, area) => {
     }
     if (newSettings?.hoverTranslateKey) {
         hoverTranslateKey = newSettings.hoverTranslateKey;
+    }
+    if (newSettings?.pageTranslationMode) {
+        pageTranslationMode = newSettings.pageTranslationMode === 'bilingual' ? 'bilingual' : 'replace';
     }
     if (newSettings?.youtubeCaptionMode) {
         applyCaptionMode(newSettings.youtubeCaptionMode);

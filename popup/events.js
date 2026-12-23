@@ -24,6 +24,15 @@ function setupEventListeners() {
     // Restore/Toggle button
     elements.restoreBtn.addEventListener('click', toggleTranslation);
 
+    // Page bilingual display mode toggle
+    if (elements.pageBilingualToggle) {
+        elements.pageBilingualToggle.addEventListener('change', async () => {
+            const mode = elements.pageBilingualToggle.checked ? 'bilingual' : 'replace';
+            currentSettings = { ...currentSettings, pageTranslationMode: mode };
+            currentSettings = await settingsClient.save(currentSettings);
+        });
+    }
+
     // YouTube caption translation (only visible on watch pages)
     if (elements.youtubeCaptionBtn) {
         elements.youtubeCaptionBtn.addEventListener('click', toggleYoutubeCaptions);

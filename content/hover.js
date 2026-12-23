@@ -84,7 +84,8 @@ function extractHoverText(block) {
             return;
         }
         if (node.nodeType !== 1) return;
-        if (node.classList && node.classList.contains('lct-hover-translation')) return;
+        if (node.classList && (node.classList.contains('lct-hover-translation') || node.classList.contains('lct-bilingual-translation'))) return;
+        if (node.getAttribute && node.getAttribute('translate') === 'no') return;
         if (HOVER_SKIP_TAGS.has(node.tagName)) return;
         for (const child of node.childNodes || []) walk(child);
     };
@@ -95,7 +96,7 @@ function extractHoverText(block) {
 function hasNestedBlockText(el) {
     if (!el || !el.children) return false;
     for (const child of el.children) {
-        if (child.classList && child.classList.contains('lct-hover-translation')) continue;
+        if (child.classList && (child.classList.contains('lct-hover-translation') || child.classList.contains('lct-bilingual-translation'))) continue;
         if (HOVER_BLOCK_TAGS.has(child.tagName) || child.tagName === 'DIV' || child.tagName === 'SECTION') {
             if (extractHoverText(child).length >= HOVER_MIN_CHARS) return true;
         }

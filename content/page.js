@@ -389,6 +389,12 @@ function startAutoTranslate(targetLanguage) {
         for (const mutation of mutations) {
             if (mutation.type === 'childList') {
                 for (const node of mutation.addedNodes) {
+                    if (node && node.nodeType === 1 && node.classList && (
+                        node.classList.contains('lct-bilingual-translation')
+                        || node.classList.contains('lct-hover-translation')
+                    )) {
+                        continue;
+                    }
                     pendingNewNodes.push(node);
                 }
             }

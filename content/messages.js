@@ -21,6 +21,9 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
     switch (message.type) {
         case 'START_TRANSLATION':
             if (message.showGlow !== undefined) showGlow = message.showGlow;
+            if (message.pageTranslationMode !== undefined) {
+                pageTranslationMode = message.pageTranslationMode === 'bilingual' ? 'bilingual' : 'replace';
+            }
             if (message.maxConcurrentRequests !== undefined) {
                 maxConcurrentRequests = Math.max(1, Math.min(32, message.maxConcurrentRequests));
             }

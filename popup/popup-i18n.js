@@ -44,6 +44,7 @@ const POPUP_I18N = {
         'restore.translated': 'Translated',
         'restore.restore': 'Restore',
         'restore.toggleTitle': 'Toggle original/translated',
+        'page.bilingual': 'Bilingual mode (original + translation)',
 
         // YouTube captions
         'youtube.captionBtn': 'Translate YouTube captions',
@@ -160,6 +161,7 @@ const POPUP_I18N = {
         'restore.translated': '訳文',
         'restore.restore': '復元',
         'restore.toggleTitle': '原文/訳文を切り替えます',
+        'page.bilingual': '対訳モード（原文の下に訳文を表示）',
 
         // YouTube 字幕
         'youtube.captionBtn': 'YouTube の字幕を翻訳',

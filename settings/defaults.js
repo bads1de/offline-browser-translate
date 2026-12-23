@@ -37,6 +37,7 @@ const DEFAULT_SETTINGS = {
     maxOutputRetries: 2, // Extra attempts when the model returns malformed/missing translations
     plainTextFallback: true, // After JSON retries fail, translate the failed items one-by-one as plain text
     showGlow: false, // Glow the translated text on the page; off by default
+    pageTranslationMode: 'replace', // 'replace': replace original text / 'bilingual': show translation below each paragraph
     numCtx: 0, // Ollama context window size (0 = model default)
     // Translation cache: 'persistent' (kept across browser sessions), 'session'
     // (kept until the browser is closed, then wiped), or 'off'. Off by default.

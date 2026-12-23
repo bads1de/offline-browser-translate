@@ -19,6 +19,7 @@ A privacy-focused browser extension that translates web pages using local LLMs �
 - 🚀 **Auto-Translate** - Optional: translate foreign-language pages the moment they load, with per-language and per-site exclusions
 - 🖼️ **Image Translation (right-click)** - Right-click an image to OCR it and overlay the translation on the page
 - 🖱️ **Hover Paragraph Translation** - Optional: hover over any paragraph and tap `Ctrl` (configurable to `Alt` / `Shift`) to toggle a bilingual translation below it
+- 📄 **Bilingual Page Translation** - Optional: enable **Bilingual mode** in the popup to display translations beneath each original paragraph, heading, or list item instead of replacing text in place
 
 ## Requirements
 
@@ -60,13 +61,13 @@ For AMO (Firefox Add-ons) submission, zip the extension folder and use its exist
 
 1. Click the extension icon
 2. Select a model from the dropdown
-3. Choose your target language
+3. Choose your target language (and optionally enable **Bilingual mode** to keep the original text alongside each translation)
 4. Click **Translate Page**
 
 The extension will:
 - Extract all visible text from the page
 - Prioritize headings and visible content
-- Translate in batches with progress percentage
+- Translate in batches with progress percentage (in-place replacement or side-by-side bilingual blocks)
 - Auto-translate new content (infinite scroll)
 
 ## Keyboard Shortcuts
