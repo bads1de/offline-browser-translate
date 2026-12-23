@@ -21,31 +21,26 @@
                     <div class="sidebar-subtitle" data-i18n="sidebar.subtitle">Settings</div>
                 </div>
             </div>
+            <div class="sidebar-search">
+                <input type="search" id="settingsSearch" class="sidebar-search-input"
+                    placeholder="Search settings…"
+                    data-i18n-placeholder="sidebar.searchPlaceholder"
+                    data-i18n-aria-label="sidebar.searchPlaceholder"
+                    autocomplete="off" spellcheck="false">
+            </div>
             <ul class="nav-list">
-                <li><a href="#section-provider" class="nav-link active" data-section="section-provider"
+                <li><a href="#section-general" class="nav-link active" data-section="section-general"
                         aria-current="true">
-                        <span class="nav-icon" aria-hidden="true">🔌</span> <span data-i18n="nav.provider">Provider</span>
+                        <span class="nav-icon" aria-hidden="true">🔌</span> <span data-i18n="nav.general">General</span>
                     </a></li>
-                <li><a href="#section-translation" class="nav-link" data-section="section-translation">
-                        <span class="nav-icon" aria-hidden="true">🌍</span> <span data-i18n="nav.translation">Translation</span>
-                    </a></li>
-                <li><a href="#section-autotranslate" class="nav-link" data-section="section-autotranslate">
-                        <span class="nav-icon" aria-hidden="true">🚀</span> <span data-i18n="nav.autotranslate">Auto-Translate</span>
+                <li><a href="#section-browsing" class="nav-link" data-section="section-browsing">
+                        <span class="nav-icon" aria-hidden="true">🌐</span> <span data-i18n="nav.browsing">Web Translation</span>
                     </a></li>
                 <li><a href="#section-compose" class="nav-link" data-section="section-compose">
                         <span class="nav-icon" aria-hidden="true">文</span> <span data-i18n="nav.compose">Compose Translation</span>
                     </a></li>
                 <li><a href="#section-pdf" class="nav-link" data-section="section-pdf">
-                        <span class="nav-icon" aria-hidden="true">📄</span> <span data-i18n="nav.pdf">PDF</span>
-                    </a></li>
-                <li><a href="#section-performance" class="nav-link" data-section="section-performance">
-                        <span class="nav-icon" aria-hidden="true">⚡</span> <span data-i18n="nav.performance">Performance</span>
-                    </a></li>
-                <li><a href="#section-output" class="nav-link" data-section="section-output">
-                        <span class="nav-icon" aria-hidden="true">📤</span> <span data-i18n="nav.output">Output</span>
-                    </a></li>
-                <li><a href="#section-cache" class="nav-link" data-section="section-cache">
-                        <span class="nav-icon" aria-hidden="true">💾</span> <span data-i18n="nav.cache">Cache</span>
+                        <span class="nav-icon" aria-hidden="true">📄</span> <span data-i18n="nav.pdf">PDF &amp; Images</span>
                     </a></li>
                 <li><a href="#section-glossary" class="nav-link" data-section="section-glossary">
                         <span class="nav-icon" aria-hidden="true">📖</span> <span data-i18n="nav.glossary">Glossary</span>
@@ -63,330 +58,337 @@
         <main class="content" id="content-main" tabindex="-1">
             <div class="content-inner">
 
-                <!-- Provider Settings -->
-                <section class="settings-section" id="section-provider">
+                <!-- 1. General & Connection -->
+                <section class="settings-section" id="section-general">
                     <div class="section-header">
-                        <h2 data-i18n="provider.sectionTitle">🔌 Provider Configuration</h2>
-                        <p class="section-description" data-i18n="provider.sectionDesc">Select and configure your local LLM backend.</p>
+                        <h2 data-i18n="general.sectionTitle">🔌 General &amp; Connection</h2>
+                        <p class="section-description" data-i18n="general.sectionDesc">Configure your local LLM server, model, and languages.</p>
                     </div>
 
-                    <div class="form-grid">
-                        <div class="form-group span-full">
-                            <label for="providerTrigger" data-i18n="provider.label">Provider</label>
-                            <div class="lang-picker simple-select" id="providerPickerEl">
-                                <button type="button" id="providerTrigger" class="lang-picker-trigger"
-                                    aria-haspopup="listbox" aria-expanded="false">
-                                    <span id="providerTriggerLabel" class="lang-picker-label">Auto-detect</span>
-                                    <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
-                                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                        stroke-linejoin="round" aria-hidden="true">
-                                        <polyline points="6 9 12 15 18 9"></polyline>
-                                    </svg>
-                                </button>
-                                <div id="providerMenu" class="lang-picker-menu" hidden>
-                                    <ul id="providerList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
-                                </div>
-                            </div>
-                            <p class="hint" data-i18n="provider.hint">Auto-detect will try both providers and use whichever responds first.</p>
+                    <div class="subsection">
+                        <div class="subsection-header">
+                            <h3 data-i18n="provider.sectionTitle">🔌 Provider Configuration</h3>
+                            <p class="section-description" data-i18n="provider.sectionDesc">Select and configure your local LLM backend.</p>
                         </div>
 
-                        <div class="form-group">
-                            <label for="ollamaUrl">Ollama URL</label>
-                            <input type="text" id="ollamaUrl" placeholder="http://localhost:11434">
-                        </div>
-
-                        <div class="form-group">
-                            <label for="lmstudioUrl" data-i18n="lmstudioUrl.label">LM Studio / OpenAI-compatible URL</label>
-                            <input type="text" id="lmstudioUrl" placeholder="http://localhost:1234">
-                            <p class="hint" data-i18n="lmstudioUrl.hint">Also works with llama.cpp, vLLM, and other OpenAI-compatible servers.</p>
-                        </div>
-
-                        <div class="form-group span-full">
-                            <label for="modelTrigger" data-i18n="model.label">Preferred Model</label>
-                            <div class="select-with-btn">
-                                <div class="lang-picker" id="modelPickerEl">
-                                    <button type="button" id="modelTrigger"
-                                        class="lang-picker-trigger model-picker-trigger" aria-haspopup="listbox"
-                                        aria-expanded="false" disabled>
-                                        <span id="modelTriggerLabel" class="lang-picker-label">Loading models...</span>
+                        <div class="form-grid">
+                            <div class="form-group span-full">
+                                <label for="providerTrigger" data-i18n="provider.label">Provider</label>
+                                <div class="lang-picker simple-select" id="providerPickerEl">
+                                    <button type="button" id="providerTrigger" class="lang-picker-trigger"
+                                        aria-haspopup="listbox" aria-expanded="false">
+                                        <span id="providerTriggerLabel" class="lang-picker-label">Auto-detect</span>
                                         <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
                                             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                                             stroke-linejoin="round" aria-hidden="true">
                                             <polyline points="6 9 12 15 18 9"></polyline>
                                         </svg>
                                     </button>
-                                    <div id="modelMenu" class="lang-picker-menu" hidden>
-                                        <div class="lang-picker-search-wrap">
-                                            <input type="text" id="modelSearch" class="lang-picker-search"
-                                                placeholder="Search models…" data-i18n-placeholder="model.searchPlaceholder"
-                                                data-i18n-aria-label="model.searchPlaceholder"
-                                                autocomplete="off" spellcheck="false">
-                                        </div>
-                                        <ul id="modelList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
+                                    <div id="providerMenu" class="lang-picker-menu" hidden>
+                                        <ul id="providerList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
                                     </div>
                                 </div>
-                                <button id="refreshModels" class="icon-btn" title="Refresh models"
-                                    data-i18n-title="model.refresh">🔄</button>
-                            </div>
-                            <p class="hint" data-i18n="model.hint">Select the model to use for translations. Click the pin icon on a row to
-                                keep it near the top.</p>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Translation Settings -->
-                <section class="settings-section" id="section-translation">
-                    <div class="section-header">
-                        <h2 data-i18n="translation.sectionTitle">🌍 Translation Settings</h2>
-                        <p class="section-description" data-i18n="translation.sectionDesc">Configure language and prompt behaviour.</p>
-                    </div>
-
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label for="targetLangTrigger" data-i18n="targetLang.label">Target Language</label>
-                            <div class="lang-picker" id="targetLangPickerEl">
-                                <button type="button" id="targetLangTrigger" class="lang-picker-trigger"
-                                    aria-haspopup="listbox" aria-expanded="false">
-                                    <span id="targetLangTriggerLabel" class="lang-picker-label">English</span>
-                                    <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
-                                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                        stroke-linejoin="round" aria-hidden="true">
-                                        <polyline points="6 9 12 15 18 9"></polyline>
-                                    </svg>
-                                </button>
-                                <div id="targetLangMenu" class="lang-picker-menu" hidden>
-                                    <div class="lang-picker-search-wrap">
-                                        <input type="text" id="targetLangSearch" class="lang-picker-search"
-                                            placeholder="Search languages…" data-i18n-placeholder="lang.searchPlaceholder"
-                                            data-i18n-aria-label="lang.searchPlaceholder"
-                                            autocomplete="off" spellcheck="false">
-                                    </div>
-                                    <ul id="targetLangList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="form-group" id="sourceLanguageGroup" hidden>
-                            <label for="sourceLanguageTrigger"><span data-i18n="sourceLang.label">Source Language</span>
-                                <span class="hint-inline" data-i18n="sourceLang.only">(TranslateGemma
-                                    only)</span></label>
-                            <div class="lang-picker simple-select" id="sourceLanguagePickerEl">
-                                <button type="button" id="sourceLanguageTrigger" class="lang-picker-trigger"
-                                    aria-haspopup="listbox" aria-expanded="false">
-                                    <span id="sourceLanguageTriggerLabel" class="lang-picker-label">Auto-detect from
-                                        page</span>
-                                    <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
-                                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                        stroke-linejoin="round" aria-hidden="true">
-                                        <polyline points="6 9 12 15 18 9"></polyline>
-                                    </svg>
-                                </button>
-                                <div id="sourceLanguageMenu" class="lang-picker-menu" hidden>
-                                    <ul id="sourceLanguageList" class="lang-picker-list" role="listbox" tabindex="-1">
-                                    </ul>
-                                </div>
-                            </div>
-                            <p class="hint" data-i18n="sourceLang.hint">TranslateGemma requires an explicit source language. Auto-detect reads the
-                                page's lang attribute.</p>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="requestFormatTrigger" data-i18n="requestFormat.label">Request Format</label>
-                            <div class="lang-picker simple-select" id="requestFormatPickerEl">
-                                <button type="button" id="requestFormatTrigger" class="lang-picker-trigger"
-                                    aria-haspopup="listbox" aria-expanded="false">
-                                    <span id="requestFormatTriggerLabel" class="lang-picker-label">Auto (detect from
-                                        model)</span>
-                                    <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
-                                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                        stroke-linejoin="round" aria-hidden="true">
-                                        <polyline points="6 9 12 15 18 9"></polyline>
-                                    </svg>
-                                </button>
-                                <div id="requestFormatMenu" class="lang-picker-menu" hidden>
-                                    <ul id="requestFormatList" class="lang-picker-list" role="listbox" tabindex="-1">
-                                    </ul>
-                                </div>
-                            </div>
-                            <p id="formatDescription" class="hint format-description"></p>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="uiLanguageTrigger" data-i18n="uiLang.label">Interface Language</label>
-                            <div class="lang-picker simple-select" id="uiLanguagePickerEl">
-                                <button type="button" id="uiLanguageTrigger" class="lang-picker-trigger"
-                                    aria-haspopup="listbox" aria-expanded="false">
-                                    <span id="uiLanguageTriggerLabel" class="lang-picker-label">Auto (browser language)</span>
-                                    <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
-                                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                        stroke-linejoin="round" aria-hidden="true">
-                                        <polyline points="6 9 12 15 18 9"></polyline>
-                                    </svg>
-                                </button>
-                                <div id="uiLanguageMenu" class="lang-picker-menu" hidden>
-                                    <ul id="uiLanguageList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
-                                </div>
-                            </div>
-                            <p class="hint" data-i18n="uiLang.hint">Applies to the settings, popup, and translator pages.</p>
-                        </div>
-
-                        <!-- Prompt Editor -->
-                        <div class="form-group span-full prompt-editor" id="promptEditor">
-                            <label><span data-i18n="prompt.label">Prompt Template</span> <span
-                                    class="hint-inline" data-i18n="prompt.editable">(editable)</span></label>
-                            <p class="hint" id="promptEditorHint"></p>
-                            <div class="variables-hint">
-                                <span data-i18n="prompt.variablesLabel">Variables:</span>
-                                <code>{{targetLanguage}}</code> <code>{{targetCode}}</code>
-                                <code>{{sourceLang}}</code> <code>{{sourceCode}}</code> <code>{{texts}}</code>
-                            </div>
-                            <label for="systemPrompt" class="sub-label" data-i18n="prompt.systemLabel">System Prompt:</label>
-                            <div class="editor-container">
-                                <div class="editor-backdrop" id="systemPromptBackdrop"></div>
-                                <textarea id="systemPrompt" rows="4" placeholder="System prompt..."
-                                    data-i18n-placeholder="prompt.systemPlaceholder"></textarea>
+                                <p class="hint" data-i18n="provider.hint">Auto-detect will try both providers and use whichever responds first.</p>
                             </div>
 
-                            <label for="userPrompt" class="sub-label" data-i18n="prompt.userLabel">User Prompt:</label>
-                            <div class="editor-container">
-                                <div class="editor-backdrop" id="userPromptBackdrop"></div>
-                                <textarea id="userPrompt" rows="4" placeholder="User prompt template..."
-                                    data-i18n-placeholder="prompt.userPlaceholder"></textarea>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Auto-translate -->
-                <section class="settings-section" id="section-autotranslate">
-                    <div class="section-header">
-                        <h2 data-i18n="autoTranslate.sectionTitle">🚀 Auto-Translate</h2>
-                        <p class="section-description" data-i18n="autoTranslate.sectionDesc">
-                            Trigger translation automatically on page load, or on demand for selected text.
-                        </p>
-                    </div>
-
-                    <div class="toggles-grid">
-                        <div class="toggle-card">
-                            <div class="toggle-card-header">
-                                <div>
-                                    <div class="toggle-card-title" id="autoTranslatePagesTitle" data-i18n="autoTranslate.pagesTitle">Automatically translate pages</div>
-                                    <div class="toggle-card-desc" id="autoTranslatePagesDesc" data-i18n="autoTranslate.pagesDesc">
-                                        Translates pages automatically on load, using your own machine. Asks for
-                                        permission to run on all websites.
-                                    </div>
-                                </div>
-                                <label class="switch">
-                                    <input type="checkbox" id="autoTranslatePages"
-                                        aria-labelledby="autoTranslatePagesTitle" aria-describedby="autoTranslatePagesDesc">
-                                    <span class="slider"></span>
-                                </label>
-                            </div>
-                        </div>
-
-                        <div class="toggle-card">
-                            <div class="toggle-card-header">
-                                <div>
-                                    <div class="toggle-card-title" id="floatingButtonTitle" data-i18n="autoTranslate.floatingTitle">Floating translate button</div>
-                                    <div class="toggle-card-desc" id="floatingButtonDesc" data-i18n="autoTranslate.floatingDesc">A small button appears next to selected text so you
-                                        can translate it without right-clicking. Enabling this will ask for permission
-                                        to run on all websites.</div>
-                                </div>
-                                <label class="switch">
-                                    <input type="checkbox" id="floatingButton"
-                                        aria-labelledby="floatingButtonTitle" aria-describedby="floatingButtonDesc">
-                                    <span class="slider"></span>
-                                </label>
-                            </div>
-                        </div>
-
-                        <div class="toggle-card">
-                            <div class="toggle-card-header">
-                                <div>
-                                    <div class="toggle-card-title" id="hoverTranslateTitle" data-i18n="autoTranslate.hoverTitle">Hover paragraph translation</div>
-                                    <div class="toggle-card-desc" id="hoverTranslateDesc" data-i18n="autoTranslate.hoverDesc">Hover over any paragraph and tap the trigger key to toggle a bilingual translation below it. Enabling this will ask for permission to run on all websites.</div>
-                                </div>
-                                <label class="switch">
-                                    <input type="checkbox" id="hoverTranslateEnabled"
-                                        aria-labelledby="hoverTranslateTitle" aria-describedby="hoverTranslateDesc">
-                                    <span class="slider"></span>
-                                </label>
-                            </div>
-                            <div id="hoverTranslateOptions" class="form-group" style="margin-top: 12px;" hidden>
-                                <label for="hoverTranslateKey" data-i18n="autoTranslate.hoverKeyLabel">Trigger key</label>
-                                <select id="hoverTranslateKey">
-                                    <option value="Control">Ctrl</option>
-                                    <option value="Alt">Alt</option>
-                                    <option value="Shift">Shift</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div class="toggle-card">
-                            <div class="toggle-card-header">
-                                <div>
-                                    <div class="toggle-card-title" id="mailBannerEnabledTitle" data-i18n="autoTranslate.mailTitle">Mail translate banner (Gmail / Outlook)</div>
-                                    <div class="toggle-card-desc" id="mailBannerEnabledDesc" data-i18n="autoTranslate.mailDesc">Shows a banner above an opened message written in another language.
-                                        Clicking it translates only that message, in place. Nothing is translated
-                                        until you click.</div>
-                                </div>
-                                <label class="switch">
-                                    <input type="checkbox" id="mailBannerEnabled"
-                                        aria-labelledby="mailBannerEnabledTitle" aria-describedby="mailBannerEnabledDesc">
-                                    <span class="slider"></span>
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div id="autoTranslateOptions" hidden>
-                        <div class="form-grid">
                             <div class="form-group">
-                                <label for="neverLanguageTrigger" data-i18n="autoTranslate.neverLangLabel">Never auto-translate these languages</label>
+                                <label for="ollamaUrl">Ollama URL</label>
+                                <input type="text" id="ollamaUrl" placeholder="http://localhost:11434">
+                            </div>
+
+                            <div class="form-group">
+                                <label for="lmstudioUrl" data-i18n="lmstudioUrl.label">LM Studio / OpenAI-compatible URL</label>
+                                <input type="text" id="lmstudioUrl" placeholder="http://localhost:1234">
+                                <p class="hint" data-i18n="lmstudioUrl.hint">Also works with llama.cpp, vLLM, and other OpenAI-compatible servers.</p>
+                            </div>
+
+                            <div class="form-group span-full">
+                                <label for="modelTrigger" data-i18n="model.label">Preferred Model</label>
                                 <div class="select-with-btn">
-                                    <div class="lang-picker simple-select" id="neverLanguagePickerEl">
-                                        <button type="button" id="neverLanguageTrigger" class="lang-picker-trigger"
-                                            aria-haspopup="listbox" aria-expanded="false">
-                                            <span id="neverLanguageTriggerLabel" class="lang-picker-label">Select a
-                                                language…</span>
+                                    <div class="lang-picker" id="modelPickerEl">
+                                        <button type="button" id="modelTrigger"
+                                            class="lang-picker-trigger model-picker-trigger" aria-haspopup="listbox"
+                                            aria-expanded="false" disabled>
+                                            <span id="modelTriggerLabel" class="lang-picker-label">Loading models...</span>
                                             <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
-                                                fill="none" stroke="currentColor" stroke-width="2"
-                                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                                stroke-linejoin="round" aria-hidden="true">
                                                 <polyline points="6 9 12 15 18 9"></polyline>
                                             </svg>
                                         </button>
-                                        <div id="neverLanguageMenu" class="lang-picker-menu" hidden>
-                                            <ul id="neverLanguagePickerList" class="lang-picker-list" role="listbox"
-                                                tabindex="-1"></ul>
+                                        <div id="modelMenu" class="lang-picker-menu" hidden>
+                                            <div class="lang-picker-search-wrap">
+                                                <input type="text" id="modelSearch" class="lang-picker-search"
+                                                    placeholder="Search models…" data-i18n-placeholder="model.searchPlaceholder"
+                                                    data-i18n-aria-label="model.searchPlaceholder"
+                                                    autocomplete="off" spellcheck="false">
+                                            </div>
+                                            <ul id="modelList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
                                         </div>
                                     </div>
-                                    <button id="addNeverLanguage" class="icon-btn" title="Add language"
-                                        data-i18n-title="autoTranslate.addLanguage">＋</button>
+                                    <button id="refreshModels" class="icon-btn" title="Refresh models"
+                                        data-i18n-title="model.refresh">🔄</button>
                                 </div>
-                                <div class="chip-list" id="neverLanguageList"></div>
-                                <p class="hint" data-i18n="autoTranslate.neverLangHint">Languages you already read. Your target language is always excluded.</p>
+                                <p class="hint" data-i18n="model.hint">Select the model to use for translations. Click the pin icon on a row to
+                                    keep it near the top.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="subsection">
+                        <div class="subsection-header">
+                            <h3 data-i18n="general.languageTitle">🌍 Languages &amp; Interface</h3>
+                            <p class="section-description" data-i18n="general.languageDesc">Choose your default target language and extension UI language.</p>
+                        </div>
+
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label for="targetLangTrigger" data-i18n="targetLang.label">Target Language</label>
+                                <div class="lang-picker" id="targetLangPickerEl">
+                                    <button type="button" id="targetLangTrigger" class="lang-picker-trigger"
+                                        aria-haspopup="listbox" aria-expanded="false">
+                                        <span id="targetLangTriggerLabel" class="lang-picker-label">English</span>
+                                        <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
+                                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="6 9 12 15 18 9"></polyline>
+                                        </svg>
+                                    </button>
+                                    <div id="targetLangMenu" class="lang-picker-menu" hidden>
+                                        <div class="lang-picker-search-wrap">
+                                            <input type="text" id="targetLangSearch" class="lang-picker-search"
+                                                placeholder="Search languages…" data-i18n-placeholder="lang.searchPlaceholder"
+                                                data-i18n-aria-label="lang.searchPlaceholder"
+                                                autocomplete="off" spellcheck="false">
+                                        </div>
+                                        <ul id="targetLangList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="form-group">
-                                <label for="neverSiteInput" data-i18n="autoTranslate.neverSiteLabel">Never auto-translate these sites</label>
-                                <div class="select-with-btn">
-                                    <input type="text" id="neverSiteInput" placeholder="example.com">
-                                    <button id="addNeverSite" class="icon-btn" title="Add site"
-                                        data-i18n-title="autoTranslate.addSite">＋</button>
+                                <label for="uiLanguageTrigger" data-i18n="uiLang.label">Interface Language</label>
+                                <div class="lang-picker simple-select" id="uiLanguagePickerEl">
+                                    <button type="button" id="uiLanguageTrigger" class="lang-picker-trigger"
+                                        aria-haspopup="listbox" aria-expanded="false">
+                                        <span id="uiLanguageTriggerLabel" class="lang-picker-label">Auto (browser language)</span>
+                                        <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
+                                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="6 9 12 15 18 9"></polyline>
+                                        </svg>
+                                    </button>
+                                    <div id="uiLanguageMenu" class="lang-picker-menu" hidden>
+                                        <ul id="uiLanguageList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
+                                    </div>
                                 </div>
-                                <div class="chip-list" id="neverSiteList"></div>
-                                <p class="hint">
-                                    <span data-i18n="autoTranslate.neverSitePart1">Subdomains are covered too: </span><code>example.com</code><span
-                                        data-i18n="autoTranslate.neverSitePart2"> also blocks </span><code>news.example.com</code><span
-                                        data-i18n="autoTranslate.neverSitePart3">. The on-page banner can also add sites here.</span>
-                                </p>
+                                <p class="hint" data-i18n="uiLang.hint">Applies to the settings, popup, and translator pages.</p>
+                            </div>
+
+                            <div class="form-group" id="sourceLanguageGroup" hidden>
+                                <label for="sourceLanguageTrigger"><span data-i18n="sourceLang.label">Source Language</span>
+                                    <span class="hint-inline" data-i18n="sourceLang.only">(TranslateGemma
+                                        only)</span></label>
+                                <div class="lang-picker simple-select" id="sourceLanguagePickerEl">
+                                    <button type="button" id="sourceLanguageTrigger" class="lang-picker-trigger"
+                                        aria-haspopup="listbox" aria-expanded="false">
+                                        <span id="sourceLanguageTriggerLabel" class="lang-picker-label">Auto-detect from
+                                            page</span>
+                                        <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
+                                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="6 9 12 15 18 9"></polyline>
+                                        </svg>
+                                    </button>
+                                    <div id="sourceLanguageMenu" class="lang-picker-menu" hidden>
+                                        <ul id="sourceLanguageList" class="lang-picker-list" role="listbox" tabindex="-1">
+                                        </ul>
+                                    </div>
+                                </div>
+                                <p class="hint" data-i18n="sourceLang.hint">TranslateGemma requires an explicit source language. Auto-detect reads the
+                                    page's lang attribute.</p>
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- Compose translation -->
-                <section class="settings-section" id="section-compose">
+                <!-- 2. Web Translation & Display -->
+                <section class="settings-section" id="section-browsing" hidden>
+                    <div class="section-header">
+                        <h2 data-i18n="browsing.sectionTitle">🌐 Web Translation &amp; Display</h2>
+                        <p class="section-description" data-i18n="browsing.sectionDesc">
+                            Control how page translations are displayed and triggered while browsing.
+                        </p>
+                    </div>
+
+                    <div class="subsection">
+                        <div class="subsection-header">
+                            <h3 data-i18n="browsing.displayTitle">✨ Display</h3>
+                            <p class="section-description" data-i18n="browsing.displayDesc">Choose how translated text appears on the page.</p>
+                        </div>
+
+                        <div class="toggles-grid">
+                            <div class="toggle-card">
+                                <div class="toggle-card-header">
+                                    <div>
+                                        <div class="toggle-card-title" id="pageBilingualModeTitle" data-i18n="output.bilingualTitle">Bilingual page translation</div>
+                                        <div class="toggle-card-desc" id="pageBilingualModeDesc" data-i18n="output.bilingualDesc">Keep the original text and show the translation below each paragraph, heading, or list item.</div>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="pageBilingualMode"
+                                            aria-labelledby="pageBilingualModeTitle" aria-describedby="pageBilingualModeDesc">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="toggle-card">
+                                <div class="toggle-card-header">
+                                    <div>
+                                        <div class="toggle-card-title" id="showGlowTitle" data-i18n="output.glowTitle">Translation glow effect</div>
+                                        <div class="toggle-card-desc" id="showGlowDesc" data-i18n="output.glowDesc">Visual indicator when text has been translated on the
+                                            page.</div>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="showGlow"
+                                            aria-labelledby="showGlowTitle" aria-describedby="showGlowDesc">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="subsection">
+                        <div class="subsection-header">
+                            <h3 data-i18n="browsing.triggersTitle">🚀 Triggers &amp; Automatic Translation</h3>
+                            <p class="section-description" data-i18n="browsing.triggersDesc">
+                                Trigger translation automatically on page load, on hover, or for selected text.
+                            </p>
+                        </div>
+
+                        <div class="toggles-grid">
+                            <div class="toggle-card">
+                                <div class="toggle-card-header">
+                                    <div>
+                                        <div class="toggle-card-title" id="autoTranslatePagesTitle" data-i18n="autoTranslate.pagesTitle">Automatically translate pages</div>
+                                        <div class="toggle-card-desc" id="autoTranslatePagesDesc" data-i18n="autoTranslate.pagesDesc">
+                                            Translates pages automatically on load, using your own machine. Asks for
+                                            permission to run on all websites.
+                                        </div>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="autoTranslatePages"
+                                            aria-labelledby="autoTranslatePagesTitle" aria-describedby="autoTranslatePagesDesc">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="toggle-card">
+                                <div class="toggle-card-header">
+                                    <div>
+                                        <div class="toggle-card-title" id="floatingButtonTitle" data-i18n="autoTranslate.floatingTitle">Floating translate button</div>
+                                        <div class="toggle-card-desc" id="floatingButtonDesc" data-i18n="autoTranslate.floatingDesc">A small button appears next to selected text so you
+                                            can translate it without right-clicking. Enabling this will ask for permission
+                                            to run on all websites.</div>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="floatingButton"
+                                            aria-labelledby="floatingButtonTitle" aria-describedby="floatingButtonDesc">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="toggle-card">
+                                <div class="toggle-card-header">
+                                    <div>
+                                        <div class="toggle-card-title" id="hoverTranslateTitle" data-i18n="autoTranslate.hoverTitle">Hover paragraph translation</div>
+                                        <div class="toggle-card-desc" id="hoverTranslateDesc" data-i18n="autoTranslate.hoverDesc">Hover over any paragraph and tap the trigger key to toggle a bilingual translation below it. Enabling this will ask for permission to run on all websites.</div>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="hoverTranslateEnabled"
+                                            aria-labelledby="hoverTranslateTitle" aria-describedby="hoverTranslateDesc">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                                <div id="hoverTranslateOptions" class="form-group" style="margin-top: 12px;" hidden>
+                                    <label for="hoverTranslateKey" data-i18n="autoTranslate.hoverKeyLabel">Trigger key</label>
+                                    <select id="hoverTranslateKey">
+                                        <option value="Control">Ctrl</option>
+                                        <option value="Alt">Alt</option>
+                                        <option value="Shift">Shift</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="toggle-card">
+                                <div class="toggle-card-header">
+                                    <div>
+                                        <div class="toggle-card-title" id="mailBannerEnabledTitle" data-i18n="autoTranslate.mailTitle">Mail translate banner (Gmail / Outlook)</div>
+                                        <div class="toggle-card-desc" id="mailBannerEnabledDesc" data-i18n="autoTranslate.mailDesc">Shows a banner above an opened message written in another language.
+                                            Clicking it translates only that message, in place. Nothing is translated
+                                            until you click.</div>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="mailBannerEnabled"
+                                            aria-labelledby="mailBannerEnabledTitle" aria-describedby="mailBannerEnabledDesc">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="autoTranslateOptions" hidden>
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label for="neverLanguageTrigger" data-i18n="autoTranslate.neverLangLabel">Never auto-translate these languages</label>
+                                    <div class="select-with-btn">
+                                        <div class="lang-picker simple-select" id="neverLanguagePickerEl">
+                                            <button type="button" id="neverLanguageTrigger" class="lang-picker-trigger"
+                                                aria-haspopup="listbox" aria-expanded="false">
+                                                <span id="neverLanguageTriggerLabel" class="lang-picker-label">Select a
+                                                    language…</span>
+                                                <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
+                                                    fill="none" stroke="currentColor" stroke-width="2"
+                                                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <polyline points="6 9 12 15 18 9"></polyline>
+                                                </svg>
+                                            </button>
+                                            <div id="neverLanguageMenu" class="lang-picker-menu" hidden>
+                                                <ul id="neverLanguagePickerList" class="lang-picker-list" role="listbox"
+                                                    tabindex="-1"></ul>
+                                            </div>
+                                        </div>
+                                        <button id="addNeverLanguage" class="icon-btn" title="Add language"
+                                            data-i18n-title="autoTranslate.addLanguage">＋</button>
+                                    </div>
+                                    <div class="chip-list" id="neverLanguageList"></div>
+                                    <p class="hint" data-i18n="autoTranslate.neverLangHint">Languages you already read. Your target language is always excluded.</p>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="neverSiteInput" data-i18n="autoTranslate.neverSiteLabel">Never auto-translate these sites</label>
+                                    <div class="select-with-btn">
+                                        <input type="text" id="neverSiteInput" placeholder="example.com">
+                                        <button id="addNeverSite" class="icon-btn" title="Add site"
+                                            data-i18n-title="autoTranslate.addSite">＋</button>
+                                    </div>
+                                    <div class="chip-list" id="neverSiteList"></div>
+                                    <p class="hint">
+                                        <span data-i18n="autoTranslate.neverSitePart1">Subdomains are covered too: </span><code>example.com</code><span
+                                            data-i18n="autoTranslate.neverSitePart2"> also blocks </span><code>news.example.com</code><span
+                                            data-i18n="autoTranslate.neverSitePart3">. The on-page banner can also add sites here.</span>
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 3. Compose translation -->
+                <section class="settings-section" id="section-compose" hidden>
                     <div class="section-header">
                         <h2 data-i18n="compose.sectionTitle">Compose Translation</h2>
                         <p class="section-description" data-i18n="compose.sectionDesc">
@@ -464,12 +466,12 @@
                     </div>
                 </section>
 
-                <!-- PDF Settings -->
-                <section class="settings-section" id="section-pdf">
+                <!-- 4. PDF & Images -->
+                <section class="settings-section" id="section-pdf" hidden>
                     <div class="section-header">
-                        <h2 data-i18n="pdf.sectionTitle">📄 PDF</h2>
+                        <h2 data-i18n="pdf.sectionTitle">📄 PDF &amp; Images</h2>
                         <p class="section-description" data-i18n="pdf.sectionDesc">
-                            Configure how online PDF links open with Locallate.
+                            Configure online PDF viewing, OCR for scanned pages, and right-click image translation.
                         </p>
                     </div>
 
@@ -594,140 +596,8 @@
                     </details>
                 </section>
 
-                <!-- Performance Settings -->
-                <section class="settings-section" id="section-performance">
-                    <div class="section-header">
-                        <h2 data-i18n="performance.sectionTitle">⚡ Performance</h2>
-                        <p class="section-description" data-i18n="performance.sectionDesc">Tune batch size and concurrency for your hardware.</p>
-                    </div>
-
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label for="maxTokens" data-i18n="performance.maxTokens">Max Tokens per Batch</label>
-                            <input type="number" id="maxTokens" min="100" max="8000" step="100">
-                            <p class="hint" data-i18n="performance.maxTokensHint">Higher values = fewer API calls, but may hit model limits.</p>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="maxItems" data-i18n="performance.maxItems">Max Items per Batch</label>
-                            <input type="number" id="maxItems" min="1" max="50" step="1">
-                            <p class="hint" data-i18n="performance.maxItemsHint">Lower values = faster visual feedback as translations appear.</p>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="temperature"><span data-i18n="performance.temperature">Temperature:</span> <span
-                                    id="temperatureValue">0.3</span></label>
-                            <input type="range" id="temperature" min="0" max="1" step="0.1">
-                            <p class="hint" data-i18n="performance.temperatureHint">Lower = more consistent translations. Higher = more creative.</p>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="maxConcurrent"><span data-i18n="performance.maxConcurrent">Parallel Requests:</span>
-                                <span id="maxConcurrentValue">4</span></label>
-                            <input type="range" id="maxConcurrent" min="1" max="32" step="1" value="4">
-                            <p class="hint" data-i18n="performance.maxConcurrentHint">How many translation requests run at once. Higher isn't always faster; it
-                                depends on your hardware and server.</p>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Output Settings -->
-                <section class="settings-section" id="section-output">
-                    <div class="section-header">
-                        <h2 data-i18n="output.sectionTitle">📤 Output Settings</h2>
-                        <p class="section-description" data-i18n="output.sectionDesc">Control how translations are displayed and how models respond.
-                        </p>
-                    </div>
-
-                    <div class="toggles-grid">
-                        <div class="toggle-card">
-                            <div class="toggle-card-header">
-                                <div>
-                                    <div class="toggle-card-title" id="useStructuredOutputTitle" data-i18n="output.structuredTitle">Structured JSON output</div>
-                                    <div class="toggle-card-desc" id="useStructuredOutputDesc" data-i18n="output.structuredDesc">Requests JSON format from the model. Disable if the
-                                        model struggles with JSON.</div>
-                                </div>
-                                <label class="switch">
-                                    <input type="checkbox" id="useStructuredOutput" checked
-                                        aria-labelledby="useStructuredOutputTitle" aria-describedby="useStructuredOutputDesc">
-                                    <span class="slider"></span>
-                                </label>
-                            </div>
-                        </div>
-
-                        <div class="toggle-card">
-                            <div class="toggle-card-header">
-                                <div>
-                                    <div class="toggle-card-title" id="plainTextFallbackTitle" data-i18n="output.fallbackTitle">Plain-text fallback</div>
-                                    <div class="toggle-card-desc" id="plainTextFallbackDesc" data-i18n="output.fallbackDesc">If a segment keeps coming back malformed, retranslate
-                                        it as plain text. Slower, but avoids leaving text untranslated.</div>
-                                </div>
-                                <label class="switch">
-                                    <input type="checkbox" id="plainTextFallback" checked
-                                        aria-labelledby="plainTextFallbackTitle" aria-describedby="plainTextFallbackDesc">
-                                    <span class="slider"></span>
-                                </label>
-                            </div>
-                        </div>
-
-                        <div class="toggle-card">
-                            <div class="toggle-card-header">
-                                <div>
-                                    <div class="toggle-card-title" id="showGlowTitle" data-i18n="output.glowTitle">Translation glow effect</div>
-                                    <div class="toggle-card-desc" id="showGlowDesc" data-i18n="output.glowDesc">Visual indicator when text has been translated on the
-                                        page.</div>
-                                </div>
-                                <label class="switch">
-                                    <input type="checkbox" id="showGlow"
-                                        aria-labelledby="showGlowTitle" aria-describedby="showGlowDesc">
-                                    <span class="slider"></span>
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Translation Cache -->
-                <section class="settings-section" id="section-cache">
-                    <div class="section-header">
-                        <h2 data-i18n="cache.sectionTitle">💾 Translation Cache</h2>
-                        <p class="section-description" data-i18n="cache.sectionDesc">Reuse stored translations for identical text so repeated content
-                            isn't re-translated.</p>
-                    </div>
-
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label for="cacheModeTrigger" data-i18n="cache.modeLabel">Cache translations</label>
-                            <div class="lang-picker simple-select" id="cacheModePickerEl">
-                                <button type="button" id="cacheModeTrigger" class="lang-picker-trigger"
-                                    aria-haspopup="listbox" aria-expanded="false">
-                                    <span id="cacheModeTriggerLabel" class="lang-picker-label">Don't cache</span>
-                                    <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
-                                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                        stroke-linejoin="round" aria-hidden="true">
-                                        <polyline points="6 9 12 15 18 9"></polyline>
-                                    </svg>
-                                </button>
-                                <div id="cacheModeMenu" class="lang-picker-menu" hidden>
-                                    <ul id="cacheModeList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
-                                </div>
-                            </div>
-                            <p class="hint" id="cacheBackendWarning" hidden style="color: var(--yellow, #dbbc7f);"
-                                data-i18n="cache.backendWarning">⚠️
-                                This browser doesn't support keeping the cache across sessions.</p>
-                        </div>
-
-                        <div class="form-group cache-actions">
-                            <label data-i18n="cache.managementLabel">Cache management</label>
-                            <button id="clearCache" class="secondary-btn"><span data-i18n="cache.clearPrefix">🗑️ Clear
-                                    cache (</span><span id="cacheCount">…</span><span
-                                    data-i18n="cache.clearSuffix"> entries)</span></button>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Glossary -->
-                <section class="settings-section" id="section-glossary">
+                <!-- 5. Glossary -->
+                <section class="settings-section" id="section-glossary" hidden>
                     <div class="section-header">
                         <h2 data-i18n="glossary.title">📖 Glossary</h2>
                         <p class="section-description" data-i18n="glossary.desc">
@@ -737,119 +607,283 @@
                         </p>
                     </div>
 
-                        <div class="toggle-row glossary-enable-row">
-                            <label class="switch">
-                                <input type="checkbox" id="useGlossary" aria-labelledby="glossaryEnableLabel">
-                                <span class="slider"></span>
-                            </label>
-                            <span class="toggle-label" id="glossaryEnableLabel" data-i18n="glossary.enable">Enable glossary</span>
-                            <span id="glossaryStatusBadge" class="glossary-badge"></span>
-                        </div>
-
-                        <div id="glossarySettings" hidden>
-                            <div class="glossary-actions">
-                                <label class="secondary-btn btn-sm" for="glossaryImportFile"
-                                    title="Import from TSV file" data-i18n-title="glossary.importTitle">
-                                    <span data-i18n="glossary.import">⬆️ Import TSV</span>
-                                </label>
-                                <input type="file" id="glossaryImportFile" accept=".tsv,.txt,text/plain"
-                                    style="display:none">
-                                <button id="glossaryExportBtn" class="secondary-btn btn-sm" title="Export as TSV file"
-                                    data-i18n-title="glossary.exportTitle" data-i18n="glossary.export">⬇️ Export TSV</button>
-                                <button id="clearGlossary" class="danger-btn btn-sm" data-i18n="glossary.clearAll">🗑️ Clear all</button>
-                            </div>
-
-                            <div class="form-grid" style="margin: 14px 0;">
-                                <div class="form-group">
-                                    <label for="glossaryTargetLangTrigger"><span
-                                            data-i18n="glossary.targetLangLabel">Target language</span> <span
-                                            class="hint-inline"
-                                            data-i18n="glossary.targetLangHint">(glossary only applies when translating to this
-                                            language)</span></label>
-                                    <div class="lang-picker simple-select" id="glossaryTargetLangPickerEl">
-                                        <button type="button" id="glossaryTargetLangTrigger" class="lang-picker-trigger"
-                                            aria-haspopup="listbox" aria-expanded="false">
-                                            <span id="glossaryTargetLangTriggerLabel" class="lang-picker-label">Any
-                                                language (always apply)</span>
-                                            <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
-                                                fill="none" stroke="currentColor" stroke-width="2"
-                                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                                <polyline points="6 9 12 15 18 9"></polyline>
-                                            </svg>
-                                        </button>
-                                        <div id="glossaryTargetLangMenu" class="lang-picker-menu" hidden>
-                                            <ul id="glossaryTargetLangList" class="lang-picker-list" role="listbox"
-                                                tabindex="-1"></ul>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="form-group" id="glossaryTargetInfo" hidden>
-                                    <!-- kept for JS compat, now superseded by the dropdown -->
-                                </div>
-                            </div>
-
-                            <!-- Inline term editor -->
-                            <div class="glossary-editor" id="glossaryEditor">
-                                <div class="glossary-filter-bar">
-                                    <label class="sr-only" for="glossaryFilter" data-i18n="glossary.filterLabel">Filter glossary terms</label>
-                                    <input type="search" id="glossaryFilter" class="glossary-input"
-                                        placeholder="🔍 Filter terms…" data-i18n-placeholder="glossary.filterPlaceholder"
-                                        autocomplete="off">
-                                </div>
-                                <div class="glossary-table-header">
-                                    <span data-i18n="glossary.colSource">Source term</span>
-                                    <span><span data-i18n="glossary.colTranslation">Translation</span> <span
-                                            class="hint-inline"
-                                            data-i18n="glossary.colTranslationHint">(leave empty to keep
-                                            as-is)</span></span>
-                                    <span></span>
-                                </div>
-                                <div class="glossary-rows" id="glossaryRows">
-                                    <!-- Rows injected by JS -->
-                                </div>
-                                <div class="glossary-add-row">
-                                    <label class="sr-only" for="newTermSource" data-i18n="glossary.newTermLabel">New source term</label>
-                                    <input type="text" id="newTermSource" placeholder="Add new term…"
-                                        data-i18n-placeholder="glossary.newTermPlaceholder" class="glossary-input">
-                                    <label class="sr-only" for="newTermTarget" data-i18n="glossary.newTranslationLabel">Translation for the new term</label>
-                                    <input type="text" id="newTermTarget" placeholder="Translation…"
-                                        data-i18n-placeholder="glossary.newTranslationPlaceholder"
-                                        class="glossary-input">
-                                    <button id="addGlossaryTerm" class="icon-btn" title="Add term"
-                                        data-i18n-title="glossary.addTerm">＋</button>
-                                </div>
-                            </div>
-
-                            <p class="hint glossary-rows-note" id="glossaryRowsNote"></p>
-
-                            <div class="glossary-save-bar">
-                                <span class="glossary-unsaved-hint" id="glossaryUnsavedHint" hidden
-                                    data-i18n="glossary.unsavedHint">● Unsaved
-                                    changes</span>
-                                <button id="saveGlossary" class="primary-btn btn-sm" data-i18n="glossary.save">💾 Save glossary</button>
-                            </div>
-
-                            <details class="help-details glossary-help">
-                                <summary data-i18n="glossary.tsvSummary">TSV format</summary>
-                                <p class="hint">
-                                    <strong data-i18n="glossary.tsvStrong">Import/export uses TSV</strong><span
-                                        data-i18n="glossary.tsvPart1"> (Tab-Separated Values): one line per term, with
-                                        the term and its translation separated by a Tab, e.g. </span><code>Server&#9;Servidor</code><span
-                                        data-i18n="glossary.tsvPart2">. Any spreadsheet app can save to this format. Add a </span><code>#target: ja</code><span
-                                        data-i18n="glossary.tsvPart3"> line to limit the file to one target language.</span>
-                                </p>
-                            </details>
-                        </div>
-                </section>
-
-                <!-- Advanced -->
-                <section class="settings-section" id="section-advanced">
-                    <div class="section-header">
-                        <h2 data-i18n="advanced.sectionTitle">🛠️ Advanced</h2>
-                        <p class="section-description" data-i18n="advanced.sectionDesc">Diagnostics and model-specific setup helpers.</p>
+                    <div class="toggle-row glossary-enable-row">
+                        <label class="switch">
+                            <input type="checkbox" id="useGlossary" aria-labelledby="glossaryEnableLabel">
+                            <span class="slider"></span>
+                        </label>
+                        <span class="toggle-label" id="glossaryEnableLabel" data-i18n="glossary.enable">Enable glossary</span>
+                        <span id="glossaryStatusBadge" class="glossary-badge"></span>
                     </div>
 
-                    <!-- Debug logging: kept down here at the bottom, out of the way. -->
+                    <div id="glossarySettings" hidden>
+                        <div class="glossary-actions">
+                            <label class="secondary-btn btn-sm" for="glossaryImportFile"
+                                title="Import from TSV file" data-i18n-title="glossary.importTitle">
+                                <span data-i18n="glossary.import">⬆️ Import TSV</span>
+                            </label>
+                            <input type="file" id="glossaryImportFile" accept=".tsv,.txt,text/plain"
+                                style="display:none">
+                            <button id="glossaryExportBtn" class="secondary-btn btn-sm" title="Export as TSV file"
+                                data-i18n-title="glossary.exportTitle" data-i18n="glossary.export">⬇️ Export TSV</button>
+                            <button id="clearGlossary" class="danger-btn btn-sm" data-i18n="glossary.clearAll">🗑️ Clear all</button>
+                        </div>
+
+                        <div class="form-grid" style="margin: 14px 0;">
+                            <div class="form-group">
+                                <label for="glossaryTargetLangTrigger"><span
+                                        data-i18n="glossary.targetLangLabel">Target language</span> <span
+                                        class="hint-inline"
+                                        data-i18n="glossary.targetLangHint">(glossary only applies when translating to this
+                                        language)</span></label>
+                                <div class="lang-picker simple-select" id="glossaryTargetLangPickerEl">
+                                    <button type="button" id="glossaryTargetLangTrigger" class="lang-picker-trigger"
+                                        aria-haspopup="listbox" aria-expanded="false">
+                                        <span id="glossaryTargetLangTriggerLabel" class="lang-picker-label">Any
+                                            language (always apply)</span>
+                                        <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
+                                            fill="none" stroke="currentColor" stroke-width="2"
+                                            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="6 9 12 15 18 9"></polyline>
+                                        </svg>
+                                    </button>
+                                    <div id="glossaryTargetLangMenu" class="lang-picker-menu" hidden>
+                                        <ul id="glossaryTargetLangList" class="lang-picker-list" role="listbox"
+                                            tabindex="-1"></ul>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-group" id="glossaryTargetInfo" hidden>
+                                <!-- kept for JS compat, now superseded by the dropdown -->
+                            </div>
+                        </div>
+
+                        <!-- Inline term editor -->
+                        <div class="glossary-editor" id="glossaryEditor">
+                            <div class="glossary-filter-bar">
+                                <label class="sr-only" for="glossaryFilter" data-i18n="glossary.filterLabel">Filter glossary terms</label>
+                                <input type="search" id="glossaryFilter" class="glossary-input"
+                                    placeholder="🔍 Filter terms…" data-i18n-placeholder="glossary.filterPlaceholder"
+                                    autocomplete="off">
+                            </div>
+                            <div class="glossary-table-header">
+                                <span data-i18n="glossary.colSource">Source term</span>
+                                <span><span data-i18n="glossary.colTranslation">Translation</span> <span
+                                        class="hint-inline"
+                                        data-i18n="glossary.colTranslationHint">(leave empty to keep
+                                        as-is)</span></span>
+                                <span></span>
+                            </div>
+                            <div class="glossary-rows" id="glossaryRows">
+                                <!-- Rows injected by JS -->
+                            </div>
+                            <div class="glossary-add-row">
+                                <label class="sr-only" for="newTermSource" data-i18n="glossary.newTermLabel">New source term</label>
+                                <input type="text" id="newTermSource" placeholder="Add new term…"
+                                    data-i18n-placeholder="glossary.newTermPlaceholder" class="glossary-input">
+                                <label class="sr-only" for="newTermTarget" data-i18n="glossary.newTranslationLabel">Translation for the new term</label>
+                                <input type="text" id="newTermTarget" placeholder="Translation…"
+                                    data-i18n-placeholder="glossary.newTranslationPlaceholder"
+                                    class="glossary-input">
+                                <button id="addGlossaryTerm" class="icon-btn" title="Add term"
+                                    data-i18n-title="glossary.addTerm">＋</button>
+                            </div>
+                        </div>
+
+                        <p class="hint glossary-rows-note" id="glossaryRowsNote"></p>
+
+                        <div class="glossary-save-bar">
+                            <span class="glossary-unsaved-hint" id="glossaryUnsavedHint" hidden
+                                data-i18n="glossary.unsavedHint">● Unsaved
+                                changes</span>
+                            <button id="saveGlossary" class="primary-btn btn-sm" data-i18n="glossary.save">💾 Save glossary</button>
+                        </div>
+
+                        <details class="help-details glossary-help">
+                            <summary data-i18n="glossary.tsvSummary">TSV format</summary>
+                            <p class="hint">
+                                <strong data-i18n="glossary.tsvStrong">Import/export uses TSV</strong><span
+                                    data-i18n="glossary.tsvPart1"> (Tab-Separated Values): one line per term, with
+                                    the term and its translation separated by a Tab, e.g. </span><code>Server&#9;Servidor</code><span
+                                    data-i18n="glossary.tsvPart2">. Any spreadsheet app can save to this format. Add a </span><code>#target: ja</code><span
+                                    data-i18n="glossary.tsvPart3"> line to limit the file to one target language.</span>
+                            </p>
+                        </details>
+                    </div>
+                </section>
+
+                <!-- 6. Advanced -->
+                <section class="settings-section" id="section-advanced" hidden>
+                    <div class="section-header">
+                        <h2 data-i18n="advanced.sectionTitle">🛠️ Advanced</h2>
+                        <p class="section-description" data-i18n="advanced.sectionDesc">Cache, performance tuning, model output, prompts, and diagnostics.</p>
+                    </div>
+
+                    <!-- Translation Cache -->
+                    <div class="subsection">
+                        <div class="subsection-header">
+                            <h3 data-i18n="cache.sectionTitle">💾 Translation Cache</h3>
+                            <p class="section-description" data-i18n="cache.sectionDesc">Reuse stored translations for identical text so repeated content
+                                isn't re-translated.</p>
+                        </div>
+
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label for="cacheModeTrigger" data-i18n="cache.modeLabel">Cache translations</label>
+                                <div class="lang-picker simple-select" id="cacheModePickerEl">
+                                    <button type="button" id="cacheModeTrigger" class="lang-picker-trigger"
+                                        aria-haspopup="listbox" aria-expanded="false">
+                                        <span id="cacheModeTriggerLabel" class="lang-picker-label">Don't cache</span>
+                                        <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
+                                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="6 9 12 15 18 9"></polyline>
+                                        </svg>
+                                    </button>
+                                    <div id="cacheModeMenu" class="lang-picker-menu" hidden>
+                                        <ul id="cacheModeList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
+                                    </div>
+                                </div>
+                                <p class="hint" id="cacheBackendWarning" hidden style="color: var(--yellow, #dbbc7f);"
+                                    data-i18n="cache.backendWarning">⚠️
+                                    This browser doesn't support keeping the cache across sessions.</p>
+                            </div>
+
+                            <div class="form-group cache-actions">
+                                <label data-i18n="cache.managementLabel">Cache management</label>
+                                <button id="clearCache" class="secondary-btn"><span data-i18n="cache.clearPrefix">🗑️ Clear
+                                        cache (</span><span id="cacheCount">…</span><span
+                                        data-i18n="cache.clearSuffix"> entries)</span></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Performance -->
+                    <div class="subsection">
+                        <div class="subsection-header">
+                            <h3 data-i18n="performance.sectionTitle">⚡ Performance</h3>
+                            <p class="section-description" data-i18n="performance.sectionDesc">Tune batch size and concurrency for your hardware.</p>
+                        </div>
+
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label for="maxTokens" data-i18n="performance.maxTokens">Max Tokens per Batch</label>
+                                <input type="number" id="maxTokens" min="100" max="8000" step="100">
+                                <p class="hint" data-i18n="performance.maxTokensHint">Higher values = fewer API calls, but may hit model limits.</p>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="maxItems" data-i18n="performance.maxItems">Max Items per Batch</label>
+                                <input type="number" id="maxItems" min="1" max="50" step="1">
+                                <p class="hint" data-i18n="performance.maxItemsHint">Lower values = faster visual feedback as translations appear.</p>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="temperature"><span data-i18n="performance.temperature">Temperature:</span> <span
+                                        id="temperatureValue">0.3</span></label>
+                                <input type="range" id="temperature" min="0" max="1" step="0.1">
+                                <p class="hint" data-i18n="performance.temperatureHint">Lower = more consistent translations. Higher = more creative.</p>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="maxConcurrent"><span data-i18n="performance.maxConcurrent">Parallel Requests:</span>
+                                    <span id="maxConcurrentValue">4</span></label>
+                                <input type="range" id="maxConcurrent" min="1" max="32" step="1" value="4">
+                                <p class="hint" data-i18n="performance.maxConcurrentHint">How many translation requests run at once. Higher isn't always faster; it
+                                    depends on your hardware and server.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Model Output & Prompts -->
+                    <div class="subsection">
+                        <div class="subsection-header">
+                            <h3 data-i18n="advanced.promptsTitle">📝 Model Output &amp; Prompts</h3>
+                            <p class="section-description" data-i18n="advanced.promptsDesc">Control JSON output mode, request format, and custom prompt templates.</p>
+                        </div>
+
+                        <div class="toggles-grid" style="margin-bottom: 18px;">
+                            <div class="toggle-card">
+                                <div class="toggle-card-header">
+                                    <div>
+                                        <div class="toggle-card-title" id="useStructuredOutputTitle" data-i18n="output.structuredTitle">Structured JSON output</div>
+                                        <div class="toggle-card-desc" id="useStructuredOutputDesc" data-i18n="output.structuredDesc">Requests JSON format from the model. Disable if the
+                                            model struggles with JSON.</div>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="useStructuredOutput" checked
+                                            aria-labelledby="useStructuredOutputTitle" aria-describedby="useStructuredOutputDesc">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="toggle-card">
+                                <div class="toggle-card-header">
+                                    <div>
+                                        <div class="toggle-card-title" id="plainTextFallbackTitle" data-i18n="output.fallbackTitle">Plain-text fallback</div>
+                                        <div class="toggle-card-desc" id="plainTextFallbackDesc" data-i18n="output.fallbackDesc">If a segment keeps coming back malformed, retranslate
+                                            it as plain text. Slower, but avoids leaving text untranslated.</div>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="plainTextFallback" checked
+                                            aria-labelledby="plainTextFallbackTitle" aria-describedby="plainTextFallbackDesc">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-grid">
+                            <div class="form-group span-full">
+                                <label for="requestFormatTrigger" data-i18n="requestFormat.label">Request Format</label>
+                                <div class="lang-picker simple-select" id="requestFormatPickerEl">
+                                    <button type="button" id="requestFormatTrigger" class="lang-picker-trigger"
+                                        aria-haspopup="listbox" aria-expanded="false">
+                                        <span id="requestFormatTriggerLabel" class="lang-picker-label">Auto (detect from
+                                            model)</span>
+                                        <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
+                                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="6 9 12 15 18 9"></polyline>
+                                        </svg>
+                                    </button>
+                                    <div id="requestFormatMenu" class="lang-picker-menu" hidden>
+                                        <ul id="requestFormatList" class="lang-picker-list" role="listbox" tabindex="-1">
+                                        </ul>
+                                    </div>
+                                </div>
+                                <p id="formatDescription" class="hint format-description"></p>
+                            </div>
+
+                            <!-- Prompt Editor -->
+                            <div class="form-group span-full prompt-editor" id="promptEditor">
+                                <label><span data-i18n="prompt.label">Prompt Template</span> <span
+                                        class="hint-inline" data-i18n="prompt.editable">(editable)</span></label>
+                                <p class="hint" id="promptEditorHint"></p>
+                                <div class="variables-hint">
+                                    <span data-i18n="prompt.variablesLabel">Variables:</span>
+                                    <code>{{targetLanguage}}</code> <code>{{targetCode}}</code>
+                                    <code>{{sourceLang}}</code> <code>{{sourceCode}}</code> <code>{{texts}}</code>
+                                </div>
+                                <label for="systemPrompt" class="sub-label" data-i18n="prompt.systemLabel">System Prompt:</label>
+                                <div class="editor-container">
+                                    <div class="editor-backdrop" id="systemPromptBackdrop"></div>
+                                    <textarea id="systemPrompt" rows="4" placeholder="System prompt..."
+                                        data-i18n-placeholder="prompt.systemPlaceholder"></textarea>
+                                </div>
+
+                                <label for="userPrompt" class="sub-label" data-i18n="prompt.userLabel">User Prompt:</label>
+                                <div class="editor-container">
+                                    <div class="editor-backdrop" id="userPromptBackdrop"></div>
+                                    <textarea id="userPrompt" rows="4" placeholder="User prompt template..."
+                                        data-i18n-placeholder="prompt.userPlaceholder"></textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Debug logging & helpers -->
                     <div class="subsection">
                         <div class="subsection-header">
                             <h3 data-i18n="debug.title">🐞 Debug logging</h3>
@@ -863,15 +897,14 @@
                             </label>
                             <span class="toggle-label" id="debugEnableLabel" data-i18n="debug.enable">Enable debug logging</span>
                         </div>
-                    </div>
 
-                    <!-- LM Studio TranslateGemma Help -->
-                    <div class="info-box" id="translateGemmaHelp" hidden>
-                        <h3 data-i18n="tgHelp.title">ℹ️ TranslateGemma + LM Studio</h3>
-                        <p data-i18n="tgHelp.desc">LM Studio may need a custom chat template for TranslateGemma to work correctly. Go to your
-                            model's
-                            settings in LM Studio and set the chat template to:</p>
-                        <pre id="lmstudioTemplate">{{ bos_token }}
+                        <!-- LM Studio TranslateGemma Help -->
+                        <div class="info-box" id="translateGemmaHelp" hidden>
+                            <h3 data-i18n="tgHelp.title">ℹ️ TranslateGemma + LM Studio</h3>
+                            <p data-i18n="tgHelp.desc">LM Studio may need a custom chat template for TranslateGemma to work correctly. Go to your
+                                model's
+                                settings in LM Studio and set the chat template to:</p>
+                            <pre id="lmstudioTemplate">{{ bos_token }}
 {%- for message in messages -%}
     {%- if message['role'] == 'user' or message['role'] == 'system' -%}
         {{ '&lt;start_of_turn&gt;user\n' + message['content'] | trim + '&lt;end_of_turn&gt;\n' }}
@@ -882,9 +915,14 @@
 {%- if add_generation_prompt -%}
     {{ '&lt;start_of_turn&gt;model\n' }}
 {%- endif -%}</pre>
-                        <button id="copyTemplate" class="secondary-btn btn-sm" data-i18n="tgHelp.copy">📋 Copy Template</button>
+                            <button id="copyTemplate" class="secondary-btn btn-sm" data-i18n="tgHelp.copy">📋 Copy Template</button>
+                        </div>
                     </div>
                 </section>
+
+                <div id="settingsSearchEmpty" class="settings-search-empty" hidden data-i18n="sidebar.searchEmpty">
+                    No matching settings found.
+                </div>
 
             </div>
 

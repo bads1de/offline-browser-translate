@@ -61,6 +61,7 @@ const elements = {
     useStructuredOutput: document.getElementById('useStructuredOutput'),
     plainTextFallback: document.getElementById('plainTextFallback'),
     showGlow: document.getElementById('showGlow'),
+    pageBilingualMode: document.getElementById('pageBilingualMode'),
     cacheModePickerEl: document.getElementById('cacheModePickerEl'),
     cacheModeTrigger: document.getElementById('cacheModeTrigger'),
     cacheModeTriggerLabel: document.getElementById('cacheModeTriggerLabel'),
@@ -537,7 +538,7 @@ async function init() {
     initConfirmDialog();
     setupEventListeners();
     await refreshGlossaryStatus();
-    initSidebarScrollspy();
+    initSidebarNavigation();
     refreshCacheCount();
     await refreshCacheBackend();
     resetDirtyBaseline();
@@ -655,6 +656,7 @@ function applySettingsToUI() {
     elements.useStructuredOutput.checked = currentSettings.useStructuredOutput;
     if (elements.plainTextFallback) elements.plainTextFallback.checked = currentSettings.plainTextFallback !== false;
     elements.showGlow.checked = currentSettings.showGlow !== false;
+    if (elements.pageBilingualMode) elements.pageBilingualMode.checked = currentSettings.pageTranslationMode === 'bilingual';
     uiLanguagePicker.setValue(currentSettings.uiLanguage || 'auto');
     cacheModePicker.setValue(currentSettings.cacheMode || 'off');
     elements.debugLogging.checked = !!currentSettings.debug;
@@ -749,6 +751,7 @@ function collectSettings() {
         useStructuredOutput: elements.useStructuredOutput.checked,
         plainTextFallback: elements.plainTextFallback ? elements.plainTextFallback.checked : true,
         showGlow: elements.showGlow.checked,
+        pageTranslationMode: (elements.pageBilingualMode && elements.pageBilingualMode.checked) ? 'bilingual' : 'replace',
         cacheMode: cacheModePicker.getValue() || 'off',
         debug: elements.debugLogging.checked,
         useGlossary: elements.useGlossary ? elements.useGlossary.checked : false,

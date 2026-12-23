@@ -286,13 +286,17 @@ console.log('3. Infinite scroll (extractNewTextNodes) ignores own translation bo
         newItems);
 }
 
-console.log('4. Popup HTML & i18n wiring:');
+console.log('4. Popup simplicity & Options wiring:');
 {
-    const html = read('popup/popup.html');
-    const i18n = read('popup/popup-i18n.js');
-    check('popup.html contains #pageBilingualToggle', html.includes('id="pageBilingualToggle"'));
-    check('popup-i18n.js defines page.bilingual in both en and ja',
-        i18n.split("'page.bilingual':").length - 1 === 2);
+    const popupHtml = read('popup/popup.html');
+    const optionsHtml = read('options/options.html');
+    const optionsI18n = read('options/i18n.js');
+    check('popup.html does not contain #pageBilingualToggle', !popupHtml.includes('id="pageBilingualToggle"'));
+    check('options.html contains #pageBilingualMode', optionsHtml.includes('id="pageBilingualMode"'));
+    check('options/i18n.js defines output.bilingualTitle in both en and ja',
+        optionsI18n.split("'output.bilingualTitle':").length - 1 === 2);
+    check('options/i18n.js defines output.bilingualDesc in both en and ja',
+        optionsI18n.split("'output.bilingualDesc':").length - 1 === 2);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

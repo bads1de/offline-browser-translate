@@ -181,9 +181,35 @@ summary:focus-visible {
     color: var(--text-muted);
 }
 
+.sidebar-search {
+    padding: 12px 12px 4px;
+}
+
+.sidebar-search-input {
+    width: 100%;
+    padding: 7px 10px;
+    background: var(--bg1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-size: 12.5px;
+    font-family: inherit;
+    transition: var(--transition);
+}
+
+.sidebar-search-input::placeholder {
+    color: var(--text-muted);
+}
+
+.sidebar-search-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-glow);
+}
+
 .nav-list {
     list-style: none;
-    padding: 10px 0;
+    padding: 8px 0;
     flex: 1;
 }
 
@@ -260,8 +286,26 @@ summary:focus-visible {
    Sections
    ============================================================ */
 .settings-section {
-    margin-bottom: 40px;
+    margin-bottom: 24px;
     scroll-margin-top: 24px;
+}
+
+.settings-section.is-search-match {
+    margin-bottom: 36px;
+}
+
+.search-hidden {
+    display: none !important;
+}
+
+.settings-search-empty {
+    padding: 36px 20px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13.5px;
+    background: var(--bg-secondary);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
 }
 
 .section-header {
@@ -1439,6 +1483,10 @@ button:disabled,
     .nav-link.active {
         border-left-color: transparent;
         border-bottom-color: var(--accent);
+    }
+
+    .sidebar-search {
+        padding: 8px 12px 0;
     }
 
     .sidebar-footer {

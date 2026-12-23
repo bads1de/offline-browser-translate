@@ -326,11 +326,13 @@ function setupEventListeners() {
 }
 
 // ============================================================================
-// Sidebar scrollspy — highlight the nav link matching the current scroll position
+// Sidebar tab navigation & cross-category search
 // ============================================================================
-function initSidebarScrollspy() {
+function initSidebarNavigation() {
     const content = document.querySelector('.content');
     const navLinks = Array.from(document.querySelectorAll('.nav-link[data-section]'));
+    const searchInput = document.getElementById('settingsSearch');
+    const emptyState = document.getElementById('settingsSearchEmpty');
     if (!navLinks.length) return;
 
     const sections = navLinks
@@ -338,110 +340,141 @@ function initSidebarScrollspy() {
         .filter(Boolean);
     if (!sections.length) return;
 
-    const firstSection = sections[0];
-    const lastSection = sections[sections.length - 1];
-    const editableTags = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
-    const scrollKeys = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
-    let frame = null;
-    let pinnedSection = null;
-    let userScrollIntent = false;
+    // Map old anchor hashes to the reorganized 6-tab sections so bookmarks keep working.
+    const LEGACY_HASH_MAP = {
+        'section-provider': 'section-general',
+        'section-translation': 'section-general',
+        'section-autotranslate': 'section-browsing',
+        'section-performance': 'section-advanced',
+        'section-output': 'section-advanced',
+        'section-cache': 'section-advanced'
+    };
 
-    function getScrollMetrics() {
-        // Desktop scrolls inside .content; narrow layouts fall back to the window.
-        if (content && content.scrollHeight > content.clientHeight + 1) {
-            return {
-                scrollTop: content.scrollTop,
-                viewport: content.clientHeight,
-                maxScroll: content.scrollHeight - content.clientHeight
-            };
-        }
-        const doc = document.scrollingElement || document.documentElement;
-        const viewport = window.innerHeight;
-        return {
-            scrollTop: window.scrollY,
-            viewport,
-            maxScroll: Math.max(0, doc.scrollHeight - viewport)
-        };
+    const sectionIds = new Set(sections.map(s => s.id));
+    let activeSectionId = sections[0].id;
+
+    function resolveHashSection() {
+        const raw = (window.location.hash || '').replace(/^#/, '');
+        const mapped = LEGACY_HASH_MAP[raw] || raw;
+        return sectionIds.has(mapped) ? mapped : null;
     }
 
-    function setActive(section) {
+    function clearSearchClasses() {
+        sections.forEach(section => {
+            section.classList.remove('is-search-match');
+            section.querySelectorAll('.search-hidden').forEach(el => {
+                el.classList.remove('search-hidden');
+            });
+        });
+        if (emptyState) emptyState.hidden = true;
+    }
+
+    function activateTab(sectionId, { updateHash = false, scrollTop = false } = {}) {
+        const targetId = sectionIds.has(sectionId) ? sectionId : sections[0].id;
+        activeSectionId = targetId;
+        clearSearchClasses();
+
+        sections.forEach(section => {
+            section.hidden = section.id !== targetId;
+        });
+
         navLinks.forEach(link => {
-            const isActive = link.dataset.section === section.id;
+            const isActive = link.dataset.section === targetId;
             link.classList.toggle('active', isActive);
             if (isActive) link.setAttribute('aria-current', 'true');
             else link.removeAttribute('aria-current');
         });
+
+        if (updateHash && window.history && typeof window.history.replaceState === 'function') {
+            window.history.replaceState(null, '', '#' + targetId);
+        }
+
+        if (scrollTop) {
+            if (content) content.scrollTop = 0;
+            if (window.scrollY > 0) window.scrollTo(0, 0);
+        }
     }
 
-    function updateActiveSection() {
-        frame = null;
-        if (pinnedSection) {
-            setActive(pinnedSection);
+    function applySearchFilter(rawQuery) {
+        const query = (rawQuery || '').trim().toLowerCase();
+        if (!query) {
+            activateTab(activeSectionId);
             return;
         }
-        const { scrollTop, viewport, maxScroll } = getScrollMetrics();
-        let triggerY = 48;
-        if (maxScroll > 0) {
-            // Near the bottom the last sections can never reach the top of the
-            // viewport before scrolling maxes out. Slide the trigger down over
-            // the final viewport of scroll so every trailing section still gets
-            // its own active range.
-            const rampStart = Math.max(0, maxScroll - viewport);
-            const rampRange = Math.max(1, maxScroll - rampStart);
-            const progress = Math.min(1, Math.max(0, (scrollTop - rampStart) / rampRange));
-            const bottomTrigger = Math.min(viewport * 0.85, viewport - 60);
-            triggerY += progress * Math.max(0, bottomTrigger - triggerY);
-        }
-        let active = firstSection;
-        for (const section of sections) {
-            if (section.getBoundingClientRect().top <= triggerY) active = section;
-            else break;
-        }
-        if (maxScroll > 0 && scrollTop >= maxScroll - 2) active = lastSection;
-        setActive(active);
+
+        const tokens = query.split(/\s+/).filter(Boolean);
+        const matchesText = (text) => {
+            const hay = (text || '').toLowerCase();
+            return tokens.every(tok => hay.includes(tok));
+        };
+
+        let matchedSections = 0;
+
+        sections.forEach(section => {
+            section.querySelectorAll('.search-hidden').forEach(el => el.classList.remove('search-hidden'));
+
+            const header = section.querySelector(':scope > .section-header');
+            const headerMatches = header && matchesText(header.textContent);
+
+            // Check subsections if the section has them; otherwise check direct cards/items.
+            const subsections = Array.from(section.querySelectorAll(':scope > .subsection'));
+            let sectionHasMatch = false;
+
+            if (subsections.length) {
+                subsections.forEach(sub => {
+                    const subHeader = sub.querySelector(':scope > .subsection-header');
+                    const subMatches = headerMatches || (subHeader && matchesText(subHeader.textContent)) || matchesText(sub.textContent);
+                    sub.classList.toggle('search-hidden', !subMatches);
+                    if (subMatches) sectionHasMatch = true;
+                });
+            } else {
+                sectionHasMatch = headerMatches || matchesText(section.textContent);
+            }
+
+            section.hidden = !sectionHasMatch;
+            section.classList.toggle('is-search-match', sectionHasMatch);
+            if (sectionHasMatch) matchedSections++;
+        });
+
+        // During cross-category search, no single tab is exclusively active.
+        navLinks.forEach(link => {
+            link.classList.remove('active');
+            link.removeAttribute('aria-current');
+        });
+
+        if (emptyState) emptyState.hidden = matchedSections > 0;
     }
 
-    function scheduleUpdate() {
-        if (pinnedSection && userScrollIntent) {
-            pinnedSection = null;
-            userScrollIntent = false;
-        }
-        if (frame !== null) return;
-        frame = requestAnimationFrame(updateActiveSection);
-    }
-
-    function markUserScrollIntent() {
-        if (pinnedSection) userScrollIntent = true;
-    }
-
-    window.addEventListener('scroll', scheduleUpdate, { passive: true });
-    if (content) content.addEventListener('scroll', scheduleUpdate, { passive: true });
-    window.addEventListener('resize', scheduleUpdate);
-    window.addEventListener('wheel', markUserScrollIntent, { passive: true });
-    window.addEventListener('touchmove', markUserScrollIntent, { passive: true });
-    window.addEventListener('keydown', (e) => {
-        if (!scrollKeys.has(e.key)) return;
-        const target = e.target;
-        if (target && (editableTags.has(target.tagName) || target.isContentEditable)) return;
-        markUserScrollIntent();
-    });
-    document.addEventListener('pointerdown', (e) => {
-        const doc = document.scrollingElement || document.documentElement;
-        if (e.target === content || e.target === doc) markUserScrollIntent();
-    });
-    updateActiveSection();
-
-    // Clicking a nav link pins it so the highlight follows the user's choice
-    // even when scrolling maxes out before the section reaches the top.
     navLinks.forEach(link => {
         link.addEventListener('click', (e) => {
             e.preventDefault();
-            const target = document.getElementById(link.dataset.section);
-            if (!target) return;
-            pinnedSection = target;
-            userScrollIntent = false;
-            setActive(target);
-            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (searchInput && searchInput.value) {
+                searchInput.value = '';
+            }
+            activateTab(link.dataset.section, { updateHash: true, scrollTop: true });
         });
     });
+
+    if (searchInput) {
+        searchInput.addEventListener('input', () => {
+            applySearchFilter(searchInput.value);
+        });
+        searchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && searchInput.value) {
+                e.preventDefault();
+                searchInput.value = '';
+                activateTab(activeSectionId);
+            }
+        });
+    }
+
+    window.addEventListener('hashchange', () => {
+        const fromHash = resolveHashSection();
+        if (fromHash) {
+            if (searchInput && searchInput.value) searchInput.value = '';
+            activateTab(fromHash, { scrollTop: true });
+        }
+    });
+
+    activateTab(resolveHashSection() || sections[0].id);
 }

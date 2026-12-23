@@ -74,7 +74,6 @@ const elements = {
     translateBtn: document.getElementById('translateBtn'),
     cancelBtn: document.getElementById('cancelBtn'),
     restoreBtn: document.getElementById('restoreBtn'),
-    pageBilingualToggle: document.getElementById('pageBilingualToggle'),
     openOptionsHeader: document.getElementById('openOptionsHeader'),
     toast: document.getElementById('toast')
 };
@@ -258,10 +257,6 @@ function applySettingsToUI() {
     // Restore source language override
     if (elements.sourceLangOverride && currentSettings.sourceLanguage) {
         elements.sourceLangOverride.value = currentSettings.sourceLanguage;
-    }
-    // Restore page bilingual mode
-    if (elements.pageBilingualToggle) {
-        elements.pageBilingualToggle.checked = currentSettings.pageTranslationMode === 'bilingual';
     }
     // Restore YouTube caption display mode & style
     if (elements.youtubeCaptionBilingual) {

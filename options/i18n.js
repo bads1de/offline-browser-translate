@@ -15,16 +15,26 @@ const OPTIONS_I18N = {
         // Sidebar
         'sidebar.subtitle': 'Settings',
         'sidebar.privacy': '🔒 Your data never leaves your machine',
-        'nav.provider': 'Provider',
-        'nav.translation': 'Translation',
-        'nav.autotranslate': 'Auto-Translate',
+        'sidebar.searchPlaceholder': 'Search settings…',
+        'sidebar.searchEmpty': 'No matching settings found.',
+        'nav.general': 'General',
+        'nav.browsing': 'Web Translation',
         'nav.compose': 'Compose Translation',
-        'nav.pdf': 'PDF',
-        'nav.performance': 'Performance',
-        'nav.output': 'Output',
-        'nav.cache': 'Cache',
+        'nav.pdf': 'PDF & Images',
         'nav.glossary': 'Glossary',
         'nav.advanced': 'Advanced',
+
+        // General & Browsing section headers
+        'general.sectionTitle': '🔌 General & Connection',
+        'general.sectionDesc': 'Configure your local LLM server, model, and languages.',
+        'general.languageTitle': '🌍 Languages & Interface',
+        'general.languageDesc': 'Choose your default target language and extension UI language.',
+        'browsing.sectionTitle': '🌐 Web Translation & Display',
+        'browsing.sectionDesc': 'Control how page translations are displayed and triggered while browsing.',
+        'browsing.displayTitle': '✨ Display',
+        'browsing.displayDesc': 'Choose how translated text appears on the page.',
+        'browsing.triggersTitle': '🚀 Triggers & Automatic Translation',
+        'browsing.triggersDesc': 'Trigger translation automatically on page load, on hover, or for selected text.',
 
         // Provider section
         'provider.sectionTitle': '🔌 Provider Configuration',
@@ -116,8 +126,8 @@ const OPTIONS_I18N = {
         'compose.scopeNote': 'Supports textareas and plain-text contenteditable fields. Rich-text editors offer copy-only fallback.',
 
         // PDF section
-        'pdf.sectionTitle': '📄 PDF',
-        'pdf.sectionDesc': 'Configure how online PDF links open with Locallate.',
+        'pdf.sectionTitle': '📄 PDF & Images',
+        'pdf.sectionDesc': 'Configure online PDF viewing, OCR for scanned pages, and right-click image translation.',
         'pdf.autoRedirectTitle': 'Open online PDFs in translator viewer automatically',
         'pdf.autoRedirectDesc': 'Redirects browser-viewed online PDFs to the translator viewer automatically. Enabling this asks for permission on all websites.',
         'pdf.downloadNote': 'File downloads (Content-Disposition: attachment) are left alone when supported. On Firefox, URL matching (.pdf and arXiv /pdf/) is used.',
@@ -156,6 +166,8 @@ const OPTIONS_I18N = {
         'output.fallbackDesc': 'If a segment keeps coming back malformed, retranslate it as plain text. Slower, but avoids leaving text untranslated.',
         'output.glowTitle': 'Translation glow effect',
         'output.glowDesc': 'Visual indicator when text has been translated on the page.',
+        'output.bilingualTitle': 'Bilingual page translation',
+        'output.bilingualDesc': 'Keep the original text and show the translation below each paragraph, heading, or list item.',
 
         // Cache section
         'cache.sectionTitle': '💾 Translation Cache',
@@ -176,7 +188,9 @@ const OPTIONS_I18N = {
         'glossary.desc': 'Force consistent translations for specific terms. Whole-segment matches skip the model entirely; partial matches are added as hints. Only matching terms are sent per request, so a large dictionary is fine.',
         // Advanced section
         'advanced.sectionTitle': '🛠️ Advanced',
-        'advanced.sectionDesc': 'Diagnostics and model-specific setup helpers.',
+        'advanced.sectionDesc': 'Cache, performance tuning, model output, prompts, and diagnostics.',
+        'advanced.promptsTitle': '📝 Model Output & Prompts',
+        'advanced.promptsDesc': 'Control JSON output mode, request format, and custom prompt templates.',
         'glossary.enable': 'Enable glossary',
         'glossary.import': '⬆️ Import TSV',
         'glossary.importTitle': 'Import from TSV file',
@@ -307,16 +321,26 @@ const OPTIONS_I18N = {
         // サイドバー
         'sidebar.subtitle': '設定',
         'sidebar.privacy': '🔒 データは端末の外に出ません',
-        'nav.provider': 'プロバイダー',
-        'nav.translation': '翻訳',
-        'nav.autotranslate': '自動翻訳',
+        'sidebar.searchPlaceholder': '設定を検索…',
+        'sidebar.searchEmpty': '一致する設定が見つかりません。',
+        'nav.general': '一般・接続',
+        'nav.browsing': 'Web翻訳・表示',
         'nav.compose': '入力欄翻訳',
-        'nav.pdf': 'PDF',
-        'nav.performance': 'パフォーマンス',
-        'nav.output': '出力',
-        'nav.cache': 'キャッシュ',
+        'nav.pdf': 'PDF・画像',
         'nav.glossary': '用語集',
         'nav.advanced': '詳細設定',
+
+        // 一般・Web翻訳セクション見出し
+        'general.sectionTitle': '🔌 一般・接続',
+        'general.sectionDesc': 'ローカル LLM サーバー、使用モデル、基本言語を設定します。',
+        'general.languageTitle': '🌍 言語と表示',
+        'general.languageDesc': '既定の翻訳先言語と、拡張機能の表示言語を設定します。',
+        'browsing.sectionTitle': '🌐 Web翻訳・表示',
+        'browsing.sectionDesc': 'Web ページ閲覧時の翻訳表示方法とトリガーを設定します。',
+        'browsing.displayTitle': '✨ 表示スタイル',
+        'browsing.displayDesc': 'ページ上での訳文の見せ方を設定します。',
+        'browsing.triggersTitle': '🚀 自動翻訳・トリガー',
+        'browsing.triggersDesc': 'ページ読み込み時の自動翻訳、ホバー翻訳、選択テキストのボタンなどを設定します。',
 
         // プロバイダー
         'provider.sectionTitle': '🔌 プロバイダーの設定',
@@ -408,8 +432,8 @@ const OPTIONS_I18N = {
         'compose.scopeNote': 'textarea とプレーンテキストの contenteditable に対応します。リッチテキスト欄は訳文コピーに退避します。',
 
         // PDF
-        'pdf.sectionTitle': '📄 PDF',
-        'pdf.sectionDesc': 'オンラインの PDF リンクを Locallate で自動で開くかどうかを設定します。',
+        'pdf.sectionTitle': '📄 PDF・画像',
+        'pdf.sectionDesc': 'オンライン PDF の自動リダイレクト、スキャン PDF の OCR、右クリック画像翻訳を設定します。',
         'pdf.autoRedirectTitle': 'オンライン PDF を自動で翻訳ビューアで開く',
         'pdf.autoRedirectDesc': 'ブラウザーで開いたオンライン PDF を自動的に翻訳ビューアへリダイレクトします。有効化時、すべてのウェブサイトでの実行許可を求めます。',
         'pdf.downloadNote': '対応ブラウザーでは添付ダウンロード（Content-Disposition: attachment）は横取りしません。Firefox 等では URL パターン（.pdf と arXiv /pdf/）で判定します。',
@@ -448,6 +472,8 @@ const OPTIONS_I18N = {
         'output.fallbackDesc': 'セグメントが繰り返し不正な形式で返される場合、プレーンテキストとして再翻訳します。遅くなりますが、未翻訳のまま残るのを防ぎます。',
         'output.glowTitle': '翻訳グロー効果',
         'output.glowDesc': 'ページ上で翻訳されたテキストの視覚的なインジケーターです。',
+        'output.bilingualTitle': '対訳モード（原文＋訳文）',
+        'output.bilingualDesc': '原文を置き換えずに、各段落・見出し・リスト項目の下に訳文を並べて表示します。',
 
         // キャッシュ
         'cache.sectionTitle': '💾 翻訳キャッシュ',
@@ -468,7 +494,9 @@ const OPTIONS_I18N = {
         'glossary.desc': '特定の用語の翻訳を統一します。セグメント全体が一致する場合はモデルを経由せず、部分一致はヒントとして追加されます。リクエストごとに一致した用語のみ送信されるため、大きな辞書でも問題ありません。',
         // 詳細設定
         'advanced.sectionTitle': '🛠️ 詳細設定',
-        'advanced.sectionDesc': 'トラブルシューティングやモデル別の設定補助です。',
+        'advanced.sectionDesc': 'キャッシュ、パフォーマンス調整、モデル出力・プロンプト、診断設定をまとめて管理します。',
+        'advanced.promptsTitle': '📝 モデル出力とプロンプト',
+        'advanced.promptsDesc': 'JSON 出力モード、リクエスト形式、カスタムプロンプトテンプレートを設定します。',
         'glossary.enable': '用語集を有効化',
         'glossary.import': '⬆️ TSV をインポート',
         'glossary.importTitle': 'TSV ファイルからインポート',

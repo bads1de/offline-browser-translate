@@ -89,7 +89,7 @@ check('skip link precedes the layout', html.indexOf('class="skip-link"') !== -1
 check('main content is a focusable skip target', /<main[^>]*id="content-main"[^>]*tabindex="-1"/.test(html));
 check('toast is a polite live region', /<div id="toast"[^>]*role="status"[^>]*aria-live="polite"/.test(html));
 check('navigation icons are decorative', !/<span class="nav-icon">/.test(html)
-    && (html.match(/<span class="nav-icon" aria-hidden="true">/g) || []).length === 10);
+    && (html.match(/<span class="nav-icon" aria-hidden="true">/g) || []).length === 6);
 
 const ids = new Set();
 const duplicateIds = [];
@@ -112,7 +112,7 @@ check('every aria-labelledby / aria-describedby / label-for points at a real id'
     badReferences.length === 0, badReferences);
 
 const toggleIds = [
-    'autoTranslatePages', 'floatingButton', 'hoverTranslateEnabled', 'mailBannerEnabled', 'composeTranslationEnabled',
+    'pageBilingualMode', 'autoTranslatePages', 'floatingButton', 'hoverTranslateEnabled', 'mailBannerEnabled', 'composeTranslationEnabled',
     'pdfAutoRedirect', 'pdfOcrEnabled', 'imageTranslationEnabled', 'useStructuredOutput', 'plainTextFallback',
     'showGlow', 'useGlossary', 'debugLogging'
 ];
@@ -153,17 +153,18 @@ check('hidden search inputs are labelled', html.includes('data-i18n-aria-label="
 check('picker returns focus to its trigger after selection',
     read('components/picker.js').includes('els.trigger.focus();'));
 
-check('scrollspy listens to both the content container and the window',
-    eventsJs.includes("window.addEventListener('scroll', scheduleUpdate")
-    && eventsJs.includes("content.addEventListener('scroll', scheduleUpdate"));
-check('scrollspy pins a clicked nav link through a bottom-clamped scroll',
-    eventsJs.includes('pinnedSection = target')
-    && eventsJs.includes("target.scrollIntoView({ behavior: 'smooth', block: 'start' })"));
-check('scrollspy slides its trigger down near the end of the scroll range',
-    eventsJs.includes('const rampStart = Math.max(0, maxScroll - viewport)')
-    && eventsJs.includes('triggerY += progress'));
-check('scrollspy highlights the final section at max scroll',
-    eventsJs.includes('active = lastSection'));
+check('sidebar has cross-category search input and empty state',
+    html.includes('id="settingsSearch"') && html.includes('id="settingsSearchEmpty"'));
+check('options.html defaults to showing only the first tab panel',
+    html.includes('id="section-general">')
+    && ['section-browsing', 'section-compose', 'section-pdf', 'section-glossary', 'section-advanced']
+        .every(id => html.includes(`id="${id}" hidden`)));
+check('sidebar navigation switches tabs and maps legacy hashes',
+    eventsJs.includes('function initSidebarNavigation()')
+    && eventsJs.includes('LEGACY_HASH_MAP')
+    && eventsJs.includes('function applySearchFilter'));
+check('options.js initializes sidebar tab navigation',
+    optionsJs.includes('initSidebarNavigation();'));
 
 // --- collectCustomPrompts normalization --------------------------------------
 const promptCtx = vm.createContext({
