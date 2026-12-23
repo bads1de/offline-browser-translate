@@ -265,7 +265,7 @@
                 if (cue.status !== 'queued') continue;
 
                 if (s.backoffUntil > Date.now()) {
-                    cue.status = 'failed';
+                    cue.status = 'pending';
                     continue;
                 }
 
@@ -315,7 +315,18 @@
 
     function prefetch() {
         if (!session || !session.video) return;
+        const now = Date.now();
+        if (session.backoffUntil > now) return;
         const nowMs = session.video.currentTime * 1000;
+        if (session.backoffUntil > 0) {
+            session.backoffUntil = 0;
+            session.failures = 0;
+            for (const cue of session.cues) {
+                if (cue.status === 'failed' && cue.endMs > nowMs - 1000) {
+                    cue.status = 'pending';
+                }
+            }
+        }
         const rate = session.video.playbackRate > 0 ? session.video.playbackRate : 1;
         const horizon = nowMs + PREFETCH_AHEAD_MS * rate;
         for (const cue of session.cues) {

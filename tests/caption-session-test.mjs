@@ -171,6 +171,7 @@ function createHarness(options = {}) {
                             });
                         });
                     }
+                    if (state.failTranslate) throw new Error('LLM offline');
                     return { translations: [{ id: 1, text: `T:${text}` }] };
                 } finally {
                     state.inFlight--;
@@ -183,6 +184,10 @@ function createHarness(options = {}) {
 
     const intervalFns = new Map();
     let nextTimerId = 1;
+    let fakeNow = Date.now();
+    class FakeDate extends Date {
+        static now() { return fakeNow; }
+    }
     const context = vm.createContext({
         console,
         setTimeout,
@@ -197,7 +202,7 @@ function createHarness(options = {}) {
             state.timers.delete(id);
             intervalFns.delete(id);
         },
-        Date,
+        Date: FakeDate,
         Map,
         URL,
         location: locationState,
@@ -260,6 +265,8 @@ function createHarness(options = {}) {
         async fireVideoEvent(type, target = movieVideo) {
             for (const fn of [...((target.handlers || {})[type] || [])]) await fn();
         },
+        advanceTime(ms) { fakeNow += ms; },
+        tick() { for (const fn of [...intervalFns.values()]) fn(); },
         async runTimer() {
             for (const fn of [...intervalFns.values()]) {
                 const result = fn();
@@ -655,6 +662,35 @@ function createHarness(options = {}) {
     check('disable: memo is cleared so the same text is translated again',
         h.state.loads === 2 && h.state.sentTexts.join(',') === 'd1,d1',
         { loads: h.state.loads, sent: h.state.sentTexts });
+    h.S.disable({ notify: false });
+}
+
+// 14. After failure backoff expires, failed and deferred cues retry automatically.
+{
+    const h = createHarness();
+    h.state.cueTexts = ['b1', 'b2', 'b3', 'b4'];
+    h.state.failTranslate = true;
+    await h.S.enable('ja');
+    await flush();
+
+    check('backoff: stops after 3 failures without dropping 4th cue into failed',
+        h.state.sentTexts.join(',') === 'b1,b2,b3',
+        h.state.sentTexts);
+
+    h.advanceTime(10000);
+    h.tick();
+    await flush();
+    check('backoff: does not send requests while backoff is active',
+        h.state.sentTexts.join(',') === 'b1,b2,b3',
+        h.state.sentTexts);
+
+    h.state.failTranslate = false;
+    h.advanceTime(25000);
+    h.tick();
+    await flush();
+    check('backoff recovery: retries failed and deferred cues automatically',
+        h.state.sentTexts.join(',') === 'b1,b2,b3,b1,b2,b3,b4',
+        h.state.sentTexts);
     h.S.disable({ notify: false });
 }
 
