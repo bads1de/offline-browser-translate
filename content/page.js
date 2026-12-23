@@ -63,7 +63,7 @@ async function maybeAutoTranslatePage(settings) {
 }
 
 function isNonRetryableError(message) {
-    return /No model selected|CORS|403|Could not detect model provider|Failed to connect|timed out/i
+    return /No model selected|CORS|403|Could not detect model provider|Failed to connect|timed out|Translation aborted/i
         .test(String(message || ''));
 }
 
@@ -81,8 +81,14 @@ async function translateBatch(textItems, targetLanguage, sourceLanguage = 'auto'
         ? sourceLanguage
         : getPageLanguage();
 
+    const runGen = pageTranslationGeneration;
     let lastError = null;
     for (let attempt = 0; attempt < retries; attempt++) {
+        if (translationCancelled || runGen !== pageTranslationGeneration) {
+            return { applied: 0, failed: [], fromCache: 0, total: textItems.length, cacheActive: false, error: null };
+        }
+        const requestId = `lct-batch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        activeBatchRequestIds.add(requestId);
         try {
             if (attempt > 0) {
                 debugLog(`[Translator] Retrying batch, attempt ${attempt + 1}/${retries}`);
@@ -93,9 +99,13 @@ async function translateBatch(textItems, targetLanguage, sourceLanguage = 'auto'
             const response = await LctTranslateClient.translate(
                 message => browserAPI.runtime.sendMessage(message),
                 textItems,
-                { targetLanguage, sourceLanguage: pageLanguage, silentPartials: false }
+                { targetLanguage, sourceLanguage: pageLanguage, silentPartials: false, requestId }
             );
             perfMark('c.request', performance.now() - requestStartTs, { n: textItems.length });
+
+            if (translationCancelled || runGen !== pageTranslationGeneration) {
+                return { applied: 0, failed: [], fromCache: 0, total: textItems.length, cacheActive: false, error: null };
+            }
 
             debugLog(`[Translator] translateBatch response:`, response);
 
@@ -109,6 +119,9 @@ async function translateBatch(textItems, targetLanguage, sourceLanguage = 'auto'
             // Process received translations
             const applyStartTs = performance.now();
             for (const t of (translations || [])) {
+                if (translationCancelled || runGen !== pageTranslationGeneration) {
+                    break;
+                }
                 receivedIds.add(t.id);
                 if (!t.error && t.text) {
                     if (replaceTextNode(t.id, t.text)) {
@@ -125,6 +138,10 @@ async function translateBatch(textItems, targetLanguage, sourceLanguage = 'auto'
                 }
             }
             perfMark('c.apply', performance.now() - applyStartTs, { n: translations?.length || 0 });
+
+            if (translationCancelled || runGen !== pageTranslationGeneration) {
+                return { applied, failed: [], fromCache: 0, total: textItems.length, cacheActive: false, error: null };
+            }
 
             // Check for items that weren't returned at all
             for (const item of textItems) {
@@ -147,6 +164,9 @@ async function translateBatch(textItems, targetLanguage, sourceLanguage = 'auto'
             };
 
         } catch (e) {
+            if (translationCancelled || runGen !== pageTranslationGeneration) {
+                return { applied: 0, failed: [], fromCache: 0, total: textItems.length, cacheActive: false, error: null };
+            }
             lastError = e;
             console.warn(`[Translator] Attempt ${attempt + 1}/${retries} failed:`, e.message);
             debugWarn(`[Translator] Batch translation failed with exception:`, e, 'on items:', textItems);
@@ -159,6 +179,8 @@ async function translateBatch(textItems, targetLanguage, sourceLanguage = 'auto'
             if (attempt < retries - 1) {
                 await new Promise(r => setTimeout(r, 500 * (attempt + 1)));
             }
+        } finally {
+            activeBatchRequestIds.delete(requestId);
         }
     }
 
@@ -342,6 +364,10 @@ async function translatePage(targetLanguage, sourceLanguage = 'auto', enableAuto
     } finally {
         stopKeepAlive();
         if (stopModelWatch) stopModelWatch();
+        if (scrollDebounceTimer) {
+            clearTimeout(scrollDebounceTimer);
+            scrollDebounceTimer = null;
+        }
         translationInProgress = false;
         translationCancelled = false;
         pendingTranslationQueue = [];
@@ -351,6 +377,12 @@ async function translatePage(targetLanguage, sourceLanguage = 'auto', enableAuto
         try {
             browserAPI.runtime.sendMessage({ type: 'TRANSLATION_COMPLETE' }).catch(() => {});
         } catch (e) { /* popup may be closed */ }
+        if (autoTranslateEnabled && pendingNewNodes.length > 0 && !autoTranslateDebounceTimer) {
+            autoTranslateDebounceTimer = setTimeout(() => {
+                autoTranslateDebounceTimer = null;
+                translatePendingNodes();
+            }, 200);
+        }
     }
 }
 
@@ -405,6 +437,7 @@ function startAutoTranslate(targetLanguage) {
             clearTimeout(autoTranslateDebounceTimer);
         }
         autoTranslateDebounceTimer = setTimeout(() => {
+            autoTranslateDebounceTimer = null;
             translatePendingNodes();
         }, 500);
     });
@@ -458,6 +491,12 @@ async function translatePendingNodes() {
         showToast(`Auto-translate error: ${e.message}`, true);
     } finally {
         translationInProgress = false;
+        if (autoTranslateEnabled && pendingNewNodes.length > 0 && !autoTranslateDebounceTimer) {
+            autoTranslateDebounceTimer = setTimeout(() => {
+                autoTranslateDebounceTimer = null;
+                translatePendingNodes();
+            }, 200);
+        }
     }
 }
 

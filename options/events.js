@@ -395,6 +395,24 @@ function initSidebarNavigation() {
         }
     }
 
+    function extractSearchableText(container) {
+        const selector = 'h2, h3, label, .section-description, .toggle-card-title, .toggle-card-desc, .toggle-label, .hint, summary';
+        const parts = [];
+        container.querySelectorAll(selector).forEach(el => {
+            if (el.closest('.lang-picker-menu')) return;
+            // Skip elements inside conditionally hidden wrappers (e.g. #pdfOcrOptions,
+            // #translateGemmaHelp), while allowing the top-level tab .settings-section itself.
+            let cur = el;
+            while (cur && cur !== container) {
+                if (cur.hidden && !cur.classList.contains('settings-section')) return;
+                cur = cur.parentElement;
+            }
+            const text = (el.textContent || '').trim();
+            if (text) parts.push(text);
+        });
+        return parts.join(' ');
+    }
+
     function applySearchFilter(rawQuery) {
         const query = (rawQuery || '').trim().toLowerCase();
         if (!query) {
@@ -416,19 +434,18 @@ function initSidebarNavigation() {
             const header = section.querySelector(':scope > .section-header');
             const headerMatches = header && matchesText(header.textContent);
 
-            // Check subsections if the section has them; otherwise check direct cards/items.
+            // Check subsections if the section has them; otherwise check direct visible labels/descriptions.
             const subsections = Array.from(section.querySelectorAll(':scope > .subsection'));
             let sectionHasMatch = false;
 
             if (subsections.length) {
                 subsections.forEach(sub => {
-                    const subHeader = sub.querySelector(':scope > .subsection-header');
-                    const subMatches = headerMatches || (subHeader && matchesText(subHeader.textContent)) || matchesText(sub.textContent);
+                    const subMatches = headerMatches || matchesText(extractSearchableText(sub));
                     sub.classList.toggle('search-hidden', !subMatches);
                     if (subMatches) sectionHasMatch = true;
                 });
             } else {
-                sectionHasMatch = headerMatches || matchesText(section.textContent);
+                sectionHasMatch = headerMatches || matchesText(extractSearchableText(section));
             }
 
             section.hidden = !sectionHasMatch;

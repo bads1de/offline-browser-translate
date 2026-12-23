@@ -209,7 +209,8 @@ function assertLocalhostUrl(rawUrl) {
     let parsed;
     try { parsed = new URL(String(rawUrl || '')); }
     catch (e) { throw new Error('OCR requires a local server URL'); }
-    if (!['localhost', '127.0.0.1', '::1'].includes(parsed.hostname.toLowerCase())) {
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (!['localhost', '127.0.0.1', '::1'].includes(host)) {
         throw new Error('OCR only sends page images to a local server (localhost)');
     }
     return parsed;

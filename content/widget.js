@@ -375,8 +375,16 @@ function showToast(message, isError = false) {
  * caller is about to show its own, more specific completion message. */
 function stopCurrentTranslation({ silent = false } = {}) {
     translationCancelled = true;
+    pageTranslationGeneration++;
     suppressCancelMessage = silent;
     pendingTranslationQueue = [];
+    if (activeBatchRequestIds.size > 0 && typeof LctTranslateClient !== 'undefined') {
+        const ids = [...activeBatchRequestIds];
+        activeBatchRequestIds.clear();
+        for (const reqId of ids) {
+            LctTranslateClient.cancel((msg) => browserAPI.runtime.sendMessage(msg), reqId);
+        }
+    }
     stopAutoTranslate();
 }
 

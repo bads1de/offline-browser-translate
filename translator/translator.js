@@ -90,7 +90,7 @@ function getCurrentTheme() {
 function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
     els.themeIcon.textContent = theme === 'dark' ? '🌙' : '☀️';
-    els.themeToggle.title = theme === 'dark' ? t('theme.toDark') : t('theme.toLight');
+    els.themeToggle.title = theme === 'dark' ? t('theme.toLight') : t('theme.toDark');
 }
 
 function toggleTheme() {

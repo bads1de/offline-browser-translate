@@ -14,6 +14,8 @@ const textNodeMap = new Map(); // Maps nodeId -> { node, originalText, segments:
 const segmentToNodeIdMap = new Map(); // Maps segmentId -> nodeId
 const translatedNodeSet = new Set(); // Track which nodes have been translated
 const translatedBlockSet = new Set(); // Track which block elements have been translated in bilingual mode
+const activeBatchRequestIds = new Set(); // In-flight background TRANSLATE requestIds for cancellation
+let pageTranslationGeneration = 0; // Bumped on cancel/restore so late batch responses are ignored
 let translationInProgress = false;
 let translationCancelled = false;  // Flag to cancel ongoing translation
 let nextNodeId = 0;
@@ -872,6 +874,10 @@ function replaceTextNode(segmentId, translatedText) {
  * Restore original text for all translated nodes
  */
 function restoreOriginalText() {
+    pageTranslationGeneration++;
+    if (translationInProgress && typeof stopCurrentTranslation === 'function') {
+        stopCurrentTranslation({ silent: true });
+    }
     for (const [nodeId, entry] of textNodeMap) {
         let hasAnyTranslated = entry.segments.some(s => s.translated);
         if (hasAnyTranslated) {
@@ -883,6 +889,11 @@ function restoreOriginalText() {
                     translatedBlockSet.delete(entry.block);
                 } else {
                     entry.node.textContent = entry.originalText;
+                    const parent = entry.node.parentElement;
+                    if (parent) {
+                        if (parent.style) parent.style.textShadow = '';
+                        if (parent.dataset) delete parent.dataset.translated;
+                    }
                     translatedNodeSet.delete(entry.node);
                 }
             } catch (e) {
@@ -926,6 +937,13 @@ function restoreCachedTranslations() {
                 } else {
                     const joinedText = entry.segments.map(s => s.translated && s.processedTranslatedText !== null ? s.processedTranslatedText : s.originalText).join('');
                     entry.node.textContent = joinedText;
+                    const parent = entry.node.parentElement;
+                    if (parent) {
+                        if (showGlow && parent.style) {
+                            parent.style.textShadow = '0 0 8px #C93A52, 0 0 2px #C93A52';
+                        }
+                        if (parent.dataset) parent.dataset.translated = 'true';
+                    }
                     translatedNodeSet.add(entry.node);
                     restoredCount++;
                 }

@@ -128,12 +128,18 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
             sendResponse({ received: true });
             break;
 
-        case 'PARTIAL_TRANSLATION':
+        case 'PARTIAL_TRANSLATION': {
             // Streaming apply: the background forwards each item as soon as its
             // single-item translation finishes, so text lands on the page
-            // continuously instead of one full batch at a time.
+            // continuously instead of one full batch at a time. Drop late
+            // partials if the run was cancelled or already finished.
+            if (translationCancelled || !translationInProgress) {
+                sendResponse({ applied: false });
+                break;
+            }
             let applied = 0;
             for (const t of message.translations) {
+                if (translationCancelled) break;
                 if (!t.error && t.text) {
                     if (replaceTextNode(t.id, t.text)) {
                         applied++;
@@ -149,6 +155,7 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
             sendResponse({ applied: true });
             break;
+        }
 
         case 'TOGGLE_AUTO_TRANSLATE':
             if (autoTranslateEnabled) {

@@ -122,8 +122,9 @@ async function startTranslation() {
             if (response && response.started) {
                 return; // Success! UI stays in translating state
             }
+            throw new Error('Translation did not start. Please refresh and try again.');
         } catch (msgErr) {
-            throw new Error('Lost connection to page. Please refresh and try again.');
+            throw new Error(msgErr && msgErr.message ? msgErr.message : 'Lost connection to page. Please refresh and try again.');
         }
 
     } catch (e) {

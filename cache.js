@@ -104,18 +104,19 @@
             t.oncomplete = () => resolve();
             t.onerror = () => reject(t.error);
         })).then(() => maybeTrim(entries.length))
-           .catch(() => { idbDisabled = true; });
+           .catch(() => { /* transient write error; openDB.onerror handles permanent IDB disable */ });
     }
 
     // Evict oldest entries (by write time) when the store grows past MAX_ENTRIES.
     // Tracks the count in memory so the common path doesn't COUNT the whole store
     // on every write (only once to seed, then on the rare over-cap trim).
     function maybeTrim(added) {
-        const seed = (approxCount !== null)
-            ? Promise.resolve(approxCount)
-            : cacheCount().then(c => (approxCount = c));
+        const wasUnseeded = approxCount === null;
+        const seed = wasUnseeded
+            ? cacheCount().then(c => (approxCount = c))
+            : Promise.resolve(approxCount);
         return seed.then(() => {
-            approxCount += (added || 0);
+            if (!wasUnseeded) approxCount += (added || 0);
             if (approxCount <= MAX_ENTRIES) return;
             let toDelete = approxCount - MAX_ENTRIES + Math.floor(MAX_ENTRIES * 0.1); // slack
             return openDB().then(db => new Promise((resolve) => {
