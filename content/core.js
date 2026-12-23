@@ -48,6 +48,8 @@ function perfMark(label, ms, extra) {
 }
 
 let floatingButtonEnabled = false;
+let hoverTranslateEnabled = false;
+let hoverTranslateKey = 'Control';
 let composeController = null;
 
 function configureComposeTranslation(settings) {

@@ -104,7 +104,8 @@ function setupEventListeners() {
             currentSettings = await persistSettings(currentSettings);
             await browserAPI.runtime.sendMessage({ type: 'SYNC_CONTENT_SCRIPT' });
             await browserAPI.runtime.sendMessage({ type: 'SYNC_PDF_REDIRECT' });
-            if (!currentSettings.floatingButton && !currentSettings.autoTranslatePages
+            if (!currentSettings.floatingButton && !currentSettings.hoverTranslateEnabled
+                && !currentSettings.autoTranslatePages
                 && !currentSettings.composeTranslationEnabled && !currentSettings.pdfAutoRedirect
                 && !currentSettings.imageTranslationEnabled) {
                 try {

@@ -30,6 +30,7 @@ const CONTENT_SCRIPTS = [
     '/content/page.js',
     '/content/messages.js',
     '/content/selection.js',
+    '/content/hover.js',
     '/content/image.js',
     '/content/captions.js',
     '/content/startup.js',

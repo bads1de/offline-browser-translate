@@ -28,7 +28,8 @@ async function applyAllSitesFeature(settingKey, enabled) {
     await browserAPI.runtime.sendMessage({ type: 'SYNC_CONTENT_SCRIPT' });
 
     // Only hand the permission back when nothing else is still using it.
-    if (!enabled && !currentSettings.floatingButton && !currentSettings.autoTranslatePages
+    if (!enabled && !currentSettings.floatingButton && !currentSettings.hoverTranslateEnabled
+        && !currentSettings.autoTranslatePages
         && !currentSettings.composeTranslationEnabled && !currentSettings.pdfAutoRedirect
         && !currentSettings.imageTranslationEnabled) {
         try {
@@ -183,7 +184,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 currentSettings = await persistSettings(currentSettings);
                 elements.pdfAutoRedirect.checked = false;
                 updateDirtyState();
-                if (!currentSettings.floatingButton && !currentSettings.autoTranslatePages
+                if (!currentSettings.floatingButton && !currentSettings.hoverTranslateEnabled
+                    && !currentSettings.autoTranslatePages
                     && !currentSettings.composeTranslationEnabled && !currentSettings.imageTranslationEnabled) {
                     try { await browserAPI.permissions.remove({ origins: ['<all_urls>'] }); } catch (_) {}
                 }
@@ -191,7 +193,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            if (!enabled && !currentSettings.floatingButton && !currentSettings.autoTranslatePages
+            if (!enabled && !currentSettings.floatingButton && !currentSettings.hoverTranslateEnabled
+                && !currentSettings.autoTranslatePages
                 && !currentSettings.composeTranslationEnabled && !currentSettings.imageTranslationEnabled) {
                 try {
                     await browserAPI.permissions.remove({ origins: ['<all_urls>'] });
@@ -240,6 +243,25 @@ document.addEventListener('DOMContentLoaded', () => {
             ? t('toast.floatingEnabled')
             : t('toast.floatingDisabled'));
     });
+
+    if (elements.hoverTranslateEnabled) {
+        elements.hoverTranslateEnabled.addEventListener('change', async (e) => {
+            const enabled = e.target.checked;
+            const ok = await applyAllSitesFeature('hoverTranslateEnabled', enabled);
+            if (!ok) {
+                elements.hoverTranslateEnabled.checked = false;
+                updateDirtyState();
+                showToast(t('toast.hoverDenied'), 'error');
+                return;
+            }
+            if (elements.hoverTranslateOptions) {
+                elements.hoverTranslateOptions.hidden = !enabled;
+            }
+            showToast(enabled
+                ? t('toast.hoverEnabled')
+                : t('toast.hoverDisabled'));
+        });
+    }
 
     if (elements.autoTranslatePages) {
         elements.autoTranslatePages.addEventListener('change', async (e) => {

@@ -24,6 +24,8 @@ browserAPI.runtime.sendMessage({ type: 'GET_SETTINGS' }).then(r => {
         }
         applyCaptionMode(r.settings.youtubeCaptionMode);
         floatingButtonEnabled = !!r.settings.floatingButton;
+        hoverTranslateEnabled = !!r.settings.hoverTranslateEnabled;
+        if (r.settings.hoverTranslateKey) hoverTranslateKey = r.settings.hoverTranslateKey;
         configureComposeTranslation(r.settings);
         maybeAutoTranslatePage(r.settings);
     }
@@ -53,6 +55,12 @@ browserAPI.storage.onChanged.addListener((changes, area) => {
     if (typeof newSettings?.floatingButton === 'boolean') {
         floatingButtonEnabled = newSettings.floatingButton;
         if (!floatingButtonEnabled) hideFloatingBtn();
+    }
+    if (typeof newSettings?.hoverTranslateEnabled === 'boolean') {
+        hoverTranslateEnabled = newSettings.hoverTranslateEnabled;
+    }
+    if (newSettings?.hoverTranslateKey) {
+        hoverTranslateKey = newSettings.hoverTranslateKey;
     }
     if (newSettings?.youtubeCaptionMode) {
         applyCaptionMode(newSettings.youtubeCaptionMode);

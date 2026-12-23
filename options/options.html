@@ -303,6 +303,28 @@
                         <div class="toggle-card">
                             <div class="toggle-card-header">
                                 <div>
+                                    <div class="toggle-card-title" id="hoverTranslateTitle" data-i18n="autoTranslate.hoverTitle">Hover paragraph translation</div>
+                                    <div class="toggle-card-desc" id="hoverTranslateDesc" data-i18n="autoTranslate.hoverDesc">Hover over any paragraph and tap the trigger key to toggle a bilingual translation below it. Enabling this will ask for permission to run on all websites.</div>
+                                </div>
+                                <label class="switch">
+                                    <input type="checkbox" id="hoverTranslateEnabled"
+                                        aria-labelledby="hoverTranslateTitle" aria-describedby="hoverTranslateDesc">
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                            <div id="hoverTranslateOptions" class="form-group" style="margin-top: 12px;" hidden>
+                                <label for="hoverTranslateKey" data-i18n="autoTranslate.hoverKeyLabel">Trigger key</label>
+                                <select id="hoverTranslateKey">
+                                    <option value="Control">Ctrl</option>
+                                    <option value="Alt">Alt</option>
+                                    <option value="Shift">Shift</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="toggle-card">
+                            <div class="toggle-card-header">
+                                <div>
                                     <div class="toggle-card-title" id="mailBannerEnabledTitle" data-i18n="autoTranslate.mailTitle">Mail translate banner (Gmail / Outlook)</div>
                                     <div class="toggle-card-desc" id="mailBannerEnabledDesc" data-i18n="autoTranslate.mailDesc">Shows a banner above an opened message written in another language.
                                         Clicking it translates only that message, in place. Nothing is translated

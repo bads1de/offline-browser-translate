@@ -92,6 +92,9 @@ const elements = {
     glossaryImportFile: document.getElementById('glossaryImportFile'),
     glossaryExportBtn: document.getElementById('glossaryExportBtn'),
     floatingButton: document.getElementById('floatingButton'),
+    hoverTranslateEnabled: document.getElementById('hoverTranslateEnabled'),
+    hoverTranslateOptions: document.getElementById('hoverTranslateOptions'),
+    hoverTranslateKey: document.getElementById('hoverTranslateKey'),
     autoTranslatePages: document.getElementById('autoTranslatePages'),
     autoTranslateOptions: document.getElementById('autoTranslateOptions'),
     mailBannerEnabled: document.getElementById('mailBannerEnabled'),
@@ -658,6 +661,15 @@ function applySettingsToUI() {
     if (elements.useGlossary) elements.useGlossary.checked = currentSettings.useGlossary !== false;
     updateGlossaryVisibility();
     elements.floatingButton.checked = !!currentSettings.floatingButton;
+    if (elements.hoverTranslateEnabled) {
+        elements.hoverTranslateEnabled.checked = !!currentSettings.hoverTranslateEnabled;
+    }
+    if (elements.hoverTranslateKey) {
+        elements.hoverTranslateKey.value = currentSettings.hoverTranslateKey || 'Control';
+    }
+    if (elements.hoverTranslateOptions) {
+        elements.hoverTranslateOptions.hidden = !currentSettings.hoverTranslateEnabled;
+    }
     if (elements.autoTranslatePages) {
         elements.autoTranslatePages.checked = !!currentSettings.autoTranslatePages;
     }
@@ -741,6 +753,8 @@ function collectSettings() {
         debug: elements.debugLogging.checked,
         useGlossary: elements.useGlossary ? elements.useGlossary.checked : false,
         floatingButton: elements.floatingButton.checked,
+        hoverTranslateEnabled: elements.hoverTranslateEnabled ? elements.hoverTranslateEnabled.checked : false,
+        hoverTranslateKey: elements.hoverTranslateKey ? (elements.hoverTranslateKey.value || 'Control') : 'Control',
         composeTranslationEnabled: elements.composeTranslationEnabled.checked,
         composeSourceLanguage: composeSourceLanguagePicker.getValue(),
         composeTargetLanguage: composeTargetLanguagePicker.getValue(),

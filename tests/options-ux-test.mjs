@@ -112,7 +112,7 @@ check('every aria-labelledby / aria-describedby / label-for points at a real id'
     badReferences.length === 0, badReferences);
 
 const toggleIds = [
-    'autoTranslatePages', 'floatingButton', 'mailBannerEnabled', 'composeTranslationEnabled',
+    'autoTranslatePages', 'floatingButton', 'hoverTranslateEnabled', 'mailBannerEnabled', 'composeTranslationEnabled',
     'pdfAutoRedirect', 'pdfOcrEnabled', 'imageTranslationEnabled', 'useStructuredOutput', 'plainTextFallback',
     'showGlow', 'useGlossary', 'debugLogging'
 ];

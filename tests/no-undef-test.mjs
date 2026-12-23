@@ -147,7 +147,7 @@ const GROUP_GLOBALS = new Map([
         'pendingTranslationQueue', 'scrollDebounceTimer', 'perfRunStartTs',
         'streamedAppliedCount', 'MIN_TEXT_LENGTH', 'textNodeMap',
         'segmentToNodeIdMap', 'suppressFloatingBtn', 'suppressCancelMessage',
-        'floatingButtonEnabled'
+        'floatingButtonEnabled', 'hoverTranslateEnabled', 'hoverTranslateKey'
     ])],
     ['options/', new Set([
         'currentSettings', 'settingsClient', 'modelPicker',

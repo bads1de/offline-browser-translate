@@ -18,6 +18,7 @@ A privacy-focused browser extension that translates web pages using local LLMs �
 - 📖 **Glossary** - Force consistent translations for proper nouns and UI labels via a user-supplied dictionary
 - 🚀 **Auto-Translate** - Optional: translate foreign-language pages the moment they load, with per-language and per-site exclusions
 - 🖼️ **Image Translation (right-click)** - Right-click an image to OCR it and overlay the translation on the page
+- 🖱️ **Hover Paragraph Translation** - Optional: hover over any paragraph and tap `Ctrl` (configurable to `Alt` / `Shift`) to toggle a bilingual translation below it
 
 ## Requirements
 

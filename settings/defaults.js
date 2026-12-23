@@ -45,6 +45,8 @@ const DEFAULT_SETTINGS = {
     uiLanguage: 'auto',
     debug: false, // Enable verbose logging
     floatingButton: false, // Show floating translate button on text selection (requires <all_urls> permission)
+    hoverTranslateEnabled: false, // Tap a modifier key while hovering a paragraph for inline bilingual translation (requires <all_urls> permission)
+    hoverTranslateKey: 'Control', // 'Control' | 'Alt' | 'Shift'
     useGlossary: false, // Off by default; when on, injects matching glossary terms into the prompt for consistent proper-noun translation
     // Translate a page as soon as it loads when it declares a language other
     // than the target one (requires <all_urls> permission). Off by default:
