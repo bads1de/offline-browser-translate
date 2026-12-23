@@ -27,6 +27,8 @@
 
     let session = null;   // null while disabled
     let mode = 'replace'; // 'replace' | 'bilingual'
+    let styleState = { fontScale: 100, bgOpacity: 72, offsetX: 0, offsetY: 0 };
+    let activeDragCleanup = null;
     let memory = new Map();
     // Bumped by every enable()/disable(). An enable() that is no longer the
     // newest request must not install a session: the user may have toggled
@@ -104,6 +106,123 @@
 
     // ---------------------------------------------------------------- overlay
 
+    function clampNumber(val, min, max, fallback, decimals = 0) {
+        const n = Number(val);
+        if (!Number.isFinite(n)) return fallback;
+        const clamped = Math.min(max, Math.max(min, n));
+        if (decimals <= 0) return Math.round(clamped);
+        const factor = Math.pow(10, decimals);
+        return Math.round(clamped * factor) / factor;
+    }
+
+    function normalizeStyle(next) {
+        if (!next || typeof next !== 'object') return styleState;
+        if (next.fontScale !== undefined) {
+            styleState.fontScale = clampNumber(next.fontScale, 60, 180, styleState.fontScale, 0);
+        }
+        if (next.bgOpacity !== undefined) {
+            styleState.bgOpacity = clampNumber(next.bgOpacity, 0, 100, styleState.bgOpacity, 0);
+        }
+        if (next.offsetX !== undefined) {
+            styleState.offsetX = clampNumber(next.offsetX, -45, 45, styleState.offsetX, 1);
+        }
+        if (next.offsetY !== undefined) {
+            styleState.offsetY = clampNumber(next.offsetY, -6, 80, styleState.offsetY, 1);
+        }
+        return styleState;
+    }
+
+    function applyOverlayStyle() {
+        if (!session || !session.overlay || !session.overlay.host) return;
+        const { host, wrap } = session.overlay;
+        host.style.bottom = styleState.offsetY === 0 ? '8%' : `calc(8% + ${styleState.offsetY}%)`;
+        host.style.transform = styleState.offsetX === 0 ? '' : `translateX(${styleState.offsetX}%)`;
+        const scale = (styleState.fontScale / 100).toFixed(2);
+        const alpha = (styleState.bgOpacity / 100).toFixed(2);
+        const origAlpha = ((styleState.bgOpacity / 100) * 0.83).toFixed(2);
+        const target = wrap || host;
+        if (target.style && typeof target.style.setProperty === 'function') {
+            target.style.setProperty('--lct-caption-scale', scale);
+            target.style.setProperty('--lct-caption-bg', `rgba(0,0,0,${alpha})`);
+            target.style.setProperty('--lct-caption-orig-bg', `rgba(0,0,0,${origAlpha})`);
+        }
+    }
+
+    function persistPosition() {
+        try {
+            const maybe = Bridge().send({
+                type: 'SAVE_SETTINGS',
+                settings: {
+                    youtubeCaptionOffsetX: styleState.offsetX,
+                    youtubeCaptionOffsetY: styleState.offsetY
+                }
+            });
+            if (maybe && typeof maybe.catch === 'function') maybe.catch(() => {});
+        } catch (e) { /* bridge unavailable */ }
+    }
+
+    function bindOverlayDrag(wrap) {
+        if (!wrap || typeof wrap.addEventListener !== 'function') return;
+        wrap.addEventListener('click', (e) => {
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        });
+        wrap.addEventListener('dblclick', (e) => {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+            resetPosition({ persist: true, notify: true });
+        });
+        wrap.addEventListener('mousedown', (e) => {
+            if (!e || (e.button !== undefined && e.button !== 0)) return;
+            if (typeof e.preventDefault === 'function') e.preventDefault();
+            if (typeof e.stopPropagation === 'function') e.stopPropagation();
+            if (activeDragCleanup) activeDragCleanup();
+
+            const player = playerEl();
+            const rect = (player && typeof player.getBoundingClientRect === 'function')
+                ? player.getBoundingClientRect()
+                : { width: 800, height: 450 };
+            const width = rect.width > 0 ? rect.width : 800;
+            const height = rect.height > 0 ? rect.height : 450;
+            const startX = e.clientX || 0;
+            const startY = e.clientY || 0;
+            const startOffsetX = styleState.offsetX;
+            const startOffsetY = styleState.offsetY;
+            let moved = false;
+
+            const onMove = (me) => {
+                const dx = (me.clientX || 0) - startX;
+                const dy = (me.clientY || 0) - startY;
+                if (!moved && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+                moved = true;
+                if (wrap.classList) wrap.classList.add('dragging');
+                normalizeStyle({
+                    offsetX: startOffsetX + (dx / width) * 100,
+                    offsetY: startOffsetY - (dy / height) * 100
+                });
+                applyOverlayStyle();
+            };
+            const cleanup = () => {
+                if (typeof window.removeEventListener === 'function') {
+                    window.removeEventListener('mousemove', onMove);
+                    window.removeEventListener('mouseup', onUp);
+                    window.removeEventListener('blur', onUp);
+                }
+                if (wrap.classList) wrap.classList.remove('dragging');
+                if (activeDragCleanup === cleanup) activeDragCleanup = null;
+            };
+            const onUp = () => {
+                cleanup();
+                if (moved) persistPosition();
+            };
+            activeDragCleanup = cleanup;
+            if (typeof window.addEventListener === 'function') {
+                window.addEventListener('mousemove', onMove);
+                window.addEventListener('mouseup', onUp);
+                window.addEventListener('blur', onUp);
+            }
+        });
+    }
+
     function ensureOverlay() {
         if (!session) return;
         if (session.overlay.host) {
@@ -119,12 +238,13 @@
         const style = document.createElement('style');
         style.textContent = `
 .status{display:none;font:12px/1.4 'YouTube Noto',Roboto,Arial,sans-serif;color:#fff;background:rgba(142,36,56,.9);padding:2px 10px;border-radius:4px;margin-bottom:6px;text-align:center;max-width:80%;}
-.cue-orig{font:400 clamp(11px,1.8vmin,22px)/1.3 'YouTube Noto',Roboto,Arial,sans-serif;color:#fff;background:rgba(0,0,0,.6);padding:3px 10px 1px;border-radius:6px 6px 0 0;max-width:88%;text-align:center;white-space:pre-wrap;text-shadow:0 1px 2px rgba(0,0,0,.6);}
-.cue{font:600 clamp(14px,2.4vmin,30px)/1.35 'YouTube Noto',Roboto,'Hiragino Kaku Gothic ProN',Meiryo,sans-serif;color:#fff;background:rgba(0,0,0,.72);padding:4px 14px;border-radius:6px;max-width:88%;text-align:center;white-space:pre-wrap;text-shadow:0 1px 2px rgba(0,0,0,.6);}
+.cue-orig{font-weight:400;font-size:calc(clamp(11px,1.8vmin,22px) * var(--lct-caption-scale,1));line-height:1.3;font-family:'YouTube Noto',Roboto,Arial,sans-serif;color:#fff;background:var(--lct-caption-orig-bg,rgba(0,0,0,.6));padding:3px 10px 1px;border-radius:6px 6px 0 0;max-width:88%;text-align:center;white-space:pre-wrap;text-shadow:0 1px 2px rgba(0,0,0,.6);}
+.cue{font-weight:600;font-size:calc(clamp(14px,2.4vmin,30px) * var(--lct-caption-scale,1));line-height:1.35;font-family:'YouTube Noto',Roboto,'Hiragino Kaku Gothic ProN',Meiryo,sans-serif;color:#fff;background:var(--lct-caption-bg,rgba(0,0,0,.72));padding:4px 14px;border-radius:6px;max-width:88%;text-align:center;white-space:pre-wrap;text-shadow:0 1px 2px rgba(0,0,0,.6);}
 .cue[data-pending="1"]{opacity:.85;}
 .cue:empty{display:none;}
 .cue-orig:empty{display:none;}
-.wrap{display:flex;flex-direction:column;align-items:center;gap:0;}
+.wrap{display:flex;flex-direction:column;align-items:center;gap:0;pointer-events:auto;cursor:grab;user-select:none;touch-action:none;}
+.wrap.dragging{cursor:grabbing;}
 `;
         const wrap = document.createElement('div');
         wrap.className = 'wrap';
@@ -137,8 +257,10 @@
         cue.setAttribute('data-pending', '1');
         wrap.append(status, orig, cue);
         root.append(style, wrap);
+        bindOverlayDrag(wrap);
 
-        session.overlay = { host, status, orig, cue };
+        session.overlay = { host, wrap, status, orig, cue };
+        applyOverlayStyle();
         attachOverlay();
     }
 
@@ -338,6 +460,7 @@
     // ------------------------------------------------------------------ session
 
     function teardown() {
+        if (activeDragCleanup) activeDragCleanup();
         if (!session) return;
         const old = session;
         // Detach first: an in-flight drain() checks identity and must not touch
@@ -521,6 +644,27 @@
         return mode;
     }
 
+    function setStyle(next) {
+        normalizeStyle(next);
+        applyOverlayStyle();
+        return { ...styleState };
+    }
+
+    function getStyle() {
+        return { ...styleState };
+    }
+
+    function resetPosition({ persist = true, notify = false } = {}) {
+        styleState.offsetX = 0;
+        styleState.offsetY = 0;
+        applyOverlayStyle();
+        if (persist) persistPosition();
+        if (notify) {
+            try { Bridge().toast(t('Caption position reset', '字幕の位置をリセットしました')); } catch (e) {}
+        }
+        return { ...styleState };
+    }
+
     async function handleNavigation() {
         if (!isWatchPage()) {
             pendingNavLang = null;
@@ -554,6 +698,6 @@
     window.addEventListener('popstate', handleNavigation, { passive: true });
 
     window.LctCaptionSession = {
-        enable, disable, status, setMode, rebuildForLanguage, isWatchPage, debugEnabled: false
+        enable, disable, status, setMode, setStyle, getStyle, resetPosition, rebuildForLanguage, isWatchPage, debugEnabled: false
     };
 })();

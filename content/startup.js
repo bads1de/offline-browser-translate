@@ -23,6 +23,7 @@ browserAPI.runtime.sendMessage({ type: 'GET_SETTINGS' }).then(r => {
             maxConcurrentRequests = Math.max(1, Math.min(32, r.settings.maxConcurrentRequests));
         }
         applyCaptionMode(r.settings.youtubeCaptionMode);
+        applyCaptionStyle(r.settings);
         floatingButtonEnabled = !!r.settings.floatingButton;
         hoverTranslateEnabled = !!r.settings.hoverTranslateEnabled;
         if (r.settings.hoverTranslateKey) hoverTranslateKey = r.settings.hoverTranslateKey;
@@ -64,6 +65,14 @@ browserAPI.storage.onChanged.addListener((changes, area) => {
     }
     if (newSettings?.youtubeCaptionMode) {
         applyCaptionMode(newSettings.youtubeCaptionMode);
+    }
+    if (newSettings && (
+        newSettings.youtubeCaptionFontScale !== undefined
+        || newSettings.youtubeCaptionBgOpacity !== undefined
+        || newSettings.youtubeCaptionOffsetX !== undefined
+        || newSettings.youtubeCaptionOffsetY !== undefined
+    )) {
+        applyCaptionStyle(newSettings);
     }
     configureComposeTranslation(newSettings);
 });

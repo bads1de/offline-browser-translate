@@ -51,6 +51,10 @@ const POPUP_I18N = {
         'youtube.captionLoading': 'YouTube captions: loading…',
         'youtube.captionOff': 'Translate YouTube captions',
         'youtube.bilingual': 'Show original + translation (bilingual)',
+        'youtube.fontSize': 'Size',
+        'youtube.bgOpacity': 'Opacity',
+        'youtube.dragHint': 'Drag captions on video to move',
+        'youtube.resetPos': 'Reset position',
 
         // PDF translation
         'pdf.translateBtn': 'Translate this PDF',
@@ -68,6 +72,7 @@ const POPUP_I18N = {
         'toast.youtubeOn': 'YouTube caption translation on',
         'toast.youtubeOff': 'YouTube caption translation off',
         'toast.youtubeFail': 'Could not start caption translation: {message}',
+        'toast.youtubePosReset': 'Caption position reset',
         'toast.corsBlocked': 'Your LLM provider is blocking the extension (CORS). See the setup instructions above.',
         'toast.noProvider': 'No LLM provider running. Start Ollama or LMStudio first.',
         'toast.error': 'Error: {message}',
@@ -162,6 +167,10 @@ const POPUP_I18N = {
         'youtube.captionLoading': 'YouTube 字幕: 読み込み中…',
         'youtube.captionOff': 'YouTube の字幕を翻訳',
         'youtube.bilingual': '原文と訳を併記する（バイリンガル）',
+        'youtube.fontSize': '文字サイズ',
+        'youtube.bgOpacity': '背景の濃さ',
+        'youtube.dragHint': '動画上の字幕はドラッグで移動可能',
+        'youtube.resetPos': '位置をリセット',
 
         // PDF 翻訳
         'pdf.translateBtn': 'この PDF を翻訳',
@@ -179,6 +188,7 @@ const POPUP_I18N = {
         'toast.youtubeOn': 'YouTube 字幕翻訳をオンにしました',
         'toast.youtubeOff': 'YouTube 字幕翻訳をオフにしました',
         'toast.youtubeFail': '字幕翻訳を開始できませんでした: {message}',
+        'toast.youtubePosReset': '字幕の位置をリセットしました',
         'toast.corsBlocked': 'LLM プロバイダーが拡張機能をブロックしています (CORS)。上記のセットアップ手順を確認してください。',
         'toast.noProvider': 'LLM プロバイダーが起動していません。先に Ollama または LM Studio を起動してください。',
         'toast.error': 'エラー: {message}',

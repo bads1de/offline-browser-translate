@@ -19,8 +19,10 @@ function setCaptionButtonState(active, busy = false) {
     btn.setAttribute('aria-busy', busy ? 'true' : 'false');
     btn.classList.toggle('active', active);
     btn.textContent = t(busy ? 'youtube.captionLoading' : (active ? 'youtube.captionOn' : 'youtube.captionOff'));
-    // The display-mode choice only applies while captions are being translated.
-    if (elements.youtubeCaptionModeRow) elements.youtubeCaptionModeRow.hidden = !active && !busy;
+    // The display-mode & style controls only apply while captions are being translated.
+    const showControls = active || busy;
+    if (elements.youtubeCaptionModeRow) elements.youtubeCaptionModeRow.hidden = !showControls;
+    if (elements.youtubeCaptionStyleControls) elements.youtubeCaptionStyleControls.hidden = !showControls;
 }
 
 // Only shown on YouTube watch and Shorts pages; keeps the popup unchanged elsewhere.
@@ -32,6 +34,7 @@ async function refreshYoutubeCaptionButton() {
         if (!tab || !isYoutubeWatchUrl(tab.url)) {
             btn.hidden = true;
             if (elements.youtubeCaptionModeRow) elements.youtubeCaptionModeRow.hidden = true;
+            if (elements.youtubeCaptionStyleControls) elements.youtubeCaptionStyleControls.hidden = true;
             return false;
         }
         btn.hidden = false;
@@ -101,7 +104,13 @@ async function toggleYoutubeCaptions() {
         response = await browserAPI.tabs.sendMessage(tab.id, {
             type: 'TOGGLE_YOUTUBE_CAPTIONS',
             targetLanguage: currentSettings.targetLanguage,
-            mode: currentSettings.youtubeCaptionMode || 'replace'
+            mode: currentSettings.youtubeCaptionMode || 'replace',
+            style: {
+                youtubeCaptionFontScale: currentSettings.youtubeCaptionFontScale,
+                youtubeCaptionBgOpacity: currentSettings.youtubeCaptionBgOpacity,
+                youtubeCaptionOffsetX: currentSettings.youtubeCaptionOffsetX,
+                youtubeCaptionOffsetY: currentSettings.youtubeCaptionOffsetY
+            }
         });
     } catch (e) {
         setCaptionButtonState(wasActive);

@@ -110,6 +110,25 @@
         <input type="checkbox" id="youtubeCaptionBilingual">
         <span data-i18n="youtube.bilingual">Show original + translation</span>
       </label>
+      <div id="youtubeCaptionStyleControls" class="youtube-caption-style-controls" hidden>
+        <div class="youtube-caption-slider-row">
+          <label for="youtubeCaptionFontScale" data-i18n="youtube.fontSize">Size</label>
+          <input type="range" id="youtubeCaptionFontScale" min="60" max="180" step="10" value="100">
+          <span id="youtubeCaptionFontScaleVal" class="youtube-caption-slider-val">100%</span>
+        </div>
+        <div class="youtube-caption-slider-row">
+          <label for="youtubeCaptionBgOpacity" data-i18n="youtube.bgOpacity">Background</label>
+          <input type="range" id="youtubeCaptionBgOpacity" min="0" max="100" step="5" value="72">
+          <span id="youtubeCaptionBgOpacityVal" class="youtube-caption-slider-val">72%</span>
+        </div>
+        <div class="youtube-caption-pos-row">
+          <span class="youtube-caption-drag-hint" data-i18n="youtube.dragHint">Drag captions on video to move</span>
+          <button id="youtubeCaptionResetPos" class="secondary-btn youtube-caption-reset-btn" type="button"
+            data-i18n="youtube.resetPos">
+            Reset position
+          </button>
+        </div>
+      </div>
 
       <!-- PDF translation (FR-1 / FR-4): only on PDF tabs; local entry is always co-located -->
       <button id="pdfTranslateBtn" class="secondary-btn pdf-translate-btn" type="button" hidden

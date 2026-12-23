@@ -54,6 +54,71 @@ function setupEventListeners() {
         });
     }
 
+    async function pushYoutubeCaptionMessage(payload) {
+        try {
+            const [tab] = await browserAPI.tabs.query({ active: true, currentWindow: true });
+            if (tab && tab.id && isYoutubeWatchUrl(tab.url)) {
+                await browserAPI.tabs.sendMessage(tab.id, payload);
+            }
+        } catch (e) {
+            debugLog('[Popup] Could not push caption style to tab:', e && e.message);
+        }
+    }
+
+    // YouTube caption font size slider (live preview on input, persist on change)
+    if (elements.youtubeCaptionFontScale) {
+        elements.youtubeCaptionFontScale.addEventListener('input', () => {
+            const val = Number(elements.youtubeCaptionFontScale.value) || 100;
+            if (elements.youtubeCaptionFontScaleVal) {
+                elements.youtubeCaptionFontScaleVal.textContent = `${val}%`;
+            }
+            pushYoutubeCaptionMessage({
+                type: 'SET_YOUTUBE_CAPTION_STYLE',
+                style: { fontScale: val }
+            });
+        });
+        elements.youtubeCaptionFontScale.addEventListener('change', async () => {
+            const val = Number(elements.youtubeCaptionFontScale.value) || 100;
+            currentSettings = { ...currentSettings, youtubeCaptionFontScale: val };
+            currentSettings = await settingsClient.save(currentSettings);
+        });
+    }
+
+    // YouTube caption background opacity slider (live preview on input, persist on change)
+    if (elements.youtubeCaptionBgOpacity) {
+        elements.youtubeCaptionBgOpacity.addEventListener('input', () => {
+            const val = Number(elements.youtubeCaptionBgOpacity.value);
+            const safe = Number.isFinite(val) ? val : 72;
+            if (elements.youtubeCaptionBgOpacityVal) {
+                elements.youtubeCaptionBgOpacityVal.textContent = `${safe}%`;
+            }
+            pushYoutubeCaptionMessage({
+                type: 'SET_YOUTUBE_CAPTION_STYLE',
+                style: { bgOpacity: safe }
+            });
+        });
+        elements.youtubeCaptionBgOpacity.addEventListener('change', async () => {
+            const val = Number(elements.youtubeCaptionBgOpacity.value);
+            const safe = Number.isFinite(val) ? val : 72;
+            currentSettings = { ...currentSettings, youtubeCaptionBgOpacity: safe };
+            currentSettings = await settingsClient.save(currentSettings);
+        });
+    }
+
+    // YouTube caption position reset button
+    if (elements.youtubeCaptionResetPos) {
+        elements.youtubeCaptionResetPos.addEventListener('click', async () => {
+            currentSettings = {
+                ...currentSettings,
+                youtubeCaptionOffsetX: 0,
+                youtubeCaptionOffsetY: 0
+            };
+            currentSettings = await settingsClient.save(currentSettings);
+            await pushYoutubeCaptionMessage({ type: 'RESET_YOUTUBE_CAPTION_POSITION' });
+            showToast(t('toast.youtubePosReset'));
+        });
+    }
+
     // Refresh models
     elements.refreshModels.addEventListener('click', async () => {
         await checkProviders();

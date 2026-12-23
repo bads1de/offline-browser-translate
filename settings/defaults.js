@@ -60,6 +60,10 @@ const DEFAULT_SETTINGS = {
     // while this is off.
     mailBannerEnabled: false,
     youtubeCaptionMode: 'replace', // 'replace': translated line only / 'bilingual': original + translation
+    youtubeCaptionFontScale: 100, // 60-180 (%)
+    youtubeCaptionBgOpacity: 72, // 0-100 (%)
+    youtubeCaptionOffsetX: 0, // -45 to 45 (% of player width)
+    youtubeCaptionOffsetY: 0, // -6 to 80 (% of player height above base 8%)
     composeTranslationEnabled: false,
     composeSourceLanguage: 'auto',
     composeTargetLanguage: 'en',

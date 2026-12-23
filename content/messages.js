@@ -189,6 +189,7 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         return;
                     }
                     if (message.mode) applyCaptionMode(message.mode);
+                    if (message.style) applyCaptionStyle(message.style);
                     sendResponse(await captions.enable(message.targetLanguage || currentTargetLanguage));
                 } catch (e) {
                     console.error('[Captions] Toggle failed:', e);
@@ -199,6 +200,14 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
         case 'SET_YOUTUBE_CAPTION_MODE':
             sendResponse({ ok: true, mode: applyCaptionMode(message.mode) });
+            break;
+
+        case 'SET_YOUTUBE_CAPTION_STYLE':
+            sendResponse({ ok: true, style: applyCaptionStyle(message.style || {}) });
+            break;
+
+        case 'RESET_YOUTUBE_CAPTION_POSITION':
+            sendResponse({ ok: true, style: resetCaptionPosition() });
             break;
 
         case 'GET_YOUTUBE_CAPTION_STATUS':

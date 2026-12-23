@@ -54,6 +54,12 @@ const elements = {
     youtubeCaptionBtn: document.getElementById('youtubeCaptionBtn'),
     youtubeCaptionBilingual: document.getElementById('youtubeCaptionBilingual'),
     youtubeCaptionModeRow: document.getElementById('youtubeCaptionModeRow'),
+    youtubeCaptionStyleControls: document.getElementById('youtubeCaptionStyleControls'),
+    youtubeCaptionFontScale: document.getElementById('youtubeCaptionFontScale'),
+    youtubeCaptionFontScaleVal: document.getElementById('youtubeCaptionFontScaleVal'),
+    youtubeCaptionBgOpacity: document.getElementById('youtubeCaptionBgOpacity'),
+    youtubeCaptionBgOpacityVal: document.getElementById('youtubeCaptionBgOpacityVal'),
+    youtubeCaptionResetPos: document.getElementById('youtubeCaptionResetPos'),
     pdfTranslateBtn: document.getElementById('pdfTranslateBtn'),
     pdfOpenLocalBtn: document.getElementById('pdfOpenLocalBtn'),
     languagePicker: document.getElementById('languagePicker'),
@@ -252,10 +258,20 @@ function applySettingsToUI() {
     if (elements.sourceLangOverride && currentSettings.sourceLanguage) {
         elements.sourceLangOverride.value = currentSettings.sourceLanguage;
     }
-    // Restore YouTube caption display mode
+    // Restore YouTube caption display mode & style
     if (elements.youtubeCaptionBilingual) {
         elements.youtubeCaptionBilingual.checked = currentSettings.youtubeCaptionMode === 'bilingual';
     }
+    const fontScale = Number.isFinite(Number(currentSettings.youtubeCaptionFontScale))
+        ? Number(currentSettings.youtubeCaptionFontScale)
+        : 100;
+    if (elements.youtubeCaptionFontScale) elements.youtubeCaptionFontScale.value = String(fontScale);
+    if (elements.youtubeCaptionFontScaleVal) elements.youtubeCaptionFontScaleVal.textContent = `${fontScale}%`;
+    const bgOpacity = Number.isFinite(Number(currentSettings.youtubeCaptionBgOpacity))
+        ? Number(currentSettings.youtubeCaptionBgOpacity)
+        : 72;
+    if (elements.youtubeCaptionBgOpacity) elements.youtubeCaptionBgOpacity.value = String(bgOpacity);
+    if (elements.youtubeCaptionBgOpacityVal) elements.youtubeCaptionBgOpacityVal.textContent = `${bgOpacity}%`;
 }
 
 // Save current settings

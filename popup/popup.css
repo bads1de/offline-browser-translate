@@ -343,6 +343,55 @@ input[type="checkbox"] {
   color: var(--accent);
 }
 
+.youtube-caption-style-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-tertiary);
+  border-radius: var(--border-radius);
+}
+
+.youtube-caption-style-controls[hidden] {
+  display: none;
+}
+
+.youtube-caption-slider-row {
+  display: grid;
+  grid-template-columns: 62px 1fr 38px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.youtube-caption-slider-val {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.youtube-caption-pos-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.youtube-caption-drag-hint {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.youtube-caption-reset-btn {
+  padding: 4px 8px;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
 .cancel-btn {
   padding: 12px 14px;
   background: var(--red);

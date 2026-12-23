@@ -29,6 +29,31 @@ function applyCaptionMode(mode) {
     return next;
 }
 
+// Applies saved or live-updated subtitle style (size, opacity, drag offset).
+function applyCaptionStyle(input) {
+    if (!input || typeof input !== 'object') return null;
+    const style = {};
+    if (input.youtubeCaptionFontScale !== undefined) style.fontScale = input.youtubeCaptionFontScale;
+    else if (input.fontScale !== undefined) style.fontScale = input.fontScale;
+    if (input.youtubeCaptionBgOpacity !== undefined) style.bgOpacity = input.youtubeCaptionBgOpacity;
+    else if (input.bgOpacity !== undefined) style.bgOpacity = input.bgOpacity;
+    if (input.youtubeCaptionOffsetX !== undefined) style.offsetX = input.youtubeCaptionOffsetX;
+    else if (input.offsetX !== undefined) style.offsetX = input.offsetX;
+    if (input.youtubeCaptionOffsetY !== undefined) style.offsetY = input.youtubeCaptionOffsetY;
+    else if (input.offsetY !== undefined) style.offsetY = input.offsetY;
+    if (window.LctCaptionSession && typeof window.LctCaptionSession.setStyle === 'function') {
+        return window.LctCaptionSession.setStyle(style);
+    }
+    return style;
+}
+
+function resetCaptionPosition() {
+    if (window.LctCaptionSession && typeof window.LctCaptionSession.resetPosition === 'function') {
+        return window.LctCaptionSession.resetPosition({ persist: false, notify: false });
+    }
+    return { offsetX: 0, offsetY: 0 };
+}
+
 function rebuildCaptionSessionForLanguage(language) {
     if (window.LctCaptionSession) window.LctCaptionSession.rebuildForLanguage(language);
 }
