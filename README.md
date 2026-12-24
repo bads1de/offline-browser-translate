@@ -14,7 +14,7 @@ A privacy-focused browser extension that translates web pages using local LLMs �
 - 🦙 **You run the model** - Install a local LLM server once, load a translation-capable model, and translate — llama.cpp's `llama-server`, Ollama, or LMStudio all work
 - 🎯 **Smart Prioritization** - Visible content and headings are translated first
 - 🌍 **Many Languages** - Supports many many languages :3
-- ⚡ **Translation Cache** - Optional: translate identical text once and reuse it (great for forums). Off by default; stored locally with a session-only or persistent mode
+- ⚡ **Translation Cache** - Optional: translate identical text once and reuse it (great for forums). Off by default; stored locally with a session-only or persistent mode, plus an in-Options cache browser for searching, partial deletion, and one-click glossary quick-fixes
 - 📖 **Glossary** - Force consistent translations for proper nouns and UI labels via a user-supplied dictionary
 - 🚀 **Auto-Translate** - Optional: translate foreign-language pages the moment they load, with per-language and per-site exclusions
 - 🖼️ **Image Translation (right-click)** - Right-click an image to OCR it and overlay the translation on the page (with original toggle, bilingual panel switch, copy, `object-fit` alignment, and session OCR cache)
@@ -106,7 +106,7 @@ Open the full **Settings** page (the gear icon in the popup header) to configure
 | Temperature | Model creativity (lower = more consistent) |
 | Request Format (*work in progress*) | Default JSON, Hunyuan-MT, Simple, or Custom |
 | Show Glow | Toggle visual indicator on translated text |
-| Cache translations | Reuse stored translations for identical text — *off* (default), *until browser close*, or *across sessions*; includes a "Clear cache" button |
+| Cache translations | Reuse stored translations for identical text — *off* (default), *until browser close*, or *across sessions*; includes **Browse cache** (search, paginate, delete individual/shown entries, register to Glossary) and **Clear cache** |
 | Automatically translate pages | Translate foreign-language pages on load, with never-lists for languages and sites — *off* by default |
 | Compose translation | Preview and replace translations directly in input fields — *off* by default |
 
@@ -148,7 +148,8 @@ To avoid re-translating the same text over and over (forum boilerplate, menus, u
 - **What's cached:** the translated output for each source text segment, stored locally (in memory, or IndexedDB for the persistent mode) — nothing is uploaded.
 - **How it's keyed:** by the source text plus everything that determines the model's output — model, source & target language, request format, prompt template, structured-output mode, and temperature. Changing any of these yields fresh translations instead of stale cached ones, so the cache never serves output that wouldn't match your current settings.
 - **De-duplication:** within a single page, identical strings are translated only once and the result is reused for every occurrence (this happens regardless of cache mode).
-- **Clearing:** use **Clear cache** to wipe it at any time (the button shows the current entry count). The cache is capped (oldest entries are evicted first).
+- **Browse, search, partial delete & glossary quick-fix:** click **Browse cache** in Options to inspect stored entries newest-first (50 per page, using `store.count()` + `cursor.advance()` for fast unfiltered paging), search by source text, translation, model, or language code, delete single entries or all currently shown entries, or click **+ Glossary** on any row to edit and pin the translation into your Glossary while dropping only that stale cache entry.
+- **Clearing:** use **Clear cache** to wipe it at any time (the button shows the current entry count). The cache is capped (oldest entries are evicted asynchronously in the background).
 
 ## Glossary
 
