@@ -322,6 +322,45 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     break;
                 }
 
+                case 'ADD_GLOSSARY_TERM': {
+                    try {
+                        const source = typeof message.source === 'string' ? message.source.trim() : '';
+                        const target = typeof message.target === 'string' ? message.target.trim() : '';
+                        if (!source) {
+                            sendResponse({ ok: false, error: 'Source term is required' });
+                            break;
+                        }
+                        const current = await loadGlossary();
+                        const next = Array.isArray(current) ? current.map(([s, tr]) => [s, tr]) : [];
+                        const idx = next.findIndex(([s]) => s === source);
+                        const updated = idx !== -1;
+                        if (updated) next[idx] = [source, target];
+                        else next.push([source, target]);
+                        let existingMeta = null;
+                        try {
+                            const stored = await browserAPI.storage.local.get(GLOSSARY_META_KEY);
+                            existingMeta = stored && stored[GLOSSARY_META_KEY] ? stored[GLOSSARY_META_KEY] : null;
+                        } catch (e) { /* keep default meta */ }
+                        const meta = {
+                            name: (existingMeta && typeof existingMeta.name === 'string' && existingMeta.name)
+                                ? existingMeta.name : 'cache quick-fix',
+                            target: (existingMeta && typeof existingMeta.target === 'string')
+                                ? existingMeta.target : '',
+                            loadedAt: Date.now()
+                        };
+                        await browserAPI.storage.local.set({ [GLOSSARY_KEY]: next, [GLOSSARY_META_KEY]: meta });
+                        invalidateGlossary();
+                        if (typeof message.cacheKey === 'string' && message.cacheKey && typeof cacheDeleteMany === 'function') {
+                            await cacheDeleteMany([message.cacheKey]);
+                        }
+                        const countAfterCache = typeof cacheCount === 'function' ? await cacheCount() : undefined;
+                        sendResponse({ ok: true, count: next.length, updated, cacheCount: countAfterCache });
+                    } catch (e) {
+                        sendResponse({ ok: false, error: e && e.message });
+                    }
+                    break;
+                }
+
                 case 'GET_GLOSSARY_INFO': {
                     const entries = await loadGlossary();
                     let meta = null;

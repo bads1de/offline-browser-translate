@@ -217,26 +217,46 @@ console.log('2. IndexedDB-backed cacheList & cacheDeleteMany:');
 }
 
 // ============================================================================
-// 3. Background & Options wiring
+// 3. Background & Options wiring (including cache -> glossary quick-fix)
 // ============================================================================
 console.log('3. Background & Options wiring:');
 {
     const bgMsg = read('background/messages.js');
     const optsHtml = read('options/options.html');
+    const optsJs = read('options/options.js');
+    const glossaryJs = read('options/glossary.js');
     const optsI18n = read('options/i18n.js');
 
-    check('background/messages.js handles CACHE_LIST and CACHE_DELETE',
-        bgMsg.includes("case 'CACHE_LIST':") && bgMsg.includes("case 'CACHE_DELETE':"));
+    check('background/messages.js handles CACHE_LIST, CACHE_DELETE, and ADD_GLOSSARY_TERM',
+        bgMsg.includes("case 'CACHE_LIST':")
+        && bgMsg.includes("case 'CACHE_DELETE':")
+        && bgMsg.includes("case 'ADD_GLOSSARY_TERM':"));
+    check('ADD_GLOSSARY_TERM deletes only targeted cacheKey rather than clearing entire cache',
+        (() => {
+            const start = bgMsg.indexOf("case 'ADD_GLOSSARY_TERM':");
+            const end = bgMsg.indexOf("case 'GET_GLOSSARY_INFO':", start);
+            const block = bgMsg.slice(start, end);
+            return block.includes('cacheDeleteMany([message.cacheKey])') && !block.includes('cacheClear(');
+        })());
     check('options.html contains cache browser elements',
         optsHtml.includes('id="toggleCacheBrowser"')
         && optsHtml.includes('id="cacheBrowser"')
         && optsHtml.includes('id="cacheSearchInput"')
         && optsHtml.includes('id="deleteShownCache"'));
-    check('options/i18n.js defines cache browser strings in both en and ja',
+    check('options.js wires inline glossary quick-fix form and registerCacheEntryToGlossary',
+        optsJs.includes('function registerCacheEntryToGlossary')
+        && optsJs.includes("type: 'ADD_GLOSSARY_TERM'")
+        && optsJs.includes('cache-glossary-form')
+        && glossaryJs.includes('function syncGlossaryEditorTerm'));
+    check('options/i18n.js defines cache browser & glossary quick-fix strings in both en and ja',
         optsI18n.includes("'cache.browseOpen': '🔍 Browse cache'")
         && optsI18n.includes("'cache.browseOpen': '🔍 キャッシュを閲覧・検索'")
         && optsI18n.includes("'cache.deleteShown': 'Delete shown'")
-        && optsI18n.includes("'cache.deleteShown': '表示中を削除'"));
+        && optsI18n.includes("'cache.deleteShown': '表示中を削除'")
+        && optsI18n.includes("'cache.addToGlossary': '+ Glossary'")
+        && optsI18n.includes("'cache.addToGlossary': '用語集へ'")
+        && optsI18n.includes("'cache.glossarySaveAndDrop': 'Save & drop cache'")
+        && optsI18n.includes("'cache.glossarySaveAndDrop': '登録してキャッシュ削除'"));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

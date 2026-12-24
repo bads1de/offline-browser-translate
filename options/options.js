@@ -682,13 +682,114 @@ function renderCacheBrowser() {
 
             main.append(meta, orig, trans);
 
+            const actions = document.createElement('div');
+            actions.className = 'cache-entry-actions';
+
+            const glossaryBtn = document.createElement('button');
+            glossaryBtn.type = 'button';
+            glossaryBtn.className = 'cache-entry-glossary';
+            glossaryBtn.textContent = t('cache.addToGlossary');
+            glossaryBtn.setAttribute('aria-expanded', 'false');
+
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
             delBtn.className = 'cache-entry-delete';
             delBtn.textContent = t('cache.entryDelete');
             delBtn.addEventListener('click', () => deleteCacheKeys([item.key], true));
 
-            row.append(main, delBtn);
+            actions.append(glossaryBtn, delBtn);
+
+            const top = document.createElement('div');
+            top.className = 'cache-entry-top';
+            top.append(main, actions);
+
+            let inlineForm = null;
+            const closeInlineForm = () => {
+                if (inlineForm) {
+                    inlineForm.remove();
+                    inlineForm = null;
+                }
+                glossaryBtn.setAttribute('aria-expanded', 'false');
+            };
+
+            glossaryBtn.addEventListener('click', () => {
+                if (inlineForm) {
+                    closeInlineForm();
+                    return;
+                }
+                const form = document.createElement('div');
+                form.className = 'cache-glossary-form';
+
+                const fields = document.createElement('div');
+                fields.className = 'cache-glossary-fields';
+
+                const srcInput = document.createElement('input');
+                srcInput.type = 'text';
+                srcInput.className = 'cache-glossary-input';
+                srcInput.value = item.sourceText || '';
+                srcInput.placeholder = t('cache.glossarySourceLabel');
+                srcInput.setAttribute('aria-label', t('cache.glossarySourceLabel'));
+
+                const tgtInput = document.createElement('input');
+                tgtInput.type = 'text';
+                tgtInput.className = 'cache-glossary-input';
+                tgtInput.value = item.translatedText || '';
+                tgtInput.placeholder = t('cache.glossaryTargetLabel');
+                tgtInput.setAttribute('aria-label', t('cache.glossaryTargetLabel'));
+
+                fields.append(srcInput, tgtInput);
+
+                const formActions = document.createElement('div');
+                formActions.className = 'cache-glossary-actions';
+
+                const saveBtn = document.createElement('button');
+                saveBtn.type = 'button';
+                saveBtn.className = 'primary-btn btn-sm';
+                saveBtn.textContent = t('cache.glossarySaveAndDrop');
+
+                const cancelBtn = document.createElement('button');
+                cancelBtn.type = 'button';
+                cancelBtn.className = 'secondary-btn btn-sm';
+                cancelBtn.textContent = t('cache.glossaryCancel');
+                cancelBtn.addEventListener('click', closeInlineForm);
+
+                const submitQuickFix = async () => {
+                    const source = srcInput.value.trim();
+                    const target = tgtInput.value.trim();
+                    if (!source) {
+                        showToast(t('cache.glossarySourceRequired'), 'error');
+                        srcInput.focus();
+                        return;
+                    }
+                    saveBtn.disabled = true;
+                    const ok = await registerCacheEntryToGlossary(item, source, target);
+                    if (!ok) saveBtn.disabled = false;
+                };
+
+                saveBtn.addEventListener('click', submitQuickFix);
+                [srcInput, tgtInput].forEach((input) => {
+                    input.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter') {
+                            e.preventDefault();
+                            submitQuickFix();
+                        } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            closeInlineForm();
+                            glossaryBtn.focus();
+                        }
+                    });
+                });
+
+                formActions.append(saveBtn, cancelBtn);
+                form.append(fields, formActions);
+                row.appendChild(form);
+                inlineForm = form;
+                glossaryBtn.setAttribute('aria-expanded', 'true');
+                tgtInput.focus();
+                tgtInput.select();
+            });
+
+            row.appendChild(top);
             elements.cacheBrowserList.appendChild(row);
         }
     }
@@ -728,6 +829,36 @@ async function loadCacheBrowserPage(offset = 0) {
         if (seq !== cacheBrowserSeq) return;
         cacheBrowserState = { query, offset: 0, total: 0, items: [] };
         renderCacheBrowser();
+    }
+}
+
+async function registerCacheEntryToGlossary(item, source, target) {
+    try {
+        const res = await browserAPI.runtime.sendMessage({
+            type: 'ADD_GLOSSARY_TERM',
+            source,
+            target,
+            cacheKey: item && item.key ? item.key : ''
+        });
+        if (!res || !res.ok) throw new Error((res && res.error) || 'Failed to save glossary term');
+        if (elements.cacheCount && typeof res.cacheCount === 'number') {
+            elements.cacheCount.textContent = res.cacheCount.toLocaleString();
+        } else {
+            await refreshCacheCount();
+        }
+        if (typeof syncGlossaryEditorTerm === 'function') {
+            syncGlossaryEditorTerm(source, target);
+        }
+        const glossaryEnabled = !!(elements.useGlossary && elements.useGlossary.checked);
+        const toastMsg = !glossaryEnabled
+            ? t('cache.glossaryAddedEnableHint')
+            : (res.updated ? t('cache.glossaryUpdated') : t('cache.glossaryAdded'));
+        showToast(toastMsg);
+        await loadCacheBrowserPage(cacheBrowserState.offset);
+        return true;
+    } catch (e) {
+        showToast(t('cache.glossaryAddFailed'), 'error');
+        return false;
     }
 }
 

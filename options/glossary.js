@@ -204,3 +204,17 @@ async function refreshGlossaryStatus() {
     glossaryTargetLangPicker.setValue(glossaryEditorTargetLang || '');
     markGlossaryClean();
 }
+
+// Keep the inline glossary editor in sync after a quick-fix registration from
+// the cache browser without discarding any unrelated unsaved glossary edits.
+function syncGlossaryEditorTerm(source, target) {
+    if (!glossaryEditorLoaded) {
+        refreshGlossaryStatus();
+        return;
+    }
+    const idx = glossaryEditorRows.findIndex(r => r.source === source);
+    if (idx !== -1) glossaryEditorRows[idx].target = target;
+    else glossaryEditorRows.push({ source, target });
+    renderGlossaryRows();
+    updateGlossaryBadge(glossaryEditorRows.length);
+}

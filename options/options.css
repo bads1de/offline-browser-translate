@@ -1482,13 +1482,26 @@ button:disabled,
 
 .cache-entry {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 10px;
+    flex-direction: column;
+    gap: 8px;
     padding: 10px 12px;
     background: var(--bg-tertiary);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
+}
+
+.cache-entry-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.cache-entry-actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
 }
 
 .cache-entry-main {
@@ -1539,6 +1552,7 @@ button:disabled,
     overflow: hidden;
 }
 
+.cache-entry-glossary,
 .cache-entry-delete {
     flex: 0 0 auto;
     padding: 4px 8px;
@@ -1551,10 +1565,43 @@ button:disabled,
     transition: var(--transition);
 }
 
+.cache-entry-glossary:hover,
+.cache-entry-glossary[aria-expanded="true"] {
+    color: var(--accent);
+    border-color: var(--accent);
+    background: rgba(212, 85, 110, 0.12);
+}
+
 .cache-entry-delete:hover {
     color: var(--danger);
     border-color: var(--danger);
     background: rgba(224, 104, 122, 0.12);
+}
+
+.cache-glossary-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+}
+
+.cache-glossary-fields {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.cache-glossary-input {
+    width: 100%;
+    padding: 6px 8px;
+    font-size: 12px;
+}
+
+.cache-glossary-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
 }
 
 .cache-browser-empty {
