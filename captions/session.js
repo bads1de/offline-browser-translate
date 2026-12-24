@@ -8,7 +8,9 @@
     'use strict';
     if (window.LctCaptionSession) return;
 
-    const PREFETCH_AHEAD_MS = 20000;
+    const DEFAULT_PREFETCH_SECONDS = 20;
+    const MIN_PREFETCH_SECONDS = 5;
+    const MAX_PREFETCH_SECONDS = 60;
     const FAILURE_BACKOFF_MS = 30000;
     const FAILURE_THRESHOLD = 3;
     const TICK_MS = 250;
@@ -41,6 +43,10 @@
     // Holds targetLanguage when SPA navigation tears down a session before the
     // next player's metadata is ready, so yt-navigate-finish can retry enable().
     let pendingNavLang = null;
+    let prefetchAheadMs = DEFAULT_PREFETCH_SECONDS * 1000;
+    let autoEnable = false;
+    let autoEnableTargetLanguage = 'en';
+    let userDisabledVideoId = null;
 
     const ja = () => (navigator.language || '').toLowerCase().startsWith('ja');
     const t = (en, jp) => (ja() ? jp : en);
@@ -353,7 +359,7 @@
     function cueInPrefetchWindow(s, cue) {
         const nowMs = s.video.currentTime * 1000;
         const rate = s.video.playbackRate > 0 ? s.video.playbackRate : 1;
-        const horizon = nowMs + PREFETCH_AHEAD_MS * rate;
+        const horizon = nowMs + prefetchAheadMs * rate;
         return cue.endMs > nowMs - 1000 && cue.startMs <= horizon;
     }
 
@@ -450,7 +456,7 @@
             }
         }
         const rate = session.video.playbackRate > 0 ? session.video.playbackRate : 1;
-        const horizon = nowMs + PREFETCH_AHEAD_MS * rate;
+        const horizon = nowMs + prefetchAheadMs * rate;
         for (const cue of session.cues) {
             if (cue.startMs > horizon) break;
             if (cue.status === 'pending' && cue.endMs > nowMs - 1000) enqueue(cue);
@@ -478,11 +484,14 @@
         hideNativeCaptions(false);
     }
 
-    function disable({ notify = true } = {}) {
+    function disable({ notify = true, userInitiated = true } = {}) {
         const wasEnabled = !!session;
         // Also cancels an enable() that is still fetching captions.
         enableSeq++;
         pendingNavLang = null;
+        if (userInitiated && isWatchPage()) {
+            userDisabledVideoId = videoId() || null;
+        }
         teardown();
         memory.clear();
         if (notify && wasEnabled) {
@@ -491,16 +500,17 @@
         return { ok: true, enabled: false };
     }
 
-    async function enable(targetLanguage) {
+    async function enable(targetLanguage, options = {}) {
+        if (!options.auto) userDisabledVideoId = null;
         loading++;
         try {
-            return await startSession(targetLanguage);
+            return await startSession(targetLanguage, options);
         } finally {
             loading--;
         }
     }
 
-    async function startSession(targetLanguage) {
+    async function startSession(targetLanguage, options = {}) {
         const token = ++enableSeq;
         const cancelled = () => ({ ok: true, cancelled: true, enabled: !!session });
         if (!isWatchPage()) {
@@ -577,7 +587,7 @@
         session.handlers = {
             tick: () => {
                 if (!session) return;
-                if (!isWatchPage()) { disable({ notify: false }); return; }
+                if (!isWatchPage()) { disable({ notify: false, userInitiated: false }); return; }
                 const id = videoId();
                 if (id && session.videoId && id !== session.videoId) return handleNavigation();
                 if (session.video && session.video.isConnected === false) {
@@ -616,7 +626,9 @@
         session.timer = setInterval(session.handlers.tick, TICK_MS);
 
         session.handlers.tick();
-        Bridge().toast(t('Caption translation enabled', '字幕翻訳をオンにしました'));
+        if (!options.silent) {
+            Bridge().toast(t('Caption translation enabled', '字幕翻訳をオンにしました'));
+        }
         return { ok: true, enabled: true, passthrough: session.passthrough, track: sourceLanguage };
     }
 
@@ -665,22 +677,63 @@
         return { ...styleState };
     }
 
+    function setPrefetchSeconds(seconds) {
+        const clamped = clampNumber(seconds, MIN_PREFETCH_SECONDS, MAX_PREFETCH_SECONDS, DEFAULT_PREFETCH_SECONDS, 0);
+        prefetchAheadMs = clamped * 1000;
+        if (session) prefetch();
+        return clamped;
+    }
+
+    function getPrefetchSeconds() {
+        return Math.round(prefetchAheadMs / 1000);
+    }
+
+    async function tryAutoEnable() {
+        if (!autoEnable || !isWatchPage() || session || loading > 0) return null;
+        const id = videoId();
+        if (userDisabledVideoId && id && id === userDisabledVideoId) return null;
+        const lang = autoEnableTargetLanguage || 'en';
+        const res = await enable(lang, { auto: true, silent: true });
+        if (res && !res.cancelled && !res.ok && res.transient) {
+            pendingNavLang = lang;
+        }
+        return res;
+    }
+
+    function setAutoEnable(enabled, targetLanguage) {
+        autoEnable = !!enabled;
+        if (targetLanguage) autoEnableTargetLanguage = targetLanguage;
+        if (autoEnable && isWatchPage() && !session && loading === 0) {
+            tryAutoEnable().catch(() => {});
+        }
+        return autoEnable;
+    }
+
     async function handleNavigation() {
         if (!isWatchPage()) {
             pendingNavLang = null;
-            if (session) return disable({ notify: false });
-            return;
-        }
-        if (!session) {
-            if (!pendingNavLang) return;
-            const retryLang = pendingNavLang;
-            const res = await enable(retryLang);
-            if (res && !res.cancelled && ((res.ok && res.enabled) || !res.transient)) {
-                pendingNavLang = null;
-            }
+            userDisabledVideoId = null;
+            if (session) return disable({ notify: false, userInitiated: false });
             return;
         }
         const id = videoId();
+        if (userDisabledVideoId && id && id !== userDisabledVideoId) {
+            userDisabledVideoId = null;
+        }
+        if (!session) {
+            if (pendingNavLang) {
+                const retryLang = pendingNavLang;
+                const res = await enable(retryLang);
+                if (res && !res.cancelled && ((res.ok && res.enabled) || !res.transient)) {
+                    pendingNavLang = null;
+                }
+                return;
+            }
+            if (autoEnable) {
+                await tryAutoEnable();
+            }
+            return;
+        }
         if (id && session.videoId && id === session.videoId) return;
         memory.clear();
         const language = session.targetLanguage;
@@ -698,6 +751,6 @@
     window.addEventListener('popstate', handleNavigation, { passive: true });
 
     window.LctCaptionSession = {
-        enable, disable, status, setMode, setStyle, getStyle, resetPosition, rebuildForLanguage, isWatchPage, debugEnabled: false
+        enable, disable, status, setMode, setStyle, getStyle, resetPosition, setPrefetchSeconds, getPrefetchSeconds, setAutoEnable, rebuildForLanguage, isWatchPage, debugEnabled: false
     };
 })();

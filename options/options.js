@@ -62,6 +62,7 @@ const elements = {
     plainTextFallback: document.getElementById('plainTextFallback'),
     showGlow: document.getElementById('showGlow'),
     pageBilingualMode: document.getElementById('pageBilingualMode'),
+    bilingualStyle: document.getElementById('bilingualStyle'),
     cacheModePickerEl: document.getElementById('cacheModePickerEl'),
     cacheModeTrigger: document.getElementById('cacheModeTrigger'),
     cacheModeTriggerLabel: document.getElementById('cacheModeTriggerLabel'),
@@ -99,6 +100,9 @@ const elements = {
     autoTranslatePages: document.getElementById('autoTranslatePages'),
     autoTranslateOptions: document.getElementById('autoTranslateOptions'),
     mailBannerEnabled: document.getElementById('mailBannerEnabled'),
+    youtubeCaptionAutoEnable: document.getElementById('youtubeCaptionAutoEnable'),
+    youtubeCaptionPrefetchSeconds: document.getElementById('youtubeCaptionPrefetchSeconds'),
+    youtubeCaptionPrefetchValue: document.getElementById('youtubeCaptionPrefetchValue'),
     composeTranslationEnabled: document.getElementById('composeTranslationEnabled'),
     composeOptions: document.getElementById('composeOptions'),
     composeSourceLanguagePickerEl: document.getElementById('composeSourceLanguagePickerEl'),
@@ -657,6 +661,7 @@ function applySettingsToUI() {
     if (elements.plainTextFallback) elements.plainTextFallback.checked = currentSettings.plainTextFallback !== false;
     elements.showGlow.checked = currentSettings.showGlow !== false;
     if (elements.pageBilingualMode) elements.pageBilingualMode.checked = currentSettings.pageTranslationMode === 'bilingual';
+    if (elements.bilingualStyle) elements.bilingualStyle.value = currentSettings.bilingualStyle || 'accent';
     uiLanguagePicker.setValue(currentSettings.uiLanguage || 'auto');
     cacheModePicker.setValue(currentSettings.cacheMode || 'off');
     elements.debugLogging.checked = !!currentSettings.debug;
@@ -677,6 +682,14 @@ function applySettingsToUI() {
     }
     if (elements.mailBannerEnabled) {
         elements.mailBannerEnabled.checked = !!currentSettings.mailBannerEnabled;
+    }
+    if (elements.youtubeCaptionAutoEnable) {
+        elements.youtubeCaptionAutoEnable.checked = !!currentSettings.youtubeCaptionAutoEnable;
+    }
+    if (elements.youtubeCaptionPrefetchSeconds) {
+        const sec = Math.max(5, Math.min(60, parseInt(currentSettings.youtubeCaptionPrefetchSeconds, 10) || 20));
+        elements.youtubeCaptionPrefetchSeconds.value = sec;
+        if (elements.youtubeCaptionPrefetchValue) elements.youtubeCaptionPrefetchValue.textContent = sec + 's';
     }
     elements.composeTranslationEnabled.checked = !!currentSettings.composeTranslationEnabled;
     composeSourceLanguagePicker.setValue(currentSettings.composeSourceLanguage || 'auto');
@@ -752,12 +765,15 @@ function collectSettings() {
         plainTextFallback: elements.plainTextFallback ? elements.plainTextFallback.checked : true,
         showGlow: elements.showGlow.checked,
         pageTranslationMode: (elements.pageBilingualMode && elements.pageBilingualMode.checked) ? 'bilingual' : 'replace',
+        bilingualStyle: elements.bilingualStyle ? (elements.bilingualStyle.value || 'accent') : 'accent',
         cacheMode: cacheModePicker.getValue() || 'off',
         debug: elements.debugLogging.checked,
         useGlossary: elements.useGlossary ? elements.useGlossary.checked : false,
         floatingButton: elements.floatingButton.checked,
         hoverTranslateEnabled: elements.hoverTranslateEnabled ? elements.hoverTranslateEnabled.checked : false,
         hoverTranslateKey: elements.hoverTranslateKey ? (elements.hoverTranslateKey.value || 'Control') : 'Control',
+        youtubeCaptionAutoEnable: elements.youtubeCaptionAutoEnable ? elements.youtubeCaptionAutoEnable.checked : false,
+        youtubeCaptionPrefetchSeconds: elements.youtubeCaptionPrefetchSeconds ? (parseInt(elements.youtubeCaptionPrefetchSeconds.value, 10) || 20) : 20,
         composeTranslationEnabled: elements.composeTranslationEnabled.checked,
         composeSourceLanguage: composeSourceLanguagePicker.getValue(),
         composeTargetLanguage: composeTargetLanguagePicker.getValue(),

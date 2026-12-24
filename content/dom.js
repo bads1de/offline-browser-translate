@@ -238,6 +238,19 @@ const BILINGUAL_BLOCK_TAGS = new Set([
 const BILINGUAL_FALLBACK_TAGS = new Set(['DIV', 'ARTICLE', 'SECTION']);
 const BILINGUAL_MAX_CHARS = 4000;
 
+const BILINGUAL_VALID_STYLES = new Set(['accent', 'subtle', 'contrast']);
+let currentBilingualStyle = 'accent';
+
+function applyBilingualStyle(style) {
+    const normalized = BILINGUAL_VALID_STYLES.has(style) ? style : 'accent';
+    currentBilingualStyle = normalized;
+    if (typeof document !== 'undefined' && document.documentElement
+        && typeof document.documentElement.setAttribute === 'function') {
+        document.documentElement.setAttribute('data-lct-bilingual-style', normalized);
+    }
+    return normalized;
+}
+
 function ensureBilingualStyle() {
     if (typeof document.getElementById !== 'function' || document.getElementById('lct-bilingual-style')) return;
     const style = document.createElement('style');
@@ -255,6 +268,23 @@ function ensureBilingualStyle() {
     font-weight: 400;
     color: inherit;
     white-space: pre-wrap;
+}
+html[data-lct-bilingual-style="subtle"] .lct-bilingual-translation {
+    background: transparent;
+    border-left: 2px solid rgba(214, 69, 96, 0.45);
+    padding: 0.15em 0.55em;
+    font-size: 0.92em;
+    opacity: 0.9;
+}
+html[data-lct-bilingual-style="contrast"] .lct-bilingual-translation {
+    margin-top: 0.45em;
+    padding: 0.4em 0.75em;
+    border-left: 4px solid #D64560;
+    background: rgba(214, 69, 96, 0.13);
+    border-radius: 0 6px 6px 0;
+    font-size: 1em;
+    line-height: 1.6;
+    font-weight: 500;
 }
 `;
     (document.head || document.documentElement).appendChild(style);
@@ -902,6 +932,9 @@ function restoreOriginalText() {
         }
     }
     isShowingTranslations = false;
+    if (typeof removeAllHoverTranslations === 'function') {
+        removeAllHoverTranslations();
+    }
     // Stop auto-translate when restoring
     stopAutoTranslate();
 }

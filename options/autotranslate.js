@@ -29,7 +29,7 @@ async function applyAllSitesFeature(settingKey, enabled) {
 
     // Only hand the permission back when nothing else is still using it.
     if (!enabled && !currentSettings.floatingButton && !currentSettings.hoverTranslateEnabled
-        && !currentSettings.autoTranslatePages
+        && !currentSettings.autoTranslatePages && !currentSettings.youtubeCaptionAutoEnable
         && !currentSettings.composeTranslationEnabled && !currentSettings.pdfAutoRedirect
         && !currentSettings.imageTranslationEnabled) {
         try {
@@ -120,6 +120,11 @@ browserAPI.storage.onChanged.addListener((changes, area) => {
         elements.pdfAutoRedirect.checked = updated.pdfAutoRedirect;
         adopted.pdfAutoRedirect = updated.pdfAutoRedirect;
     }
+    if (typeof updated.youtubeCaptionAutoEnable === 'boolean' && elements.youtubeCaptionAutoEnable) {
+        currentSettings.youtubeCaptionAutoEnable = updated.youtubeCaptionAutoEnable;
+        elements.youtubeCaptionAutoEnable.checked = updated.youtubeCaptionAutoEnable;
+        adopted.youtubeCaptionAutoEnable = updated.youtubeCaptionAutoEnable;
+    }
     const sites = updated.autoTranslateNeverSites;
     if (Array.isArray(sites)) {
         const current = currentSettings.autoTranslateNeverSites || [];
@@ -185,7 +190,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 elements.pdfAutoRedirect.checked = false;
                 updateDirtyState();
                 if (!currentSettings.floatingButton && !currentSettings.hoverTranslateEnabled
-                    && !currentSettings.autoTranslatePages
+                    && !currentSettings.autoTranslatePages && !currentSettings.youtubeCaptionAutoEnable
                     && !currentSettings.composeTranslationEnabled && !currentSettings.imageTranslationEnabled) {
                     try { await browserAPI.permissions.remove({ origins: ['<all_urls>'] }); } catch (_) {}
                 }
@@ -194,7 +199,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             if (!enabled && !currentSettings.floatingButton && !currentSettings.hoverTranslateEnabled
-                && !currentSettings.autoTranslatePages
+                && !currentSettings.autoTranslatePages && !currentSettings.youtubeCaptionAutoEnable
                 && !currentSettings.composeTranslationEnabled && !currentSettings.imageTranslationEnabled) {
                 try {
                     await browserAPI.permissions.remove({ origins: ['<all_urls>'] });
@@ -292,6 +297,22 @@ document.addEventListener('DOMContentLoaded', () => {
             showToast(enabled
                 ? t('toast.mailEnabled')
                 : t('toast.mailDisabled'));
+        });
+    }
+
+    if (elements.youtubeCaptionAutoEnable) {
+        elements.youtubeCaptionAutoEnable.addEventListener('change', async (e) => {
+            const enabled = e.target.checked;
+            const ok = await applyAllSitesFeature('youtubeCaptionAutoEnable', enabled);
+            if (!ok) {
+                elements.youtubeCaptionAutoEnable.checked = false;
+                updateDirtyState();
+                showToast(t('toast.youtubeAutoDenied'), 'error');
+                return;
+            }
+            showToast(enabled
+                ? t('toast.youtubeAutoEnabled')
+                : t('toast.youtubeAutoDisabled'));
         });
     }
 

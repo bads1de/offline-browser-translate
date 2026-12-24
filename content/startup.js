@@ -24,8 +24,15 @@ browserAPI.runtime.sendMessage({ type: 'GET_SETTINGS' }).then(r => {
         }
         applyCaptionMode(r.settings.youtubeCaptionMode);
         applyCaptionStyle(r.settings);
+        if (r.settings.youtubeCaptionPrefetchSeconds !== undefined) {
+            applyCaptionPrefetch(r.settings.youtubeCaptionPrefetchSeconds);
+        }
+        applyCaptionAutoEnable(!!r.settings.youtubeCaptionAutoEnable, currentTargetLanguage);
         if (r.settings.pageTranslationMode) {
             pageTranslationMode = r.settings.pageTranslationMode === 'bilingual' ? 'bilingual' : 'replace';
+        }
+        if (r.settings.bilingualStyle) {
+            applyBilingualStyle(r.settings.bilingualStyle);
         }
         floatingButtonEnabled = !!r.settings.floatingButton;
         hoverTranslateEnabled = !!r.settings.hoverTranslateEnabled;
@@ -46,6 +53,9 @@ browserAPI.storage.onChanged.addListener((changes, area) => {
         // A running caption session is pinned to the language it started with.
         // Rebuild it so already-translated cues are redone into the new one.
         if (captionSession()?.status()?.enabled) rebuildCaptionSessionForLanguage(newLang);
+        if (typeof newSettings?.youtubeCaptionAutoEnable === 'boolean') {
+            applyCaptionAutoEnable(newSettings.youtubeCaptionAutoEnable, newLang);
+        }
     }
     if (newSettings?.sourceLanguage) {
         currentSourceLanguage = newSettings.sourceLanguage;
@@ -69,6 +79,9 @@ browserAPI.storage.onChanged.addListener((changes, area) => {
     if (newSettings?.pageTranslationMode) {
         pageTranslationMode = newSettings.pageTranslationMode === 'bilingual' ? 'bilingual' : 'replace';
     }
+    if (newSettings?.bilingualStyle) {
+        applyBilingualStyle(newSettings.bilingualStyle);
+    }
     if (newSettings?.youtubeCaptionMode) {
         applyCaptionMode(newSettings.youtubeCaptionMode);
     }
@@ -79,6 +92,12 @@ browserAPI.storage.onChanged.addListener((changes, area) => {
         || newSettings.youtubeCaptionOffsetY !== undefined
     )) {
         applyCaptionStyle(newSettings);
+    }
+    if (newSettings && newSettings.youtubeCaptionPrefetchSeconds !== undefined) {
+        applyCaptionPrefetch(newSettings.youtubeCaptionPrefetchSeconds);
+    }
+    if (typeof newSettings?.youtubeCaptionAutoEnable === 'boolean') {
+        applyCaptionAutoEnable(newSettings.youtubeCaptionAutoEnable, currentTargetLanguage);
     }
     configureComposeTranslation(newSettings);
 });

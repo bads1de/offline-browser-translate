@@ -38,6 +38,7 @@ const DEFAULT_SETTINGS = {
     plainTextFallback: true, // After JSON retries fail, translate the failed items one-by-one as plain text
     showGlow: false, // Glow the translated text on the page; off by default
     pageTranslationMode: 'replace', // 'replace': replace original text / 'bilingual': show translation below each paragraph
+    bilingualStyle: 'accent', // 'accent' | 'subtle' | 'contrast' — visual style for bilingual and hover translations
     numCtx: 0, // Ollama context window size (0 = model default)
     // Translation cache: 'persistent' (kept across browser sessions), 'session'
     // (kept until the browser is closed, then wiped), or 'off'. Off by default.
@@ -61,6 +62,8 @@ const DEFAULT_SETTINGS = {
     // while this is off.
     mailBannerEnabled: false,
     youtubeCaptionMode: 'replace', // 'replace': translated line only / 'bilingual': original + translation
+    youtubeCaptionAutoEnable: false, // Auto-enable YouTube caption translation on watch/Shorts pages (requires <all_urls> permission)
+    youtubeCaptionPrefetchSeconds: 20, // 5-60 seconds ahead to prefetch caption translations
     youtubeCaptionFontScale: 100, // 60-180 (%)
     youtubeCaptionBgOpacity: 72, // 0-100 (%)
     youtubeCaptionOffsetX: 0, // -45 to 45 (% of player width)

@@ -54,6 +54,20 @@ function resetCaptionPosition() {
     return { offsetX: 0, offsetY: 0 };
 }
 
+function applyCaptionPrefetch(seconds) {
+    if (window.LctCaptionSession && typeof window.LctCaptionSession.setPrefetchSeconds === 'function') {
+        return window.LctCaptionSession.setPrefetchSeconds(seconds);
+    }
+    return seconds;
+}
+
+function applyCaptionAutoEnable(enabled, targetLanguage) {
+    if (window.LctCaptionSession && typeof window.LctCaptionSession.setAutoEnable === 'function') {
+        return window.LctCaptionSession.setAutoEnable(!!enabled, targetLanguage);
+    }
+    return !!enabled;
+}
+
 function rebuildCaptionSessionForLanguage(language) {
     if (window.LctCaptionSession) window.LctCaptionSession.rebuildForLanguage(language);
 }

@@ -28,6 +28,31 @@ let lastHoverY = 0;
 let hasHoverPoint = false;
 let hoverKeyDownAt = 0;
 let hoverKeyDirty = false;
+let hoverRequestSeq = 0;
+const hoverInflight = new Map(); // box -> { requestId, box, block }
+
+function nextHoverRequestId() {
+    hoverRequestSeq++;
+    return `hover-${Date.now().toString(36)}-${hoverRequestSeq}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function cancelHoverBox(box) {
+    const entry = hoverInflight.get(box);
+    if (!entry) return false;
+    hoverInflight.delete(box);
+    if (entry.block && entry.block.dataset) delete entry.block.dataset.lctHoverBusy;
+    if (entry.box && typeof entry.box.remove === 'function') entry.box.remove();
+    if (window.LctTranslateClient && typeof window.LctTranslateClient.cancel === 'function') {
+        try {
+            const maybe = window.LctTranslateClient.cancel(
+                (message) => browserAPI.runtime.sendMessage(message),
+                entry.requestId
+            );
+            if (maybe && typeof maybe.catch === 'function') maybe.catch(() => {});
+        } catch (e) { /* best-effort cancel */ }
+    }
+    return true;
+}
 
 function ensureHoverStyle() {
     if (document.getElementById('lct-hover-style')) return;
@@ -49,6 +74,23 @@ function ensureHoverStyle() {
 }
 .lct-hover-translation.lct-hover-loading {
     opacity: 0.6;
+}
+html[data-lct-bilingual-style="subtle"] .lct-hover-translation {
+    background: transparent;
+    border-left: 2px solid rgba(214, 69, 96, 0.45);
+    padding: 0.15em 0.55em;
+    font-size: 0.92em;
+    opacity: 0.9;
+}
+html[data-lct-bilingual-style="contrast"] .lct-hover-translation {
+    margin-top: 0.45em;
+    padding: 0.4em 0.75em;
+    border-left: 4px solid #D64560;
+    background: rgba(214, 69, 96, 0.13);
+    border-radius: 0 6px 6px 0;
+    font-size: 1em;
+    line-height: 1.6;
+    font-weight: 500;
 }
 `;
     (document.head || document.documentElement).appendChild(style);
@@ -140,9 +182,15 @@ function findExistingHoverNode(block) {
 }
 
 function removeAllHoverTranslations() {
+    let count = 0;
+    for (const box of Array.from(hoverInflight.keys())) {
+        if (cancelHoverBox(box)) count++;
+    }
     for (const node of document.querySelectorAll('.lct-hover-translation')) {
         node.remove();
+        count++;
     }
+    return count;
 }
 
 async function triggerHoverTranslateAt(x, y) {
@@ -150,11 +198,12 @@ async function triggerHoverTranslateAt(x, y) {
     const hit = document.elementFromPoint(x, y);
     if (!hit) return { ok: false, reason: 'no-element' };
 
-    // Tapping on an already-inserted hover translation toggles it off.
+    // Tapping on an already-inserted hover translation toggles it off (and cancels if in flight).
     const existingSelf = hit.closest ? hit.closest('.lct-hover-translation') : null;
     if (existingSelf) {
-        existingSelf.remove();
-        return { ok: true, toggledOff: true };
+        const cancelled = cancelHoverBox(existingSelf);
+        if (!cancelled) existingSelf.remove();
+        return cancelled ? { ok: true, toggledOff: true, cancelled: true } : { ok: true, toggledOff: true };
     }
 
     const block = findHoverBlock(hit);
@@ -162,8 +211,9 @@ async function triggerHoverTranslateAt(x, y) {
 
     const existing = findExistingHoverNode(block);
     if (existing) {
-        existing.remove();
-        return { ok: true, toggledOff: true };
+        const cancelled = cancelHoverBox(existing);
+        if (!cancelled) existing.remove();
+        return cancelled ? { ok: true, toggledOff: true, cancelled: true } : { ok: true, toggledOff: true };
     }
 
     if (block.dataset && block.dataset.lctHoverBusy === '1') {
@@ -181,6 +231,9 @@ async function triggerHoverTranslateAt(x, y) {
     block.appendChild(box);
     if (block.dataset) block.dataset.lctHoverBusy = '1';
 
+    const requestId = nextHoverRequestId();
+    hoverInflight.set(box, { requestId, box, block });
+
     const srcLang = (typeof currentSourceLanguage === 'string' && currentSourceLanguage && currentSourceLanguage !== 'auto')
         ? currentSourceLanguage
         : getPageLanguage();
@@ -189,8 +242,12 @@ async function triggerHoverTranslateAt(x, y) {
         const res = await window.LctTranslateClient.translate(
             (message) => browserAPI.runtime.sendMessage(message),
             [{ id: 1, text, priority: 10 }],
-            { targetLanguage: currentTargetLanguage, sourceLanguage: srcLang }
+            { targetLanguage: currentTargetLanguage, sourceLanguage: srcLang, requestId }
         );
+        const current = hoverInflight.get(box);
+        if (!current || current.requestId !== requestId) {
+            return { ok: false, cancelled: true };
+        }
         const ok = window.LctTranslateClient.firstTranslation(res, 1, 'Translation failed');
         const translated = String(ok.text || '').trim();
         if (!translated) throw new Error('Empty translation');
@@ -200,6 +257,14 @@ async function triggerHoverTranslateAt(x, y) {
         }
         return { ok: true, text: translated };
     } catch (e) {
+        const current = hoverInflight.get(box);
+        const isCancelled = !current || current.requestId !== requestId
+            || (e && (e.name === 'AbortError' || /aborted/i.test(String(e.message || ''))));
+        if (isCancelled) {
+            debugLog('[Hover] Translation cancelled');
+            if (box.remove) box.remove();
+            return { ok: false, cancelled: true };
+        }
         debugLog('[Hover] Translation failed:', e && e.message);
         if (box.remove) box.remove();
         if (typeof showToast === 'function') {
@@ -207,7 +272,11 @@ async function triggerHoverTranslateAt(x, y) {
         }
         return { ok: false, error: (e && e.message) || String(e) };
     } finally {
-        if (block.dataset) delete block.dataset.lctHoverBusy;
+        const current = hoverInflight.get(box);
+        if (current && current.requestId === requestId) {
+            hoverInflight.delete(box);
+            if (block.dataset) delete block.dataset.lctHoverBusy;
+        }
     }
 }
 
@@ -226,6 +295,13 @@ document.addEventListener('mousemove', (e) => {
 }, { passive: true });
 
 document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey
+        && !isEditableElement(document.activeElement)) {
+        if (hoverInflight.size > 0 || (typeof document.querySelector === 'function' && document.querySelector('.lct-hover-translation'))) {
+            removeAllHoverTranslations();
+        }
+        return;
+    }
     if (!hoverTranslateEnabled) return;
     const key = hoverTranslateKey || 'Control';
     if (e.key === key) {

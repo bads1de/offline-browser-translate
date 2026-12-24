@@ -21,6 +21,15 @@ function setupEventListeners() {
         });
     }
 
+    // YouTube caption prefetch window slider
+    if (elements.youtubeCaptionPrefetchSeconds) {
+        elements.youtubeCaptionPrefetchSeconds.addEventListener('input', (e) => {
+            if (elements.youtubeCaptionPrefetchValue) {
+                elements.youtubeCaptionPrefetchValue.textContent = e.target.value + 's';
+            }
+        });
+    }
+
     // Unsaved-changes indicator: every form edit refreshes it; picker callbacks
     // also call updateDirtyState() directly since they emit no DOM event.
     document.addEventListener('input', updateDirtyState);
@@ -105,7 +114,7 @@ function setupEventListeners() {
             await browserAPI.runtime.sendMessage({ type: 'SYNC_CONTENT_SCRIPT' });
             await browserAPI.runtime.sendMessage({ type: 'SYNC_PDF_REDIRECT' });
             if (!currentSettings.floatingButton && !currentSettings.hoverTranslateEnabled
-                && !currentSettings.autoTranslatePages
+                && !currentSettings.autoTranslatePages && !currentSettings.youtubeCaptionAutoEnable
                 && !currentSettings.composeTranslationEnabled && !currentSettings.pdfAutoRedirect
                 && !currentSettings.imageTranslationEnabled) {
                 try {

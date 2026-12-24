@@ -58,6 +58,7 @@ function needsContentScript(settings) {
         || settings.hoverTranslateEnabled
         || settings.autoTranslatePages
         || settings.composeTranslationEnabled
+        || settings.youtubeCaptionAutoEnable
     ));
 }
 

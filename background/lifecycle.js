@@ -138,6 +138,7 @@ if (browserAPI.permissions && browserAPI.permissions.onRemoved
                 const patch = {};
                 if (settings.pdfAutoRedirect) patch.pdfAutoRedirect = false;
                 if (settings.imageTranslationEnabled) patch.imageTranslationEnabled = false;
+                if (settings.youtubeCaptionAutoEnable) patch.youtubeCaptionAutoEnable = false;
                 if (Object.keys(patch).length && typeof saveSettings === 'function') {
                     await saveSettings(patch);
                 }

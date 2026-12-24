@@ -240,6 +240,14 @@
                                         <span class="slider"></span>
                                     </label>
                                 </div>
+                                <div class="form-group" style="margin-top: 12px;">
+                                    <label for="bilingualStyle" data-i18n="output.bilingualStyleLabel">Bilingual / hover style</label>
+                                    <select id="bilingualStyle">
+                                        <option value="accent" data-i18n="output.bilingualStyleAccent">Default (accent bar &amp; soft tint)</option>
+                                        <option value="subtle" data-i18n="output.bilingualStyleSubtle">Subtle (light border, no background)</option>
+                                        <option value="contrast" data-i18n="output.bilingualStyleContrast">High contrast (larger &amp; emphasized)</option>
+                                    </select>
+                                </div>
                             </div>
 
                             <div class="toggle-card">
@@ -336,6 +344,28 @@
                                             aria-labelledby="mailBannerEnabledTitle" aria-describedby="mailBannerEnabledDesc">
                                         <span class="slider"></span>
                                     </label>
+                                </div>
+                            </div>
+
+                            <div class="toggle-card">
+                                <div class="toggle-card-header">
+                                    <div>
+                                        <div class="toggle-card-title" id="youtubeCaptionAutoTitle" data-i18n="autoTranslate.youtubeAutoTitle">Auto-enable YouTube captions</div>
+                                        <div class="toggle-card-desc" id="youtubeCaptionAutoDesc" data-i18n="autoTranslate.youtubeAutoDesc">Automatically turn on caption translation when opening a YouTube video or Short. Enabling this will ask for permission to run on all websites.</div>
+                                    </div>
+                                    <label class="switch">
+                                        <input type="checkbox" id="youtubeCaptionAutoEnable"
+                                            aria-labelledby="youtubeCaptionAutoTitle" aria-describedby="youtubeCaptionAutoDesc">
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                                <div class="form-group" style="margin-top: 12px;">
+                                    <label for="youtubeCaptionPrefetchSeconds">
+                                        <span data-i18n="autoTranslate.youtubePrefetchLabel">Caption prefetch window</span>:
+                                        <span id="youtubeCaptionPrefetchValue">20s</span>
+                                    </label>
+                                    <input type="range" id="youtubeCaptionPrefetchSeconds" min="5" max="60" step="5" value="20">
+                                    <p class="hint" data-i18n="autoTranslate.youtubePrefetchHint">How many seconds ahead of playback to translate YouTube captions. Increase this if slower models fall behind.</p>
                                 </div>
                             </div>
                         </div>
