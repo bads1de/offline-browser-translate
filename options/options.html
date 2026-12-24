@@ -781,9 +781,31 @@
 
                             <div class="form-group cache-actions">
                                 <label data-i18n="cache.managementLabel">Cache management</label>
-                                <button id="clearCache" class="secondary-btn"><span data-i18n="cache.clearPrefix">🗑️ Clear
-                                        cache (</span><span id="cacheCount">…</span><span
-                                        data-i18n="cache.clearSuffix"> entries)</span></button>
+                                <div class="cache-actions-row">
+                                    <button type="button" id="toggleCacheBrowser" class="secondary-btn" aria-expanded="false" aria-controls="cacheBrowser" data-i18n="cache.browseOpen">🔍 Browse cache</button>
+                                    <button type="button" id="clearCache" class="secondary-btn"><span data-i18n="cache.clearPrefix">🗑️ Clear
+                                            cache (</span><span id="cacheCount">…</span><span
+                                            data-i18n="cache.clearSuffix"> entries)</span></button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="cacheBrowser" class="cache-browser" hidden>
+                            <div class="cache-browser-toolbar">
+                                <input type="search" id="cacheSearchInput" class="cache-search-input"
+                                    placeholder="Search source text, translation, model, or language…"
+                                    aria-label="Search source text, translation, model, or language…"
+                                    data-i18n-placeholder="cache.searchPlaceholder"
+                                    data-i18n-aria-label="cache.searchPlaceholder">
+                                <button type="button" id="refreshCacheList" class="secondary-btn" data-i18n="cache.refresh">↻ Refresh</button>
+                                <button type="button" id="deleteShownCache" class="danger-btn" disabled data-i18n="cache.deleteShown">Delete shown</button>
+                            </div>
+                            <div id="cacheBrowserMeta" class="cache-browser-meta"></div>
+                            <div id="cacheBrowserList" class="cache-browser-list" role="list"></div>
+                            <div id="cacheBrowserPager" class="cache-browser-pager" hidden>
+                                <button type="button" id="cachePrevPage" class="secondary-btn" data-i18n="cache.prevPage">← Prev</button>
+                                <span id="cachePageInfo" class="cache-page-info"></span>
+                                <button type="button" id="cacheNextPage" class="secondary-btn" data-i18n="cache.nextPage">Next →</button>
                             </div>
                         </div>
                     </div>

@@ -119,8 +119,8 @@ const KNOWN_CROSS_FILE_GLOBALS = new Set([
     'LctBgSettings', 'LctBgGlossary', 'LctBgContentInjection', 'LctBgCaptions',
     'LctBgPdfBridge', 'LctBgPdfRedirect', 'LctBgMessages', 'LctPdfStore',
     'LctPdfParagraphs', 'LctSettingsDefaults',
-    'cacheGet', 'cacheSet', 'cacheDelete', 'cacheClear', 'cacheGetMany',
-    'cacheKey', 'getLanguageName', 'getLanguageCode', 'resolveRequestFormat',
+    'cacheGet', 'cacheSet', 'cacheDelete', 'cacheDeleteMany', 'cacheClear', 'cacheGetMany',
+    'cacheList', 'cacheKey', 'parseCacheKey', 'getLanguageName', 'getLanguageCode', 'resolveRequestFormat',
     'SUPPORTED_LANGUAGES', 'LANGUAGE_NAMES', 'MODEL_FORMAT_RULES',
     // extension-page globals from i18n.js / components/toast.js / components/picker.js; browserAPI
     // is declared at the top of options.js / popup.js / translator.js /
@@ -156,6 +156,7 @@ const GROUP_GLOBALS = new Map([
         'promptDrafts', 'activePromptFormat', 'glossaryEditorRows',
         'glossaryEditorLoaded', 'glossaryTargetLangPicker',
         'glossaryEditorTargetLang', 'GLOSSARY_RENDER_MAX',
+        'CACHE_BROWSER_PAGE_SIZE', 'cacheBrowserState',
         'els', 'elements', 'state', 'uiLanguage'
     ])],
     ['popup/', new Set([

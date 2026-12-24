@@ -281,6 +281,29 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     }
                     break;
 
+                case 'CACHE_LIST':
+                    try {
+                        const result = await cacheList({
+                            query: message.query,
+                            limit: message.limit,
+                            offset: message.offset
+                        });
+                        sendResponse({ ok: true, ...result });
+                    } catch (e) {
+                        sendResponse({ ok: false, items: [], total: 0, hasMore: false, error: e && e.message });
+                    }
+                    break;
+
+                case 'CACHE_DELETE':
+                    try {
+                        const keys = Array.isArray(message.keys) ? message.keys : [];
+                        const res = await cacheDeleteMany(keys);
+                        sendResponse({ ok: true, deleted: res.deleted, count: await cacheCount() });
+                    } catch (e) {
+                        sendResponse({ ok: false, deleted: 0, error: e && e.message });
+                    }
+                    break;
+
                 case 'SAVE_GLOSSARY': {
                     // entries: Array<[source, target]> already parsed by the options page.
                     const entries = Array.isArray(message.entries) ? message.entries : [];

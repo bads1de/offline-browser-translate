@@ -63,8 +63,8 @@ check('confirm dialog has cancel and confirm buttons',
     html.includes('id="confirmDialogCancel"') && html.includes('id="confirmDialogConfirm"'));
 check('options.js defines the confirmAction dialog helper',
     optionsJs.includes('function confirmAction') && optionsJs.includes('function initConfirmDialog'));
-check('reset, clear cache, and clear glossary all ask through confirmAction',
-    (eventsJs.match(/await confirmAction\(/g) || []).length === 3);
+check('reset, clear cache, delete shown cache, and clear glossary all ask through confirmAction',
+    (eventsJs.match(/await confirmAction\(/g) || []).length === 4);
 check('no native confirm() calls remain in options scripts',
     !/\bconfirm\(/.test(eventsJs.replace(/confirmAction\(/g, '')));
 

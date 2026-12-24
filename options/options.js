@@ -71,6 +71,17 @@ const elements = {
     cacheBackendWarning: document.getElementById('cacheBackendWarning'),
     clearCache: document.getElementById('clearCache'),
     cacheCount: document.getElementById('cacheCount'),
+    toggleCacheBrowser: document.getElementById('toggleCacheBrowser'),
+    cacheBrowser: document.getElementById('cacheBrowser'),
+    cacheSearchInput: document.getElementById('cacheSearchInput'),
+    refreshCacheList: document.getElementById('refreshCacheList'),
+    deleteShownCache: document.getElementById('deleteShownCache'),
+    cacheBrowserMeta: document.getElementById('cacheBrowserMeta'),
+    cacheBrowserList: document.getElementById('cacheBrowserList'),
+    cacheBrowserPager: document.getElementById('cacheBrowserPager'),
+    cachePrevPage: document.getElementById('cachePrevPage'),
+    cachePageInfo: document.getElementById('cachePageInfo'),
+    cacheNextPage: document.getElementById('cacheNextPage'),
     debugLogging: document.getElementById('debugLogging'),
     useGlossary: document.getElementById('useGlossary'),
     glossarySettings: document.getElementById('glossarySettings'),
@@ -467,6 +478,11 @@ function refreshI18nDynamic() {
     renderGlossaryRows();
     updateGlossaryBadge(glossaryEditorRows.length);
     renderAutoTranslateLists();
+    if (elements.toggleCacheBrowser && elements.cacheBrowser) {
+        const isOpen = !elements.cacheBrowser.hidden;
+        elements.toggleCacheBrowser.textContent = isOpen ? t('cache.browseClose') : t('cache.browseOpen');
+        if (isOpen) renderCacheBrowser();
+    }
 }
 
 // Preview the newly chosen UI language immediately without auto-saving
@@ -581,6 +597,156 @@ async function refreshCacheCount() {
         elements.cacheCount.textContent = (res && typeof res.count === 'number') ? res.count.toLocaleString() : '0';
     } catch (e) {
         elements.cacheCount.textContent = '0';
+    }
+}
+
+const CACHE_BROWSER_PAGE_SIZE = 50;
+let cacheBrowserState = { query: '', offset: 0, total: 0, items: [] };
+let cacheBrowserSeq = 0;
+
+function formatCacheTimestamp(ts) {
+    if (!ts) return '';
+    try {
+        return new Date(ts).toLocaleString(undefined, {
+            month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+        });
+    } catch (e) {
+        return '';
+    }
+}
+
+function renderCacheBrowser() {
+    if (!elements.cacheBrowserList) return;
+    const { items, total, offset, query } = cacheBrowserState;
+    elements.cacheBrowserList.replaceChildren();
+
+    if (elements.deleteShownCache) {
+        elements.deleteShownCache.disabled = items.length === 0;
+    }
+
+    if (elements.cacheBrowserMeta) {
+        if (total === 0) {
+            elements.cacheBrowserMeta.textContent = '';
+        } else {
+            const start = offset + 1;
+            const end = Math.min(total, offset + items.length);
+            elements.cacheBrowserMeta.textContent = t('cache.showingRange')
+                .replace('{start}', start.toLocaleString())
+                .replace('{end}', end.toLocaleString())
+                .replace('{total}', total.toLocaleString());
+        }
+    }
+
+    if (items.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'cache-browser-empty';
+        empty.textContent = query ? t('cache.noMatches') : t('cache.empty');
+        elements.cacheBrowserList.appendChild(empty);
+    } else {
+        for (const item of items) {
+            const row = document.createElement('div');
+            row.className = 'cache-entry';
+            row.setAttribute('role', 'listitem');
+
+            const main = document.createElement('div');
+            main.className = 'cache-entry-main';
+
+            const meta = document.createElement('div');
+            meta.className = 'cache-entry-meta';
+            const langBadge = document.createElement('span');
+            langBadge.className = 'cache-badge';
+            langBadge.textContent = `${item.source || 'auto'} → ${item.target || '?'}`;
+            meta.appendChild(langBadge);
+            if (item.model) {
+                const modelBadge = document.createElement('span');
+                modelBadge.className = 'cache-badge';
+                modelBadge.textContent = item.model;
+                meta.appendChild(modelBadge);
+            }
+            const tsText = formatCacheTimestamp(item.ts);
+            if (tsText) {
+                const tsEl = document.createElement('span');
+                tsEl.textContent = tsText;
+                meta.appendChild(tsEl);
+            }
+
+            const orig = document.createElement('div');
+            orig.className = 'cache-entry-orig';
+            orig.textContent = item.sourceText;
+            orig.title = item.sourceText;
+
+            const trans = document.createElement('div');
+            trans.className = 'cache-entry-trans';
+            trans.textContent = item.translatedText;
+            trans.title = item.translatedText;
+
+            main.append(meta, orig, trans);
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'cache-entry-delete';
+            delBtn.textContent = t('cache.entryDelete');
+            delBtn.addEventListener('click', () => deleteCacheKeys([item.key], true));
+
+            row.append(main, delBtn);
+            elements.cacheBrowserList.appendChild(row);
+        }
+    }
+
+    if (elements.cacheBrowserPager) {
+        const totalPages = Math.max(1, Math.ceil(total / CACHE_BROWSER_PAGE_SIZE));
+        const currentPage = Math.floor(offset / CACHE_BROWSER_PAGE_SIZE) + 1;
+        elements.cacheBrowserPager.hidden = total <= CACHE_BROWSER_PAGE_SIZE;
+        if (elements.cachePrevPage) elements.cachePrevPage.disabled = offset <= 0;
+        if (elements.cacheNextPage) elements.cacheNextPage.disabled = offset + items.length >= total;
+        if (elements.cachePageInfo) elements.cachePageInfo.textContent = `${currentPage} / ${totalPages}`;
+    }
+}
+
+async function loadCacheBrowserPage(offset = 0) {
+    if (!elements.cacheBrowser || elements.cacheBrowser.hidden) return;
+    const seq = ++cacheBrowserSeq;
+    const query = elements.cacheSearchInput ? elements.cacheSearchInput.value.trim() : '';
+    if (elements.cacheBrowserMeta) elements.cacheBrowserMeta.textContent = t('cache.loading');
+    try {
+        const res = await browserAPI.runtime.sendMessage({
+            type: 'CACHE_LIST',
+            query,
+            limit: CACHE_BROWSER_PAGE_SIZE,
+            offset: Math.max(0, offset)
+        });
+        if (seq !== cacheBrowserSeq) return;
+        const items = Array.isArray(res && res.items) ? res.items : [];
+        const total = (res && typeof res.total === 'number') ? res.total : items.length;
+        if (items.length === 0 && offset > 0 && total > 0) {
+            const lastOffset = Math.floor((total - 1) / CACHE_BROWSER_PAGE_SIZE) * CACHE_BROWSER_PAGE_SIZE;
+            return loadCacheBrowserPage(Math.max(0, lastOffset));
+        }
+        cacheBrowserState = { query, offset: Math.max(0, offset), total, items };
+        renderCacheBrowser();
+    } catch (e) {
+        if (seq !== cacheBrowserSeq) return;
+        cacheBrowserState = { query, offset: 0, total: 0, items: [] };
+        renderCacheBrowser();
+    }
+}
+
+async function deleteCacheKeys(keys, single = false) {
+    if (!Array.isArray(keys) || keys.length === 0) return;
+    try {
+        const res = await browserAPI.runtime.sendMessage({ type: 'CACHE_DELETE', keys });
+        if (!res || !res.ok) throw new Error((res && res.error) || 'Delete failed');
+        if (elements.cacheCount && typeof res.count === 'number') {
+            elements.cacheCount.textContent = res.count.toLocaleString();
+        } else {
+            await refreshCacheCount();
+        }
+        showToast(single
+            ? t('cache.deletedOne')
+            : t('cache.deletedMany').replace('{count}', String(res.deleted || keys.length)));
+        await loadCacheBrowserPage(cacheBrowserState.offset);
+    } catch (e) {
+        showToast(t('cache.deleteFailed'), 'error');
     }
 }
 

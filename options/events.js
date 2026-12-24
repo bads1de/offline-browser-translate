@@ -152,10 +152,60 @@ function setupEventListeners() {
             try {
                 await browserAPI.runtime.sendMessage({ type: 'CLEAR_CACHE' });
                 await refreshCacheCount();
+                if (elements.cacheBrowser && !elements.cacheBrowser.hidden) {
+                    await loadCacheBrowserPage(0);
+                }
                 showToast(t('cache.cleared'));
             } catch (e) {
                 showToast(t('cache.clearFailed'), 'error');
             }
+        });
+    }
+
+    // Browse, search, and partially delete cached translations
+    if (elements.toggleCacheBrowser && elements.cacheBrowser) {
+        elements.toggleCacheBrowser.addEventListener('click', () => {
+            const opening = elements.cacheBrowser.hidden;
+            elements.cacheBrowser.hidden = !opening;
+            elements.toggleCacheBrowser.setAttribute('aria-expanded', opening ? 'true' : 'false');
+            elements.toggleCacheBrowser.textContent = opening ? t('cache.browseClose') : t('cache.browseOpen');
+            if (opening) loadCacheBrowserPage(0);
+        });
+    }
+    if (elements.cacheSearchInput) {
+        let cacheSearchTimer = null;
+        elements.cacheSearchInput.addEventListener('input', () => {
+            if (cacheSearchTimer) clearTimeout(cacheSearchTimer);
+            cacheSearchTimer = setTimeout(() => loadCacheBrowserPage(0), 180);
+        });
+    }
+    if (elements.refreshCacheList) {
+        elements.refreshCacheList.addEventListener('click', () => {
+            refreshCacheCount();
+            loadCacheBrowserPage(cacheBrowserState.offset);
+        });
+    }
+    if (elements.deleteShownCache) {
+        elements.deleteShownCache.addEventListener('click', async () => {
+            const keys = (cacheBrowserState.items || []).map(item => item.key).filter(Boolean);
+            if (keys.length === 0) return;
+            const confirmed = await confirmAction({
+                title: t('confirm.deleteShownCacheTitle'),
+                message: t('confirm.deleteShownCacheMessage').replace('{count}', String(keys.length)),
+                confirmLabel: t('confirm.deleteShownCacheConfirm'),
+            });
+            if (!confirmed) return;
+            await deleteCacheKeys(keys, false);
+        });
+    }
+    if (elements.cachePrevPage) {
+        elements.cachePrevPage.addEventListener('click', () => {
+            loadCacheBrowserPage(Math.max(0, cacheBrowserState.offset - CACHE_BROWSER_PAGE_SIZE));
+        });
+    }
+    if (elements.cacheNextPage) {
+        elements.cacheNextPage.addEventListener('click', () => {
+            loadCacheBrowserPage(cacheBrowserState.offset + CACHE_BROWSER_PAGE_SIZE);
         });
     }
 
