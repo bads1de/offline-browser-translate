@@ -17,9 +17,9 @@ A privacy-focused browser extension that translates web pages using local LLMs �
 - ⚡ **Translation Cache** - Optional: translate identical text once and reuse it (great for forums). Off by default; stored locally with a session-only or persistent mode
 - 📖 **Glossary** - Force consistent translations for proper nouns and UI labels via a user-supplied dictionary
 - 🚀 **Auto-Translate** - Optional: translate foreign-language pages the moment they load, with per-language and per-site exclusions
-- 🖼️ **Image Translation (right-click)** - Right-click an image to OCR it and overlay the translation on the page
-- 🖱️ **Hover Paragraph Translation** - Optional: hover over any paragraph and tap `Ctrl` (configurable to `Alt` / `Shift`) to toggle a bilingual translation below it
-- 📄 **Bilingual Page Translation** - Optional: enable **Bilingual page translation** in Settings → Web Translation to display translations beneath each original paragraph, heading, or list item instead of replacing text in place
+- 🖼️ **Image Translation (right-click)** - Right-click an image to OCR it and overlay the translation on the page (with original toggle, bilingual panel switch, copy, `object-fit` alignment, and session OCR cache)
+- 🖱️ **Hover Paragraph Translation** - Optional: hover over any paragraph and tap `Ctrl` (configurable to `Alt` / `Shift`) to toggle a bilingual translation below it, re-tap while loading to cancel, or press `Esc` / Restore Original to clear all
+- 📄 **Bilingual Page Translation** - Optional: enable **Bilingual page translation** in Settings → Web Translation to display translations beneath each original paragraph, heading, or list item instead of replacing text in place, with selectable display styles (Default / Subtle / High contrast)
 
 ## Requirements
 
@@ -282,8 +282,9 @@ for test in tests/compose-*.mjs; do node "$test" || exit 1; done
 Watch YouTube videos in your language. Caption text is sent only to your local LLM — nowhere else.
 
 - **Scope**: `watch` pages and Shorts (`/shorts/<id>`). Live streams and other sites are not supported
-- **Usage**: Open the popup on the video page and toggle "Translate YouTube captions"
-- **Display**: The popup's "Show original + translation (bilingual)" checkbox switches between translated-only and original+translation
+- **Usage**: Open the popup on the video page and toggle "Translate YouTube captions" (or turn on **Auto-enable YouTube captions** in Settings → Web Translation)
+- **Display & Customization**: Switch between translated-only and bilingual in the popup, adjust font size and background opacity, and drag captions directly on the player (double-click or use Reset position to restore)
+- **Prefetch window**: Tune **Caption prefetch window** (5–60 seconds, default 20s) in Settings → Web Translation if slower local models fall behind
 - **How it works**: The caption track the player already uses (`/api/timedtext`) is fetched as `json3`, merged into sentence-length cues, translated through the existing pipeline, and painted on a shadow-root overlay on the player. Native captions are visually hidden but kept in the DOM
 - **Note**: The first cues take a few seconds (caption fetch + translation). Only videos that have captions are supported
 - **Follow-ups**: playback-rate changes widen the prefetch window immediately, seeks/back-forward rebuild the session, and an in-flight translation is cancelled when its cue is no longer near the playhead
@@ -308,9 +309,9 @@ See [docs/pdf-translation-requirements.md](docs/pdf-translation-requirements.md)
 Right-click an image on a page (diagrams, screenshots, slides, etc.) and translate it in place. The image is sent only to your local LLM server — nowhere else.
 
 - **Usage**: enable **Translate images from the right-click menu** in Options → PDF and pick an OCR model. Right-click an image and choose **Translate this image**. Enabling the feature asks for permission on all websites
-- **Display**: with a positioned OCR profile (`paddle-spotting`, `dots-json`, etc.) the translation is overlaid on the image. Without positions, or when the image element cannot be located, a bilingual panel with the OCR text and translation appears next to the image
+- **Display**: with a positioned OCR profile (`paddle-spotting`, `dots-json`, etc.) the translation is overlaid on the image with `object-fit` / `object-position` alignment and a top-right toolbar (**Orig** toggle, **List** bilingual panel switch, **Copy**, and close). Without positions, or when the image element cannot be located, a bilingual panel with copy support appears next to the image
 - **How it works**: the image is downscaled to the max-edge limit, OCR'd by the vision model on your local server, and translated through the existing TRANSLATE pipeline. It shares the scanned-PDF OCR settings (model, profile, max edge)
-- **Note**: OCR results are not cached (translated text follows the existing translation-cache setting). CSS background images fall back to the bilingual panel
+- **Note**: OCR results are kept in an in-memory per-page LRU cache (up to 24 images, never written to disk) so re-opening the same image skips OCR; translated text follows the existing translation-cache setting. CSS background images fall back to the bilingual panel
 
 See [docs/image-translation-requirements.md](docs/image-translation-requirements.md) for the full spec.
 
