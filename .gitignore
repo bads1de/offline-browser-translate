@@ -1,2 +1,6 @@
 # Build artifacts (extension packages uploaded to Firefox)
 *.zip
+
+# Python bytecode cache (E2E test helpers)
+__pycache__/
+*.py[cod]
