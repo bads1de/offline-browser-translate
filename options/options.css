@@ -415,7 +415,7 @@ input[type="range"] {
     width: 100%;
     height: 5px;
     border-radius: 3px;
-    background: var(--bg-secondary);
+    background: var(--bg3);
     appearance: none;
     cursor: pointer;
     border: none;
@@ -731,6 +731,84 @@ input[type="range"]::-webkit-slider-thumb:hover {
     font-size: 11.5px;
     color: var(--text-secondary);
     line-height: 1.4;
+}
+
+.toggle-card--wide {
+    grid-column: 1 / -1;
+}
+
+.toggle-card-inline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.toggle-card-inline label {
+    margin-bottom: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.toggle-card-inline select {
+    width: auto;
+    min-width: 240px;
+}
+
+.toggle-card-details {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+
+.toggle-card-details-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    list-style: none;
+    user-select: none;
+}
+
+.toggle-card-details-summary::-webkit-details-marker {
+    display: none;
+}
+
+.toggle-card-details-summary::before {
+    content: '▸';
+    margin-right: 6px;
+    font-size: 10px;
+    color: var(--text-muted);
+    transition: transform 0.15s ease;
+}
+
+.toggle-card-details[open] .toggle-card-details-summary::before {
+    transform: rotate(90deg);
+}
+
+.toggle-card-details-summary:hover {
+    color: var(--text-primary);
+}
+
+.toggle-card-details-value {
+    margin-left: auto;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 1px 8px;
+}
+
+.toggle-card-details-body {
+    margin-top: 10px;
 }
 
 /* Toggle switch */

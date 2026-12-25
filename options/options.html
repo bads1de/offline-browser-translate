@@ -31,7 +31,7 @@
             <ul class="nav-list">
                 <li><a href="#section-general" class="nav-link active" data-section="section-general"
                         aria-current="true">
-                        <span class="nav-icon" aria-hidden="true">🔌</span> <span data-i18n="nav.general">General</span>
+                        <span class="nav-icon" aria-hidden="true">⚙️</span> <span data-i18n="nav.general">General</span>
                     </a></li>
                 <li><a href="#section-browsing" class="nav-link" data-section="section-browsing">
                         <span class="nav-icon" aria-hidden="true">🌐</span> <span data-i18n="nav.browsing">Web Translation</span>
@@ -61,7 +61,7 @@
                 <!-- 1. General & Connection -->
                 <section class="settings-section" id="section-general">
                     <div class="section-header">
-                        <h2 data-i18n="general.sectionTitle">🔌 General &amp; Connection</h2>
+                        <h2 data-i18n="general.sectionTitle">⚙️ General &amp; Connection</h2>
                         <p class="section-description" data-i18n="general.sectionDesc">Configure your local LLM server, model, and languages.</p>
                     </div>
 
@@ -240,14 +240,6 @@
                                         <span class="slider"></span>
                                     </label>
                                 </div>
-                                <div class="form-group" style="margin-top: 12px;">
-                                    <label for="bilingualStyle" data-i18n="output.bilingualStyleLabel">Bilingual / hover style</label>
-                                    <select id="bilingualStyle">
-                                        <option value="accent" data-i18n="output.bilingualStyleAccent">Default (accent bar &amp; soft tint)</option>
-                                        <option value="subtle" data-i18n="output.bilingualStyleSubtle">Subtle (light border, no background)</option>
-                                        <option value="contrast" data-i18n="output.bilingualStyleContrast">High contrast (larger &amp; emphasized)</option>
-                                    </select>
-                                </div>
                             </div>
 
                             <div class="toggle-card">
@@ -264,6 +256,17 @@
                                     </label>
                                 </div>
                             </div>
+
+                            <div class="toggle-card toggle-card--wide">
+                                <div class="toggle-card-inline">
+                                    <label for="bilingualStyle" data-i18n="output.bilingualStyleLabel">Bilingual / hover style</label>
+                                    <select id="bilingualStyle">
+                                        <option value="accent" data-i18n="output.bilingualStyleAccent">Default (accent bar &amp; soft tint)</option>
+                                        <option value="subtle" data-i18n="output.bilingualStyleSubtle">Subtle (light border, no background)</option>
+                                        <option value="contrast" data-i18n="output.bilingualStyleContrast">High contrast (larger &amp; emphasized)</option>
+                                    </select>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -273,6 +276,9 @@
                             <p class="section-description" data-i18n="browsing.triggersDesc">
                                 Trigger translation automatically on page load, on hover, or for selected text.
                             </p>
+                            <p class="hint" data-i18n="browsing.triggersPermissionNote">
+                                Note: Enabling any trigger below (except the mail banner) asks for permission to run on all websites.
+                            </p>
                         </div>
 
                         <div class="toggles-grid">
@@ -281,8 +287,7 @@
                                     <div>
                                         <div class="toggle-card-title" id="autoTranslatePagesTitle" data-i18n="autoTranslate.pagesTitle">Automatically translate pages</div>
                                         <div class="toggle-card-desc" id="autoTranslatePagesDesc" data-i18n="autoTranslate.pagesDesc">
-                                            Translates pages automatically on load, using your own machine. Asks for
-                                            permission to run on all websites.
+                                            Translates pages automatically on load, using your own machine.
                                         </div>
                                     </div>
                                     <label class="switch">
@@ -298,8 +303,7 @@
                                     <div>
                                         <div class="toggle-card-title" id="floatingButtonTitle" data-i18n="autoTranslate.floatingTitle">Floating translate button</div>
                                         <div class="toggle-card-desc" id="floatingButtonDesc" data-i18n="autoTranslate.floatingDesc">A small button appears next to selected text so you
-                                            can translate it without right-clicking. Enabling this will ask for permission
-                                            to run on all websites.</div>
+                                            can translate it without right-clicking.</div>
                                     </div>
                                     <label class="switch">
                                         <input type="checkbox" id="floatingButton"
@@ -313,7 +317,7 @@
                                 <div class="toggle-card-header">
                                     <div>
                                         <div class="toggle-card-title" id="hoverTranslateTitle" data-i18n="autoTranslate.hoverTitle">Hover paragraph translation</div>
-                                        <div class="toggle-card-desc" id="hoverTranslateDesc" data-i18n="autoTranslate.hoverDesc">Hover over any paragraph and tap the trigger key to toggle a bilingual translation below it. Enabling this will ask for permission to run on all websites.</div>
+                                        <div class="toggle-card-desc" id="hoverTranslateDesc" data-i18n="autoTranslate.hoverDesc">Hover over any paragraph and tap the trigger key to toggle a bilingual translation below it.</div>
                                     </div>
                                     <label class="switch">
                                         <input type="checkbox" id="hoverTranslateEnabled"
@@ -347,11 +351,11 @@
                                 </div>
                             </div>
 
-                            <div class="toggle-card">
+                            <div class="toggle-card toggle-card--wide">
                                 <div class="toggle-card-header">
                                     <div>
                                         <div class="toggle-card-title" id="youtubeCaptionAutoTitle" data-i18n="autoTranslate.youtubeAutoTitle">Auto-enable YouTube captions</div>
-                                        <div class="toggle-card-desc" id="youtubeCaptionAutoDesc" data-i18n="autoTranslate.youtubeAutoDesc">Automatically turn on caption translation when opening a YouTube video or Short. Enabling this will ask for permission to run on all websites.</div>
+                                        <div class="toggle-card-desc" id="youtubeCaptionAutoDesc" data-i18n="autoTranslate.youtubeAutoDesc">Automatically turn on caption translation when opening a YouTube video or Short.</div>
                                     </div>
                                     <label class="switch">
                                         <input type="checkbox" id="youtubeCaptionAutoEnable"
@@ -359,14 +363,17 @@
                                         <span class="slider"></span>
                                     </label>
                                 </div>
-                                <div class="form-group" style="margin-top: 12px;">
-                                    <label for="youtubeCaptionPrefetchSeconds">
-                                        <span data-i18n="autoTranslate.youtubePrefetchLabel">Caption prefetch window</span>:
-                                        <span id="youtubeCaptionPrefetchValue">20s</span>
-                                    </label>
-                                    <input type="range" id="youtubeCaptionPrefetchSeconds" min="5" max="60" step="5" value="20">
-                                    <p class="hint" data-i18n="autoTranslate.youtubePrefetchHint">How many seconds ahead of playback to translate YouTube captions. Increase this if slower models fall behind.</p>
-                                </div>
+                                <details class="toggle-card-details">
+                                    <summary class="toggle-card-details-summary">
+                                        <span id="youtubeCaptionPrefetchLabelText" data-i18n="autoTranslate.youtubePrefetchLabel">Caption prefetch window</span>
+                                        <span class="toggle-card-details-value" id="youtubeCaptionPrefetchValue">20s</span>
+                                    </summary>
+                                    <div class="toggle-card-details-body">
+                                        <input type="range" id="youtubeCaptionPrefetchSeconds" min="5" max="60" step="5" value="20"
+                                            aria-labelledby="youtubeCaptionPrefetchLabelText">
+                                        <p class="hint" data-i18n="autoTranslate.youtubePrefetchHint">How many seconds ahead of playback to translate YouTube captions. Increase this if slower models fall behind.</p>
+                                    </div>
+                                </details>
                             </div>
                         </div>
 
@@ -510,7 +517,7 @@
                             <div>
                                 <div class="toggle-card-title" id="pdfAutoRedirectTitle" data-i18n="pdf.autoRedirectTitle">Open online PDFs in translator viewer automatically</div>
                                 <div class="toggle-card-desc" id="pdfAutoRedirectDesc" data-i18n="pdf.autoRedirectDesc">
-                                    Redirects browser-viewed online PDFs to the translator viewer automatically. Enabling this asks for permission on all websites.
+                                    Redirects browser-viewed online PDFs to the translator viewer automatically (you can return to the built-in viewer anytime). Enabling this asks for permission on all websites.
                                 </div>
                             </div>
                             <label class="switch">
@@ -614,16 +621,6 @@
                             OCR uses a vision model added to your existing local server — no second server is needed. With llama.cpp router mode, --models-max 2 lets the translation model and the OCR model stay resident; --models-max 1 swaps models per page and is very slow. Vision models need their mmproj file next to the .gguf (filenames starting with mmproj).
                         </p>
                     </div>
-
-                    <details class="help-details">
-                        <summary data-i18n="common.details">Details</summary>
-                        <p class="hint" data-i18n="pdf.downloadNote">
-                            File downloads (Content-Disposition: attachment) are left alone when supported. On Firefox, URL matching (.pdf and arXiv /pdf/) is used.
-                        </p>
-                        <p class="hint" data-i18n="pdf.nativeViewerNote">
-                            You can always return to the browser's built-in viewer from the "Open in built-in viewer" link inside the translator viewer.
-                        </p>
-                    </details>
                 </section>
 
                 <!-- 5. Glossary -->

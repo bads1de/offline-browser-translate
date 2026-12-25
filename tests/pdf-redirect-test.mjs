@@ -365,8 +365,6 @@ console.log('PDF auto-redirect:');
         'pdf.sectionDesc',
         'pdf.autoRedirectTitle',
         'pdf.autoRedirectDesc',
-        'pdf.downloadNote',
-        'pdf.nativeViewerNote',
         'toast.pdfRedirectDenied',
         'toast.pdfRedirectEnabled',
         'toast.pdfRedirectEnabledUrlFallback',
