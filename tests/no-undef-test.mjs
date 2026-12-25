@@ -116,7 +116,7 @@ const KNOWN_CROSS_FILE_GLOBALS = new Set([
     // background worker namespaces and shared-script globals (cache.js,
     // languages.js, settings/defaults.js install these on the global object)
     'LctBgCore', 'LctBgPrompt', 'LctBgTranslate', 'LctBgProviders',
-    'LctBgSettings', 'LctBgGlossary', 'LctBgContentInjection', 'LctBgCaptions',
+    'LctBgSettings', 'LctBgGlossary', 'LctBgCandidates', 'LctBgContentInjection', 'LctBgCaptions',
     'LctBgPdfBridge', 'LctBgPdfRedirect', 'LctBgMessages', 'LctPdfStore',
     'LctPdfParagraphs', 'LctSettingsDefaults',
     'cacheGet', 'cacheSet', 'cacheDelete', 'cacheDeleteMany', 'cacheClear', 'cacheGetMany',

@@ -69,11 +69,15 @@ const elements = {
     cacheModeMenu: document.getElementById('cacheModeMenu'),
     cacheModeList: document.getElementById('cacheModeList'),
     cacheBackendWarning: document.getElementById('cacheBackendWarning'),
+    cacheAdmissionGroup: document.getElementById('cacheAdmissionGroup'),
+    cacheAdmissionMode: document.getElementById('cacheAdmissionMode'),
+    cacheAutoCandidates: document.getElementById('cacheAutoCandidates'),
     clearCache: document.getElementById('clearCache'),
     cacheCount: document.getElementById('cacheCount'),
     toggleCacheBrowser: document.getElementById('toggleCacheBrowser'),
     cacheBrowser: document.getElementById('cacheBrowser'),
     cacheSearchInput: document.getElementById('cacheSearchInput'),
+    cacheSortSelect: document.getElementById('cacheSortSelect'),
     refreshCacheList: document.getElementById('refreshCacheList'),
     deleteShownCache: document.getElementById('deleteShownCache'),
     cacheBrowserMeta: document.getElementById('cacheBrowserMeta'),
@@ -85,6 +89,11 @@ const elements = {
     debugLogging: document.getElementById('debugLogging'),
     useGlossary: document.getElementById('useGlossary'),
     glossarySettings: document.getElementById('glossarySettings'),
+    glossaryCandidatesBox: document.getElementById('glossaryCandidatesBox'),
+    glossaryCandidatesBadge: document.getElementById('glossaryCandidatesBadge'),
+    glossaryCandidatesList: document.getElementById('glossaryCandidatesList'),
+    refreshGlossaryCandidates: document.getElementById('refreshGlossaryCandidates'),
+    applyGlossaryCandidates: document.getElementById('applyGlossaryCandidates'),
     // new glossary UI elements
     glossaryTargetLangPickerEl: document.getElementById('glossaryTargetLangPickerEl'),
     glossaryTargetLangTrigger: document.getElementById('glossaryTargetLangTrigger'),
@@ -426,6 +435,7 @@ function initSimpleSelects() {
     };
     requestFormatPicker.init();
     cacheModePicker.onChange = () => {
+        updateCacheAdmissionVisibility();
         updateDirtyState();
     };
     cacheModePicker.init();
@@ -587,6 +597,13 @@ async function refreshCacheBackend() {
         cacheModePicker.setValue('session');
         currentSettings.cacheMode = 'session';
     }
+    updateCacheAdmissionVisibility();
+}
+
+function updateCacheAdmissionVisibility() {
+    if (!elements.cacheAdmissionGroup) return;
+    const mode = cacheModePicker.getValue() || 'off';
+    elements.cacheAdmissionGroup.hidden = mode !== 'persistent';
 }
 
 // Show how many translations are currently cached.
@@ -663,7 +680,19 @@ function renderCacheBrowser() {
                 modelBadge.textContent = item.model;
                 meta.appendChild(modelBadge);
             }
-            const tsText = formatCacheTimestamp(item.ts);
+            if (typeof item.hits === 'number' && item.hits > 1) {
+                const hitsBadge = document.createElement('span');
+                hitsBadge.className = 'cache-badge cache-badge-hits';
+                hitsBadge.textContent = `×${item.hits}`;
+                meta.appendChild(hitsBadge);
+            }
+            if (Array.isArray(item.domains) && item.domains.length > 0) {
+                const domainBadge = document.createElement('span');
+                domainBadge.className = 'cache-badge';
+                domainBadge.textContent = item.domains[0];
+                meta.appendChild(domainBadge);
+            }
+            const tsText = formatCacheTimestamp(item.lastHitAt || item.ts);
             if (tsText) {
                 const tsEl = document.createElement('span');
                 tsEl.textContent = tsText;
@@ -808,11 +837,13 @@ async function loadCacheBrowserPage(offset = 0) {
     if (!elements.cacheBrowser || elements.cacheBrowser.hidden) return;
     const seq = ++cacheBrowserSeq;
     const query = elements.cacheSearchInput ? elements.cacheSearchInput.value.trim() : '';
+    const sort = elements.cacheSortSelect ? elements.cacheSortSelect.value : 'recent';
     if (elements.cacheBrowserMeta) elements.cacheBrowserMeta.textContent = t('cache.loading');
     try {
         const res = await browserAPI.runtime.sendMessage({
             type: 'CACHE_LIST',
             query,
+            sort,
             limit: CACHE_BROWSER_PAGE_SIZE,
             offset: Math.max(0, offset)
         });
@@ -961,6 +992,13 @@ function applySettingsToUI() {
     if (elements.bilingualStyle) elements.bilingualStyle.value = currentSettings.bilingualStyle || 'accent';
     uiLanguagePicker.setValue(currentSettings.uiLanguage || 'auto');
     cacheModePicker.setValue(currentSettings.cacheMode || 'off');
+    if (elements.cacheAdmissionMode) {
+        elements.cacheAdmissionMode.value = currentSettings.cacheAdmissionMode || 'adaptive';
+    }
+    if (elements.cacheAutoCandidates) {
+        elements.cacheAutoCandidates.checked = !!currentSettings.cacheAutoCandidates;
+    }
+    updateCacheAdmissionVisibility();
     elements.debugLogging.checked = !!currentSettings.debug;
     if (elements.useGlossary) elements.useGlossary.checked = currentSettings.useGlossary !== false;
     updateGlossaryVisibility();
@@ -1064,6 +1102,8 @@ function collectSettings() {
         pageTranslationMode: (elements.pageBilingualMode && elements.pageBilingualMode.checked) ? 'bilingual' : 'replace',
         bilingualStyle: elements.bilingualStyle ? (elements.bilingualStyle.value || 'accent') : 'accent',
         cacheMode: cacheModePicker.getValue() || 'off',
+        cacheAdmissionMode: elements.cacheAdmissionMode ? (elements.cacheAdmissionMode.value || 'adaptive') : 'adaptive',
+        cacheAutoCandidates: elements.cacheAutoCandidates ? elements.cacheAutoCandidates.checked : false,
         debug: elements.debugLogging.checked,
         useGlossary: elements.useGlossary ? elements.useGlossary.checked : false,
         floatingButton: elements.floatingButton.checked,

@@ -438,13 +438,61 @@ async function requestOne(ctx, settings, targetLanguage, text, options = {}) {
     return cleanTranslationText((content || '').trim());
 }
 
-async function lookupCache({ cacheEnabled, unresolvedGroups, groups, textItems, results, translateStartTs }) {
+// Lightweight ring of recently translated cache-key hashes so adaptive
+// admission can detect a 2nd appearance even across MV3 service-worker restarts.
+const SEEN_RING_KEY = 'lctSeenCacheKeyHashes';
+const SEEN_RING_MAX = 5000;
+let seenRing = null;
+let seenRingLoadPromise = null;
+
+async function loadSeenRing() {
+    if (seenRing) return seenRing;
+    if (seenRingLoadPromise) return seenRingLoadPromise;
+    seenRingLoadPromise = (async () => {
+        const set = new Set();
+        try {
+            const store = browserAPI && browserAPI.storage && browserAPI.storage.session;
+            if (store && typeof store.get === 'function') {
+                const res = await store.get(SEEN_RING_KEY);
+                const arr = res && res[SEEN_RING_KEY];
+                if (Array.isArray(arr)) {
+                    for (const h of arr.slice(-SEEN_RING_MAX)) {
+                        if (typeof h === 'string') set.add(h);
+                    }
+                }
+            }
+        } catch (e) { /* session storage unavailable; keep in-memory ring */ }
+        seenRing = set;
+        seenRingLoadPromise = null;
+        return seenRing;
+    })();
+    return seenRingLoadPromise;
+}
+
+function recordSeenHashes(hashes) {
+    if (!seenRing || !hashes || hashes.length === 0) return;
+    for (const h of hashes) {
+        if (seenRing.has(h)) seenRing.delete(h);
+        seenRing.add(h);
+    }
+    while (seenRing.size > SEEN_RING_MAX) {
+        seenRing.delete(seenRing.keys().next().value);
+    }
+    try {
+        const store = browserAPI && browserAPI.storage && browserAPI.storage.session;
+        if (store && typeof store.set === 'function') {
+            store.set({ [SEEN_RING_KEY]: Array.from(seenRing) }).catch(() => {});
+        }
+    } catch (e) { /* best-effort */ }
+}
+
+async function lookupCache({ cacheEnabled, isPersistent, host, unresolvedGroups, groups, textItems, results, translateStartTs }) {
     let cacheHitCount = 0;      // unique source strings served from cache
     let fromCacheItems = 0;     // text elements served from cache (incl. duplicates)
     let missGroups;
     if (cacheEnabled) {
         try {
-            const found = await cacheGetMany(unresolvedGroups.map(g => g.key));
+            const found = await cacheGetMany(unresolvedGroups.map(g => g.key), { persistent: isPersistent, host });
             missGroups = [];
             for (const g of unresolvedGroups) {
                 const cached = found.get(g.key);
@@ -584,15 +632,30 @@ async function runPerItemFallback(ctx, settings, targetLanguage, pending, result
 
 // Persist freshly produced translations. Awaited so an MV3 service worker
 // isn't torn down before the IndexedDB write commits.
-async function persistResults(cacheEnabled, missGroups, results) {
+async function persistResults(cacheEnabled, missGroups, results, { isPersistent = true, admission = 'adaptive', host = '' } = {}) {
     if (!cacheEnabled) return;
     const entries = [];
     for (const g of missGroups) {
         if (results.has(g.item.id)) entries.push([g.key, results.get(g.item.id)]);
     }
-    if (entries.length) {
-        try { await cacheSetMany(entries); }
-        catch (e) { debugWarn('[Background] cache write failed:', e && e.message); }
+    if (!entries.length) return;
+    let seenBeforeKeys = null;
+    let newHashes = null;
+    if (isPersistent && admission === 'adaptive') {
+        const ring = await loadSeenRing();
+        seenBeforeKeys = new Set();
+        newHashes = [];
+        for (const [k] of entries) {
+            const h = hashString(k);
+            if (ring.has(h)) seenBeforeKeys.add(k);
+            newHashes.push(h);
+        }
+    }
+    try {
+        await cacheSetMany(entries, { persistent: isPersistent, admission, host, seenBeforeKeys });
+        if (newHashes) recordSeenHashes(newHashes);
+    } catch (e) {
+        debugWarn('[Background] cache write failed:', e && e.message);
     }
 }
 
@@ -616,6 +679,8 @@ async function translate(textItems, targetLanguage, settings, onPartial = null, 
     // text, which still de-dups within the request. cacheKey/cache* come from cache.js.
     const cacheEnabled = settings.cacheMode !== 'off'
         && typeof cacheGetMany === 'function' && typeof cacheKey === 'function';
+    const isPersistent = settings.cacheMode === 'persistent';
+    const host = typeof options.host === 'string' ? options.host : '';
     const promptSig = hashString([
         format, wantJson ? 'json' : 'plain', String(settings.temperature),
         systemTemplate, userTemplate,
@@ -657,7 +722,7 @@ async function translate(textItems, targetLanguage, settings, onPartial = null, 
 
     // Serve cache hits up front; only unresolved groups go to the model.
     const cacheLookup = await lookupCache({
-        cacheEnabled, unresolvedGroups, groups, textItems, results, translateStartTs
+        cacheEnabled, isPersistent, host, unresolvedGroups, groups, textItems, results, translateStartTs
     });
     throwIfAborted(signal);
     const missGroups = cacheLookup.missGroups;
@@ -692,7 +757,30 @@ async function translate(textItems, targetLanguage, settings, onPartial = null, 
     }
     throwIfAborted(signal);
 
-    await persistResults(cacheEnabled, missGroups, results);
+    await persistResults(cacheEnabled, missGroups, results, {
+        isPersistent,
+        admission: settings.cacheAdmissionMode || 'adaptive',
+        host
+    });
+
+    // Observe translated short segments for personal glossary candidates (opt-in, local-only).
+    if (cacheEnabled && settings.cacheAutoCandidates && root.LctBgCandidates
+        && typeof root.LctBgCandidates.observeTranslations === 'function') {
+        const observedPairs = [];
+        for (const g of unresolvedGroups) {
+            if (results.has(g.item.id)) {
+                observedPairs.push({ source: g.item.text, translated: results.get(g.item.id) });
+            }
+        }
+        if (observedPairs.length > 0) {
+            const existingKeys = exactIndex ? new Set(exactIndex.keys()) : null;
+            root.LctBgCandidates.observeTranslations(observedPairs, {
+                targetLang: targetLanguage,
+                host,
+                existingGlossary: existingKeys
+            }).catch(() => {});
+        }
+    }
 
     // Fan each group's translation out to every member sharing its source text.
     for (const g of groups.values()) {

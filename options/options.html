@@ -726,6 +726,21 @@
                             <button id="saveGlossary" class="primary-btn btn-sm" data-i18n="glossary.save">💾 Save glossary</button>
                         </div>
 
+                        <div class="glossary-candidates-box" id="glossaryCandidatesBox">
+                            <div class="glossary-candidates-header">
+                                <div class="glossary-candidates-title-row">
+                                    <strong data-i18n="glossary.candidatesTitle">✨ Suggested terms</strong>
+                                    <span class="glossary-badge" id="glossaryCandidatesBadge">0</span>
+                                </div>
+                                <div class="glossary-candidates-actions">
+                                    <button type="button" id="refreshGlossaryCandidates" class="secondary-btn btn-sm" data-i18n="cache.refresh">↻ Refresh</button>
+                                    <button type="button" id="applyGlossaryCandidates" class="primary-btn btn-sm" disabled data-i18n="glossary.candidatesApply">Apply selected</button>
+                                </div>
+                            </div>
+                            <p class="hint" data-i18n="glossary.candidatesDesc">Short terms that appear repeatedly or translate inconsistently are collected locally when auto-collection is enabled.</p>
+                            <div class="glossary-candidates-list" id="glossaryCandidatesList" role="list"></div>
+                        </div>
+
                         <details class="help-details glossary-help">
                             <summary data-i18n="glossary.tsvSummary">TSV format</summary>
                             <p class="hint">
@@ -776,6 +791,24 @@
                                     This browser doesn't support keeping the cache across sessions.</p>
                             </div>
 
+                            <div class="form-group" id="cacheAdmissionGroup" hidden>
+                                <label for="cacheAdmissionMode" data-i18n="cache.admissionLabel">Persistence policy</label>
+                                <select id="cacheAdmissionMode" class="select-input">
+                                    <option value="adaptive" data-i18n="cache.admission.adaptive">Smart (save on 2nd hit, short texts)</option>
+                                    <option value="all" data-i18n="cache.admission.all">Save all short texts on 1st hit</option>
+                                </select>
+                                <p class="hint" data-i18n="cache.admissionHint">Keeps one-off articles in memory and persists repeated phrases automatically.</p>
+                            </div>
+
+                            <div class="form-group">
+                                <label class="toggle-label">
+                                    <input type="checkbox" id="cacheAutoCandidates">
+                                    <span class="toggle-switch"></span>
+                                    <span data-i18n="cache.autoCandidatesLabel">Auto-collect glossary candidates</span>
+                                </label>
+                                <p class="hint" data-i18n="cache.autoCandidatesHint">Locally tracks repeated or inconsistently translated short terms for review in Glossary (only when cache is on).</p>
+                            </div>
+
                             <div class="form-group cache-actions">
                                 <label data-i18n="cache.managementLabel">Cache management</label>
                                 <div class="cache-actions-row">
@@ -794,6 +827,10 @@
                                     aria-label="Search source text, translation, model, or language…"
                                     data-i18n-placeholder="cache.searchPlaceholder"
                                     data-i18n-aria-label="cache.searchPlaceholder">
+                                <select id="cacheSortSelect" class="select-input cache-sort-select" aria-label="Sort cache entries" data-i18n-aria-label="cache.sortLabel">
+                                    <option value="recent" data-i18n="cache.sort.recent">Newest first</option>
+                                    <option value="hits" data-i18n="cache.sort.hits">Most used</option>
+                                </select>
                                 <button type="button" id="refreshCacheList" class="secondary-btn" data-i18n="cache.refresh">↻ Refresh</button>
                                 <button type="button" id="deleteShownCache" class="danger-btn" disabled data-i18n="cache.deleteShown">Delete shown</button>
                             </div>

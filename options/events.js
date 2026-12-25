@@ -179,6 +179,11 @@ function setupEventListeners() {
             cacheSearchTimer = setTimeout(() => loadCacheBrowserPage(0), 180);
         });
     }
+    if (elements.cacheSortSelect) {
+        elements.cacheSortSelect.addEventListener('change', () => {
+            loadCacheBrowserPage(0);
+        });
+    }
     if (elements.refreshCacheList) {
         elements.refreshCacheList.addEventListener('click', () => {
             refreshCacheCount();
@@ -212,6 +217,16 @@ function setupEventListeners() {
     // Glossary: collapse/expand the editor immediately when toggled
     if (elements.useGlossary) {
         elements.useGlossary.addEventListener('change', updateGlossaryVisibility);
+    }
+    if (elements.refreshGlossaryCandidates) {
+        elements.refreshGlossaryCandidates.addEventListener('click', () => {
+            refreshGlossaryCandidates();
+        });
+    }
+    if (elements.applyGlossaryCandidates) {
+        elements.applyGlossaryCandidates.addEventListener('click', () => {
+            applySelectedGlossaryCandidates();
+        });
     }
 
     // PDF OCR: show/hide the model and profile fields immediately (saved on Save)

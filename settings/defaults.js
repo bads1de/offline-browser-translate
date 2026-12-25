@@ -41,8 +41,14 @@ const DEFAULT_SETTINGS = {
     bilingualStyle: 'accent', // 'accent' | 'subtle' | 'contrast' — visual style for bilingual and hover translations
     numCtx: 0, // Ollama context window size (0 = model default)
     // Translation cache: 'persistent' (kept across browser sessions), 'session'
-    // (kept until the browser is closed, then wiped), or 'off'. Off by default.
+    // (kept in memory until the browser is closed), or 'off'. Off by default.
     cacheMode: 'off',
+    // Adaptive cache admission: 'adaptive' persists entries on 2nd hit / multi-domain
+    // (short texts only); 'all' persists every short entry on first translation.
+    cacheAdmissionMode: 'adaptive',
+    // Automatically collect frequent / drifting short terms as personal glossary
+    // candidates for one-click batch review in Options. Off by default.
+    cacheAutoCandidates: false,
     // Options page UI language: 'auto' (from browser locale), or 'en' / 'ja'
     uiLanguage: 'auto',
     debug: false, // Enable verbose logging

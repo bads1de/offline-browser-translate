@@ -1608,6 +1608,101 @@ button:disabled,
     font-size: 11px;
 }
 
+.cache-badge-hits {
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.cache-sort-select {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 120px;
+}
+
+.glossary-candidates-box {
+    margin-top: 16px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+}
+
+.glossary-candidates-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.glossary-candidates-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.glossary-candidates-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.glossary-candidates-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+    max-height: 280px;
+    overflow-y: auto;
+}
+
+.glossary-candidate-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: start;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-primary);
+}
+
+.glossary-candidate-body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.glossary-candidate-inputs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+.glossary-candidate-variants {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.glossary-candidate-variant-btn {
+    padding: 1px 6px;
+    font-size: 11px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.glossary-candidate-variant-btn:hover {
+    border-color: var(--accent);
+    color: var(--text-primary);
+}
+
 .cache-entry-orig {
     font-size: 12px;
     color: var(--text-secondary);

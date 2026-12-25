@@ -206,12 +206,22 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                             };
                         }
 
+                        let host = '';
+                        try {
+                            const rawUrl = sender && sender.tab && sender.tab.url;
+                            if (typeof rawUrl === 'string' && /^https?:\/\//i.test(rawUrl)) {
+                                host = new URL(rawUrl).hostname.toLowerCase();
+                            }
+                        } catch (e) { /* ignore malformed URL */ }
+                        const translateOptions = controller
+                            ? { signal: controller.signal, host }
+                            : { host };
                         const result = await translate(
                             message.texts,
                             message.targetLanguage,
                             settingsWithSource,
                             message.silentPartials ? null : makePartialReporter(sender),
-                            controller ? { signal: controller.signal } : undefined
+                            translateOptions
                         );
                         sendResponse({
                             translations: result.translations,
@@ -267,7 +277,8 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                 case 'CACHE_COUNT':
                     try {
-                        sendResponse({ count: await cacheCount() });
+                        const persistent = settings.cacheMode !== 'session';
+                        sendResponse({ count: await cacheCount({ persistent }) });
                     } catch (e) {
                         sendResponse({ count: 0, error: e && e.message });
                     }
@@ -283,10 +294,13 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                 case 'CACHE_LIST':
                     try {
+                        const persistent = settings.cacheMode !== 'session';
                         const result = await cacheList({
                             query: message.query,
                             limit: message.limit,
-                            offset: message.offset
+                            offset: message.offset,
+                            sort: message.sort,
+                            persistent
                         });
                         sendResponse({ ok: true, ...result });
                     } catch (e) {
@@ -404,6 +418,102 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     invalidateGlossary();
                     if (typeof cacheClear === 'function') await cacheClear();
                     sendResponse({ ok: true });
+                    break;
+
+                case 'GLOSSARY_CANDIDATES_LIST': {
+                    try {
+                        if (!root.LctBgCandidates) {
+                            sendResponse({ ok: true, items: [], total: 0 });
+                            break;
+                        }
+                        const res = await root.LctBgCandidates.listPendingCandidates({ limit: message.limit });
+                        sendResponse({ ok: true, ...res });
+                    } catch (e) {
+                        sendResponse({ ok: false, items: [], total: 0, error: e && e.message });
+                    }
+                    break;
+                }
+
+                case 'GLOSSARY_CANDIDATES_APPLY': {
+                    try {
+                        const rawEntries = Array.isArray(message.entries) ? message.entries : [];
+                        const cleaned = [];
+                        for (const item of rawEntries) {
+                            const source = item && typeof item.source === 'string' ? item.source.trim() : '';
+                            const target = item && typeof item.target === 'string' ? item.target.trim() : '';
+                            if (source) cleaned.push({ source, target });
+                        }
+                        if (cleaned.length === 0) {
+                            sendResponse({ ok: false, error: 'No terms selected' });
+                            break;
+                        }
+                        const current = await loadGlossary();
+                        const next = Array.isArray(current) ? current.map(([s, tr]) => [s, tr]) : [];
+                        let added = 0;
+                        let updated = 0;
+                        for (const { source, target } of cleaned) {
+                            const idx = next.findIndex(([s]) => s === source);
+                            if (idx !== -1) {
+                                next[idx] = [source, target];
+                                updated++;
+                            } else {
+                                next.push([source, target]);
+                                added++;
+                            }
+                        }
+                        let existingMeta = null;
+                        try {
+                            const stored = await browserAPI.storage.local.get(GLOSSARY_META_KEY);
+                            existingMeta = stored && stored[GLOSSARY_META_KEY] ? stored[GLOSSARY_META_KEY] : null;
+                        } catch (e) { /* keep default meta */ }
+                        const meta = {
+                            name: (existingMeta && typeof existingMeta.name === 'string' && existingMeta.name)
+                                ? existingMeta.name : 'auto candidates',
+                            target: (existingMeta && typeof existingMeta.target === 'string')
+                                ? existingMeta.target : '',
+                            loadedAt: Date.now()
+                        };
+                        await browserAPI.storage.local.set({ [GLOSSARY_KEY]: next, [GLOSSARY_META_KEY]: meta });
+                        invalidateGlossary();
+                        if (root.LctBgCandidates) {
+                            await root.LctBgCandidates.removeCandidates(cleaned.map(c => c.source));
+                        }
+                        // Batch apply changes glossarySig once; clear stale cache entries cleanly (R-4).
+                        if (typeof cacheClear === 'function') await cacheClear();
+                        const candidateCount = root.LctBgCandidates
+                            ? (await root.LctBgCandidates.listPendingCandidates()).total
+                            : 0;
+                        const persistent = settings.cacheMode !== 'session';
+                        const countAfterCache = typeof cacheCount === 'function'
+                            ? await cacheCount({ persistent }) : undefined;
+                        sendResponse({
+                            ok: true,
+                            added,
+                            updated,
+                            glossaryCount: next.length,
+                            candidateCount,
+                            cacheCount: countAfterCache
+                        });
+                    } catch (e) {
+                        sendResponse({ ok: false, error: e && e.message });
+                    }
+                    break;
+                }
+
+                case 'GLOSSARY_CANDIDATES_DISMISS': {
+                    try {
+                        const sources = Array.isArray(message.sources) ? message.sources : [];
+                        if (!root.LctBgCandidates) {
+                            sendResponse({ ok: true, dismissed: 0, remaining: 0 });
+                            break;
+                        }
+                        const res = await root.LctBgCandidates.dismissCandidates(sources);
+                        sendResponse({ ok: true, ...res });
+                    } catch (e) {
+                        sendResponse({ ok: false, dismissed: 0, remaining: 0, error: e && e.message });
+                    }
+                    break;
+                }
                     break;
 
                 default:

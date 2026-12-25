@@ -203,6 +203,7 @@ async function refreshGlossaryStatus() {
     // Sync the target language dropdown
     glossaryTargetLangPicker.setValue(glossaryEditorTargetLang || '');
     markGlossaryClean();
+    refreshGlossaryCandidates();
 }
 
 // Keep the inline glossary editor in sync after a quick-fix registration from
@@ -217,4 +218,184 @@ function syncGlossaryEditorTerm(source, target) {
     else glossaryEditorRows.push({ source, target });
     renderGlossaryRows();
     updateGlossaryBadge(glossaryEditorRows.length);
+}
+
+// ============================================================================
+// Auto-collected glossary candidates (Phase 2)
+// ============================================================================
+
+let glossaryCandidateRows = []; // Array<{ source, target, selected, reason, hits, domains, variants }>
+
+function updateGlossaryCandidatesApplyButton() {
+    if (!elements.applyGlossaryCandidates) return;
+    const anySelected = glossaryCandidateRows.some(r => r.selected && r.source.trim());
+    elements.applyGlossaryCandidates.disabled = !anySelected;
+}
+
+function renderGlossaryCandidates() {
+    const listEl = elements.glossaryCandidatesList;
+    if (!listEl) return;
+    listEl.replaceChildren();
+
+    if (elements.glossaryCandidatesBadge) {
+        elements.glossaryCandidatesBadge.textContent = glossaryCandidateRows.length.toLocaleString();
+        elements.glossaryCandidatesBadge.className = glossaryCandidateRows.length > 0
+            ? 'glossary-badge loaded' : 'glossary-badge';
+    }
+
+    if (glossaryCandidateRows.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'cache-browser-empty';
+        empty.textContent = t('glossary.candidatesEmpty');
+        listEl.appendChild(empty);
+        updateGlossaryCandidatesApplyButton();
+        return;
+    }
+
+    for (let idx = 0; idx < glossaryCandidateRows.length; idx++) {
+        const item = glossaryCandidateRows[idx];
+        const row = document.createElement('div');
+        row.className = 'glossary-candidate-row';
+        row.setAttribute('role', 'listitem');
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = !!item.selected;
+        checkbox.setAttribute('aria-label', item.source);
+        checkbox.addEventListener('change', () => {
+            glossaryCandidateRows[idx].selected = checkbox.checked;
+            updateGlossaryCandidatesApplyButton();
+        });
+
+        const body = document.createElement('div');
+        body.className = 'glossary-candidate-body';
+
+        const meta = document.createElement('div');
+        meta.className = 'cache-entry-meta';
+        const reasonBadge = document.createElement('span');
+        reasonBadge.className = item.reason === 'drift' ? 'cache-badge cache-badge-hits' : 'cache-badge';
+        reasonBadge.textContent = item.reason === 'drift'
+            ? t('glossary.candidatesReasonDrift')
+            : (item.reason === 'manual' ? t('glossary.candidatesReasonManual') : t('glossary.candidatesReasonFreq'));
+        meta.appendChild(reasonBadge);
+
+        const hitsBadge = document.createElement('span');
+        hitsBadge.className = 'cache-badge';
+        hitsBadge.textContent = `×${item.hits || 1}`;
+        meta.appendChild(hitsBadge);
+
+        if (Array.isArray(item.domains) && item.domains.length > 0) {
+            const domainBadge = document.createElement('span');
+            domainBadge.className = 'cache-badge';
+            domainBadge.textContent = item.domains[0];
+            meta.appendChild(domainBadge);
+        }
+
+        const inputs = document.createElement('div');
+        inputs.className = 'glossary-candidate-inputs';
+
+        const srcInput = document.createElement('input');
+        srcInput.type = 'text';
+        srcInput.className = 'glossary-input';
+        srcInput.value = item.source;
+        srcInput.setAttribute('aria-label', t('glossary.colSource'));
+        srcInput.addEventListener('input', () => {
+            glossaryCandidateRows[idx].source = srcInput.value;
+            updateGlossaryCandidatesApplyButton();
+        });
+
+        const tgtInput = document.createElement('input');
+        tgtInput.type = 'text';
+        tgtInput.className = 'glossary-input';
+        tgtInput.value = item.target;
+        tgtInput.placeholder = t('glossary.placeholderKeep');
+        tgtInput.setAttribute('aria-label', t('glossary.colTranslation'));
+        tgtInput.addEventListener('input', () => {
+            glossaryCandidateRows[idx].target = tgtInput.value;
+        });
+
+        inputs.append(srcInput, tgtInput);
+        body.append(meta, inputs);
+
+        if (Array.isArray(item.variants) && item.variants.length > 1) {
+            const variantsEl = document.createElement('div');
+            variantsEl.className = 'glossary-candidate-variants';
+            for (const v of item.variants) {
+                const vBtn = document.createElement('button');
+                vBtn.type = 'button';
+                vBtn.className = 'glossary-candidate-variant-btn';
+                vBtn.textContent = `${v.text} (${v.count})`;
+                vBtn.addEventListener('click', () => {
+                    tgtInput.value = v.text;
+                    glossaryCandidateRows[idx].target = v.text;
+                });
+                variantsEl.appendChild(vBtn);
+            }
+            body.appendChild(variantsEl);
+        }
+
+        const dismissBtn = document.createElement('button');
+        dismissBtn.type = 'button';
+        dismissBtn.className = 'secondary-btn btn-sm';
+        dismissBtn.textContent = t('glossary.candidatesDismiss');
+        dismissBtn.addEventListener('click', () => dismissGlossaryCandidate(item.source));
+
+        row.append(checkbox, body, dismissBtn);
+        listEl.appendChild(row);
+    }
+    updateGlossaryCandidatesApplyButton();
+}
+
+async function refreshGlossaryCandidates() {
+    if (!elements.glossaryCandidatesList) return;
+    try {
+        const res = await browserAPI.runtime.sendMessage({ type: 'GLOSSARY_CANDIDATES_LIST', limit: 50 });
+        const items = (res && Array.isArray(res.items)) ? res.items : [];
+        glossaryCandidateRows = items.map(item => ({
+            source: item.source || '',
+            target: item.suggestedTarget || '',
+            selected: true,
+            reason: item.reason || 'freq',
+            hits: item.hits || 1,
+            domains: Array.isArray(item.domains) ? item.domains : [],
+            variants: Array.isArray(item.variants) ? item.variants : []
+        }));
+    } catch (e) {
+        glossaryCandidateRows = [];
+    }
+    renderGlossaryCandidates();
+}
+
+async function applySelectedGlossaryCandidates() {
+    const selected = glossaryCandidateRows
+        .filter(r => r.selected && r.source.trim())
+        .map(r => ({ source: r.source.trim(), target: r.target.trim() }));
+    if (selected.length === 0) return;
+    if (elements.applyGlossaryCandidates) elements.applyGlossaryCandidates.disabled = true;
+    try {
+        const res = await browserAPI.runtime.sendMessage({
+            type: 'GLOSSARY_CANDIDATES_APPLY',
+            entries: selected
+        });
+        if (!res || !res.ok) throw new Error((res && res.error) || 'Failed');
+        const appliedCount = (res.added || 0) + (res.updated || 0);
+        showToast(t('glossary.candidatesApplied').replace('{count}', String(appliedCount)));
+        await refreshGlossaryStatus();
+        await refreshCacheCount();
+    } catch (e) {
+        showToast(t('glossary.candidatesApplyFailed'), 'error');
+        updateGlossaryCandidatesApplyButton();
+    }
+}
+
+async function dismissGlossaryCandidate(source) {
+    if (!source) return;
+    try {
+        await browserAPI.runtime.sendMessage({
+            type: 'GLOSSARY_CANDIDATES_DISMISS',
+            sources: [source]
+        });
+        showToast(t('glossary.candidatesDismissed'));
+        await refreshGlossaryCandidates();
+    } catch (e) { /* ignore */ }
 }

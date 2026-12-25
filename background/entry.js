@@ -29,6 +29,7 @@ if (typeof importScripts === 'function') {
         '/background/providers.js',
         '/background/settings-store.js',
         '/background/glossary.js',
+        '/background/glossary-candidates.js',
         '/background/prompt.js',
         '/background/translate.js',
         '/background/content-injection.js',
