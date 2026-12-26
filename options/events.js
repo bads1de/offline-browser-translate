@@ -228,6 +228,16 @@ function setupEventListeners() {
             applySelectedGlossaryCandidates();
         });
     }
+    if (elements.refreshGlossaryInsights) {
+        elements.refreshGlossaryInsights.addEventListener('click', () => {
+            refreshGlossaryInsights();
+        });
+    }
+    if (elements.pruneStaleGlossary) {
+        elements.pruneStaleGlossary.addEventListener('click', () => {
+            pruneSelectedStaleGlossary();
+        });
+    }
 
     // PDF OCR: show/hide the model and profile fields immediately (saved on Save)
     if (elements.pdfOcrEnabled) {

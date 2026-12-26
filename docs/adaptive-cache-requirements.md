@@ -2,7 +2,7 @@
 
 - 対象: 本リポジトリ (Local LLM Translator / `offline-browser-translate`) の翻訳キャッシュおよび用語集連携機能
 - 作成日: 2026-12-25
-- ステータス: **Phase 1–2 実装済み（テスト通過） / Phase 3 ドラフト**
+- ステータス: **Phase 1–3 全実装済み（テスト通過）**
 - 関連ファイル: `cache.js`, `background/translate.js`, `background/glossary.js`, `background/messages.js`, `background/lifecycle.js`, `options/options.js`, `settings/defaults.js`
 
 ## 1. 目的

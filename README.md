@@ -14,8 +14,8 @@ A privacy-focused browser extension that translates web pages using local LLMs �
 - 🦙 **You run the model** - Install a local LLM server once, load a translation-capable model, and translate — llama.cpp's `llama-server`, Ollama, or LMStudio all work
 - 🎯 **Smart Prioritization** - Visible content and headings are translated first
 - 🌍 **Many Languages** - Supports many many languages :3
-- ⚡ **Translation Cache** - Optional: translate identical text once and reuse it (great for forums). Off by default; stored locally with a session-only or persistent mode, plus an in-Options cache browser for searching, partial deletion, and one-click glossary quick-fixes
-- 📖 **Glossary** - Force consistent translations for proper nouns and UI labels via a user-supplied dictionary
+- ⚡ **Translation Cache** - Optional: translate identical text once and reuse it (great for forums). Off by default; stored locally with session-only or adaptive persistent mode (promoting repeated phrases to IndexedDB), plus an in-Options cache browser with hit-count sorting, domain search, partial deletion, and one-click glossary quick-fixes
+- 📖 **Glossary** - Force consistent translations for proper nouns and UI labels via a user-supplied dictionary, with opt-in automatic term suggestions, per-domain prioritization, and unused-term pruning
 - 🚀 **Auto-Translate** - Optional: translate foreign-language pages the moment they load, with per-language and per-site exclusions
 - 🖼️ **Image Translation (right-click)** - Right-click an image to OCR it and overlay the translation on the page (with original toggle, bilingual panel switch, copy, `object-fit` alignment, and session OCR cache)
 - 🖱️ **Hover Paragraph Translation** - Optional: hover over any paragraph and tap `Ctrl` (configurable to `Alt` / `Shift`) to toggle a bilingual translation below it, re-tap while loading to cancel, or press `Esc` / Restore Original to clear all
@@ -148,8 +148,11 @@ To avoid re-translating the same text over and over (forum boilerplate, menus, u
 - **What's cached:** the translated output for each source text segment, stored locally (in memory, or IndexedDB for the persistent mode) — nothing is uploaded.
 - **How it's keyed:** by the source text plus everything that determines the model's output — model, source & target language, request format, prompt template, structured-output mode, and temperature. Changing any of these yields fresh translations instead of stale cached ones, so the cache never serves output that wouldn't match your current settings.
 - **De-duplication:** within a single page, identical strings are translated only once and the result is reused for every occurrence (this happens regardless of cache mode).
-- **Browse, search, partial delete & glossary quick-fix:** click **Browse cache** in Options to inspect stored entries newest-first (50 per page, using `store.count()` + `cursor.advance()` for fast unfiltered paging), search by source text, translation, model, or language code, delete single entries or all currently shown entries, or click **+ Glossary** on any row to edit and pin the translation into your Glossary while dropping only that stale cache entry.
-- **Clearing:** use **Clear cache** to wipe it at any time (the button shows the current entry count). The cache is capped (oldest entries are evicted asynchronously in the background).
+- **Adaptive persistence (Options → Translation Cache):** in persistent mode, **Adaptive (recommended)** keeps first-seen text in memory and promotes phrases that repeat across visits or sites (up to 600 chars) to IndexedDB, while **Save all** writes every entry immediately. Only hostnames are stored (never URL paths or query strings). When the cache reaches its cap, entries untouched for 60+ days and low-hit entries are evicted first.
+- **Browse, search, partial delete & glossary quick-fix:** click **Browse cache** in Options to inspect stored entries sorted by newest or hit count (`×N`), filter by source text, translation, model, language code, or domain (with a scan-limit hint when searching over 20,000 entries), delete single or shown entries, or click **+ Glossary** to pin a corrected translation while dropping only that stale cache entry.
+- **Clearing:** use **Clear cache** to wipe it at any time (the button shows the current entry count).
+
+See [docs/adaptive-cache-requirements.md](docs/adaptive-cache-requirements.md) for the adaptive cache and glossary learning design.
 
 ## Glossary
 
@@ -161,6 +164,9 @@ It works at two levels:
 - **Whole segments** — when a segment consists *entirely* of a glossary term, the mapping is applied directly and the model is skipped. This is the reliable way to fix short context-free labels that small models mangle — e.g. add `About<TAB>概要` and the nav heading "About" always becomes "概要" instead of the broken "について".
 
 Whole-segment matches take priority over the translation cache, and loading or clearing a glossary wipes the cache (the same source text now translates differently). Models with a fixed prompt format (TranslateGemma, Hunyuan-MT) only get the whole-segment treatment — injecting instruction blocks into their prompts corrupts their output.
+
+- **Suggested terms (opt-in):** enable **Collect glossary candidates automatically** in Options → Glossary to detect frequently repeated short terms (3+ hits or 2+ sites) and inconsistent translations (translation drift). Candidates appear in a review queue where you can pick or edit a variant and batch-register or dismiss them — nothing is added to your Glossary without your approval.
+- **Domain profiles & stale-term pruning:** local per-hostname usage stats (hostnames only) power two features in Options → Glossary: frequently matched terms for the current site are prioritized when a page hits more than 40 glossary entries, and terms unused for 60+ days are listed so you can review and prune them in bulk.
 
 ## File Structure
 
@@ -175,6 +181,7 @@ Whole-segment matches take priority over the translation cache, and loading or c
 │   ├── providers.js   # Provider detection, model listing
 │   ├── settings-store.js # Cached settings
 │   ├── glossary.js    # Glossary matching and prompt hints
+│   ├── glossary-candidates.js # Opt-in term candidates, domain profiles, stale-term stats
 │   ├── prompt.js      # Prompt templates, response parsing
 │   ├── translate.js   # Translation pipeline, batching, cache
 │   ├── content-injection.js # Content script registration, entry points
@@ -251,12 +258,15 @@ node tests/settings-keys-test.mjs  # settings/defaults.js keys vs. keys the scri
 node tests/options-ux-test.mjs     # unsaved state, confirm dialog, OCR disclosure, a11y, i18n
 ```
 
-Background prompt handling, glossary matching, and translation cancellation have three suites:
+Background prompt handling, adaptive cache, glossary matching/learning, and translation cancellation have six suites:
 
 ```
 node tests/background-prompt-test.mjs   # response parsing, ID remap, truncation, cleanup
 node tests/background-glossary-test.mjs # term boundaries, target gating, cache signature
 node tests/background-cancel-test.mjs   # requestId TRANSLATE + CANCEL_TRANSLATE abort path
+node tests/cache-adaptive-test.mjs      # 2-tier adaptive admission, hit/LRU eviction, v1->v2 migration
+node tests/glossary-candidates-test.mjs # candidate noise filtering, drift detection, batch apply/dismiss
+node tests/glossary-phase3-test.mjs     # domain profiles, >40-term prioritization, 60-day stale pruning
 ```
 
 Shared language/model helpers have one suite:

@@ -271,13 +271,226 @@
         loadPromise = null;
     }
 
+    // ========================================================================
+    // Phase 3: Glossary usage tracking, domain profiles & stale-term pruning
+    // ========================================================================
+
+    const USAGE_STORAGE_KEY = 'glossaryUsageStats';
+    const DEFAULT_STALE_DAYS = 60;
+    const USAGE_FLUSH_DELAY_MS = 2000;
+    let usageMap = null; // { [source]: { hits, lastUsedAt, createdAt, domains } }
+    let usageLoadPromise = null;
+    let usageDirty = false;
+    let usageFlushTimer = null;
+
+    async function loadUsageStats() {
+        if (usageMap) return usageMap;
+        if (usageLoadPromise) return usageLoadPromise;
+        usageLoadPromise = (async () => {
+            try {
+                const res = await browserAPI.storage.local.get(USAGE_STORAGE_KEY);
+                const raw = res && res[USAGE_STORAGE_KEY];
+                usageMap = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? { ...raw } : {};
+            } catch (e) {
+                usageMap = {};
+            }
+            usageLoadPromise = null;
+            return usageMap;
+        })();
+        return usageLoadPromise;
+    }
+
+    async function flushGlossaryUsage() {
+        if (usageFlushTimer !== null && typeof clearTimeout === 'function') {
+            clearTimeout(usageFlushTimer);
+            usageFlushTimer = null;
+        }
+        if (!usageDirty || !usageMap) return false;
+        usageDirty = false;
+        try {
+            await browserAPI.storage.local.set({ [USAGE_STORAGE_KEY]: usageMap });
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function scheduleUsageFlush() {
+        usageDirty = true;
+        if (usageFlushTimer === null && typeof setTimeout === 'function') {
+            usageFlushTimer = setTimeout(() => {
+                usageFlushTimer = null;
+                flushGlossaryUsage().catch(() => {});
+            }, USAGE_FLUSH_DELAY_MS);
+        }
+    }
+
+    async function recordGlossaryHits(sources, { host = '', now = Date.now() } = {}) {
+        if (!Array.isArray(sources) || sources.length === 0) return 0;
+        const stats = await loadUsageStats();
+        let count = 0;
+        for (const raw of sources) {
+            const source = typeof raw === 'string' ? raw.trim() : '';
+            if (!source) continue;
+            const prev = stats[source];
+            if (!prev) {
+                stats[source] = {
+                    hits: 1,
+                    lastUsedAt: now,
+                    createdAt: now,
+                    domains: mergeDomains([], host)
+                };
+            } else {
+                prev.hits = (typeof prev.hits === 'number' ? prev.hits : 0) + 1;
+                prev.lastUsedAt = now;
+                if (!prev.createdAt) prev.createdAt = now;
+                prev.domains = mergeDomains(prev.domains, host);
+            }
+            count++;
+        }
+        if (count > 0) scheduleUsageFlush();
+        return count;
+    }
+
+    async function syncGlossaryUsageBaseline(entries, { now = Date.now() } = {}) {
+        if (!Array.isArray(entries) || entries.length === 0) return;
+        const stats = await loadUsageStats();
+        let changed = false;
+        for (const entry of entries) {
+            const source = Array.isArray(entry) && typeof entry[0] === 'string' ? entry[0].trim() : '';
+            if (!source || stats[source]) continue;
+            stats[source] = {
+                hits: 0,
+                lastUsedAt: 0,
+                createdAt: now,
+                domains: []
+            };
+            changed = true;
+        }
+        if (changed) {
+            usageDirty = true;
+            await flushGlossaryUsage();
+        }
+    }
+
+    async function pruneGlossaryUsageStats(sources) {
+        const list = Array.isArray(sources) ? sources : [];
+        if (list.length === 0) return 0;
+        const stats = await loadUsageStats();
+        let removed = 0;
+        for (const raw of list) {
+            const source = typeof raw === 'string' ? raw.trim() : '';
+            if (source && Object.prototype.hasOwnProperty.call(stats, source)) {
+                delete stats[source];
+                removed++;
+            }
+        }
+        if (removed > 0) {
+            usageDirty = true;
+            await flushGlossaryUsage();
+        }
+        return removed;
+    }
+
+    async function getDomainProfiles(entries, { maxDomains = 12, maxTermsPerDomain = 8 } = {}) {
+        const stats = await loadUsageStats();
+        const activeSet = new Set(
+            (Array.isArray(entries) ? entries : [])
+                .map(e => Array.isArray(e) && typeof e[0] === 'string' ? e[0].trim() : '')
+                .filter(Boolean)
+        );
+        const byDomain = new Map();
+        for (const [source, st] of Object.entries(stats)) {
+            if (activeSet.size > 0 && !activeSet.has(source)) continue;
+            const domains = Array.isArray(st && st.domains) ? st.domains : [];
+            const hits = (st && typeof st.hits === 'number') ? st.hits : 0;
+            const lastUsedAt = (st && st.lastUsedAt) || 0;
+            for (const d of domains) {
+                let bucket = byDomain.get(d);
+                if (!bucket) {
+                    bucket = { domain: d, termCount: 0, totalHits: 0, lastUsedAt: 0, topTerms: [] };
+                    byDomain.set(d, bucket);
+                }
+                bucket.termCount++;
+                bucket.totalHits += hits;
+                if (lastUsedAt > bucket.lastUsedAt) bucket.lastUsedAt = lastUsedAt;
+                bucket.topTerms.push({ source, hits });
+            }
+        }
+        const profiles = Array.from(byDomain.values()).map(p => ({
+            domain: p.domain,
+            termCount: p.termCount,
+            totalHits: p.totalHits,
+            lastUsedAt: p.lastUsedAt,
+            topTerms: p.topTerms
+                .sort((a, b) => b.hits - a.hits)
+                .slice(0, maxTermsPerDomain)
+                .map(t => t.source)
+        }));
+        profiles.sort((a, b) => (b.totalHits - a.totalHits) || (b.termCount - a.termCount));
+        return profiles.slice(0, maxDomains);
+    }
+
+    async function listStaleGlossaryTerms(entries, { staleDays = DEFAULT_STALE_DAYS, now = Date.now(), limit = 100 } = {}) {
+        const stats = await loadUsageStats();
+        const cutoff = now - (Math.max(1, staleDays) * 24 * 60 * 60 * 1000);
+        const stale = [];
+        for (const entry of (Array.isArray(entries) ? entries : [])) {
+            const source = Array.isArray(entry) && typeof entry[0] === 'string' ? entry[0].trim() : '';
+            const target = Array.isArray(entry) && typeof entry[1] === 'string' ? entry[1] : '';
+            if (!source) continue;
+            const st = stats[source];
+            if (!st) continue; // newly added or untracked yet — give grace period
+            const last = st.lastUsedAt || 0;
+            const created = st.createdAt || 0;
+            const hits = typeof st.hits === 'number' ? st.hits : 0;
+            const isStaleUsed = last > 0 && last < cutoff;
+            const isStaleUnused = last === 0 && created > 0 && created < cutoff;
+            if (isStaleUsed || isStaleUnused) {
+                const refTs = last || created;
+                const unusedDays = Math.floor((now - refTs) / (24 * 60 * 60 * 1000));
+                stale.push({ source, target, hits, lastUsedAt: last, unusedDays });
+            }
+        }
+        stale.sort((a, b) => (b.unusedDays - a.unusedDays) || (a.hits - b.hits));
+        return stale.slice(0, limit);
+    }
+
+    async function getDomainPreferredTerms(host) {
+        const h = normalizeHost(host);
+        if (!h) return null;
+        const stats = await loadUsageStats();
+        const preferred = new Map();
+        for (const [source, st] of Object.entries(stats)) {
+            if (st && Array.isArray(st.domains) && st.domains.includes(h)) {
+                preferred.set(source, typeof st.hits === 'number' ? st.hits : 1);
+            }
+        }
+        return preferred.size > 0 ? preferred : null;
+    }
+
+    function invalidateUsageStats() {
+        usageMap = null;
+        usageLoadPromise = null;
+        usageDirty = false;
+    }
+
     root.LctBgCandidates = {
         CANDIDATES_STORAGE_KEY,
+        USAGE_STORAGE_KEY,
         isEligibleCandidateSource,
         observeTranslations,
         listPendingCandidates,
         dismissCandidates,
         removeCandidates,
-        invalidateCandidates
+        invalidateCandidates,
+        recordGlossaryHits,
+        syncGlossaryUsageBaseline,
+        pruneGlossaryUsageStats,
+        getDomainProfiles,
+        getDomainPreferredTerms,
+        listStaleGlossaryTerms,
+        flushGlossaryUsage,
+        invalidateUsageStats
     };
 })(typeof self !== 'undefined' ? self : globalThis);

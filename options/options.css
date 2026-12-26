@@ -1703,6 +1703,48 @@ button:disabled,
     color: var(--text-primary);
 }
 
+.glossary-domain-profiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 8px 0 14px;
+}
+
+.glossary-domain-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-primary);
+    min-width: 170px;
+    max-width: 260px;
+}
+
+.glossary-domain-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+}
+
+.glossary-domain-terms {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.glossary-stale-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+
 .cache-entry-orig {
     font-size: 12px;
     color: var(--text-secondary);

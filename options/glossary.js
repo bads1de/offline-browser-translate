@@ -204,6 +204,7 @@ async function refreshGlossaryStatus() {
     glossaryTargetLangPicker.setValue(glossaryEditorTargetLang || '');
     markGlossaryClean();
     refreshGlossaryCandidates();
+    refreshGlossaryInsights();
 }
 
 // Keep the inline glossary editor in sync after a quick-fix registration from
@@ -398,4 +399,143 @@ async function dismissGlossaryCandidate(source) {
         showToast(t('glossary.candidatesDismissed'));
         await refreshGlossaryCandidates();
     } catch (e) { /* ignore */ }
+}
+
+// ============================================================================
+// Phase 3: Domain profiles & stale glossary term pruning
+// ============================================================================
+
+let glossaryDomainProfileRows = [];
+let glossaryStaleRows = [];
+
+function updateGlossaryStalePruneButton() {
+    if (!elements.pruneStaleGlossary) return;
+    elements.pruneStaleGlossary.disabled = !glossaryStaleRows.some(r => r.selected);
+}
+
+function renderGlossaryInsights() {
+    if (elements.glossaryDomainProfiles) {
+        elements.glossaryDomainProfiles.replaceChildren();
+        if (glossaryDomainProfileRows.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'cache-browser-empty';
+            empty.textContent = t('glossary.domainProfilesEmpty');
+            elements.glossaryDomainProfiles.appendChild(empty);
+        } else {
+            for (const prof of glossaryDomainProfileRows) {
+                const card = document.createElement('div');
+                card.className = 'glossary-domain-card';
+                card.setAttribute('role', 'listitem');
+
+                const head = document.createElement('div');
+                head.className = 'glossary-domain-head';
+                const hostEl = document.createElement('strong');
+                hostEl.textContent = prof.domain;
+                const statEl = document.createElement('span');
+                statEl.className = 'cache-badge';
+                statEl.textContent = t('glossary.domainTermsSummary')
+                    .replace('{terms}', String(prof.termCount))
+                    .replace('{hits}', String(prof.totalHits));
+                head.append(hostEl, statEl);
+
+                const termsEl = document.createElement('div');
+                termsEl.className = 'glossary-domain-terms';
+                for (const term of (prof.topTerms || [])) {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'glossary-candidate-variant-btn';
+                    btn.textContent = term;
+                    btn.addEventListener('click', () => {
+                        if (elements.glossaryFilter) {
+                            elements.glossaryFilter.value = term;
+                            renderGlossaryRows();
+                        }
+                    });
+                    termsEl.appendChild(btn);
+                }
+                card.append(head, termsEl);
+                elements.glossaryDomainProfiles.appendChild(card);
+            }
+        }
+    }
+
+    if (elements.glossaryStaleBadge) {
+        elements.glossaryStaleBadge.textContent = glossaryStaleRows.length.toLocaleString();
+        elements.glossaryStaleBadge.className = glossaryStaleRows.length > 0
+            ? 'glossary-badge loaded' : 'glossary-badge';
+    }
+
+    if (elements.glossaryStaleList) {
+        elements.glossaryStaleList.replaceChildren();
+        if (glossaryStaleRows.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'cache-browser-empty';
+            empty.textContent = t('glossary.staleEmpty');
+            elements.glossaryStaleList.appendChild(empty);
+        } else {
+            for (let idx = 0; idx < glossaryStaleRows.length; idx++) {
+                const item = glossaryStaleRows[idx];
+                const row = document.createElement('div');
+                row.className = 'glossary-candidate-row';
+                row.setAttribute('role', 'listitem');
+
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = !!item.selected;
+                checkbox.setAttribute('aria-label', item.source);
+                checkbox.addEventListener('change', () => {
+                    glossaryStaleRows[idx].selected = checkbox.checked;
+                    updateGlossaryStalePruneButton();
+                });
+
+                const body = document.createElement('div');
+                body.className = 'glossary-candidate-body';
+                const textEl = document.createElement('div');
+                textEl.textContent = item.target ? `${item.source} → ${item.target}` : item.source;
+                const meta = document.createElement('div');
+                meta.className = 'cache-entry-meta';
+                const daysBadge = document.createElement('span');
+                daysBadge.className = 'cache-badge';
+                daysBadge.textContent = t('glossary.staleUnusedDays').replace('{days}', String(item.unusedDays || 60));
+                meta.appendChild(daysBadge);
+                body.append(textEl, meta);
+
+                row.append(checkbox, body);
+                elements.glossaryStaleList.appendChild(row);
+            }
+        }
+    }
+    updateGlossaryStalePruneButton();
+}
+
+async function refreshGlossaryInsights() {
+    if (!elements.glossaryInsightsBox) return;
+    try {
+        const res = await browserAPI.runtime.sendMessage({ type: 'GLOSSARY_INSIGHTS', staleDays: 60 });
+        glossaryDomainProfileRows = (res && Array.isArray(res.domainProfiles)) ? res.domainProfiles : [];
+        glossaryStaleRows = (res && Array.isArray(res.staleTerms) ? res.staleTerms : []).map(item => ({
+            ...item,
+            selected: false
+        }));
+    } catch (e) {
+        glossaryDomainProfileRows = [];
+        glossaryStaleRows = [];
+    }
+    renderGlossaryInsights();
+}
+
+async function pruneSelectedStaleGlossary() {
+    const sources = glossaryStaleRows.filter(r => r.selected).map(r => r.source);
+    if (sources.length === 0) return;
+    if (elements.pruneStaleGlossary) elements.pruneStaleGlossary.disabled = true;
+    try {
+        const res = await browserAPI.runtime.sendMessage({ type: 'GLOSSARY_PRUNE_STALE', sources });
+        if (!res || !res.ok) throw new Error((res && res.error) || 'Failed');
+        showToast(t('glossary.stalePruned').replace('{count}', String(res.removed || sources.length)));
+        await refreshGlossaryStatus();
+        await refreshCacheCount();
+    } catch (e) {
+        showToast(t('glossary.stalePruneFailed'), 'error');
+        updateGlossaryStalePruneButton();
+    }
 }

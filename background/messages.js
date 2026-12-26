@@ -330,6 +330,9 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     };
                     await browserAPI.storage.local.set({ [GLOSSARY_KEY]: entries, [GLOSSARY_META_KEY]: meta });
                     invalidateGlossary();
+                    if (root.LctBgCandidates && typeof root.LctBgCandidates.syncGlossaryUsageBaseline === 'function') {
+                        await root.LctBgCandidates.syncGlossaryUsageBaseline(entries);
+                    }
                     // Glossary changes the output for the same source text — drop stale cache.
                     if (typeof cacheClear === 'function') await cacheClear();
                     sendResponse({ ok: true, count: entries.length });
@@ -477,6 +480,9 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         invalidateGlossary();
                         if (root.LctBgCandidates) {
                             await root.LctBgCandidates.removeCandidates(cleaned.map(c => c.source));
+                            if (typeof root.LctBgCandidates.syncGlossaryUsageBaseline === 'function') {
+                                await root.LctBgCandidates.syncGlossaryUsageBaseline(next);
+                            }
                         }
                         // Batch apply changes glossarySig once; clear stale cache entries cleanly (R-4).
                         if (typeof cacheClear === 'function') await cacheClear();
@@ -511,6 +517,62 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         sendResponse({ ok: true, ...res });
                     } catch (e) {
                         sendResponse({ ok: false, dismissed: 0, remaining: 0, error: e && e.message });
+                    }
+                    break;
+                }
+
+                case 'GLOSSARY_INSIGHTS': {
+                    try {
+                        const entries = await loadGlossary();
+                        if (!root.LctBgCandidates) {
+                            sendResponse({ ok: true, domainProfiles: [], staleTerms: [] });
+                            break;
+                        }
+                        const staleDays = typeof message.staleDays === 'number' ? message.staleDays : 60;
+                        const [domainProfiles, staleTerms] = await Promise.all([
+                            root.LctBgCandidates.getDomainProfiles(entries),
+                            root.LctBgCandidates.listStaleGlossaryTerms(entries, { staleDays })
+                        ]);
+                        sendResponse({ ok: true, domainProfiles, staleTerms });
+                    } catch (e) {
+                        sendResponse({ ok: false, domainProfiles: [], staleTerms: [], error: e && e.message });
+                    }
+                    break;
+                }
+
+                case 'GLOSSARY_PRUNE_STALE': {
+                    try {
+                        const targets = new Set((Array.isArray(message.sources) ? message.sources : [])
+                            .map(s => typeof s === 'string' ? s.trim() : '')
+                            .filter(Boolean));
+                        if (targets.size === 0) {
+                            sendResponse({ ok: false, error: 'No terms selected' });
+                            break;
+                        }
+                        const current = await loadGlossary();
+                        const next = (Array.isArray(current) ? current : []).filter(([s]) => !targets.has(s));
+                        const removed = (Array.isArray(current) ? current.length : 0) - next.length;
+                        if (removed > 0) {
+                            let existingMeta = null;
+                            try {
+                                const stored = await browserAPI.storage.local.get(GLOSSARY_META_KEY);
+                                existingMeta = stored && stored[GLOSSARY_META_KEY] ? stored[GLOSSARY_META_KEY] : null;
+                            } catch (e) { /* keep default */ }
+                            const meta = {
+                                name: (existingMeta && typeof existingMeta.name === 'string') ? existingMeta.name : '',
+                                target: (existingMeta && typeof existingMeta.target === 'string') ? existingMeta.target : '',
+                                loadedAt: Date.now()
+                            };
+                            await browserAPI.storage.local.set({ [GLOSSARY_KEY]: next, [GLOSSARY_META_KEY]: meta });
+                            invalidateGlossary();
+                            if (root.LctBgCandidates && typeof root.LctBgCandidates.pruneGlossaryUsageStats === 'function') {
+                                await root.LctBgCandidates.pruneGlossaryUsageStats(Array.from(targets));
+                            }
+                            if (typeof cacheClear === 'function') await cacheClear();
+                        }
+                        sendResponse({ ok: true, removed, glossaryCount: next.length });
+                    } catch (e) {
+                        sendResponse({ ok: false, removed: 0, error: e && e.message });
                     }
                     break;
                 }

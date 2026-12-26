@@ -143,13 +143,13 @@ function buildGlossaryAutomaton(entries) {
 }
 
 // Find glossary entries that occur in `text`. Returns an array of entry indices,
-// deduped, in first-seen order, capped at GLOSSARY_MAX_HITS. A Latin match is
-// rejected when it sits inside a larger word (e.g. "Container" in "Containers").
-function scanGlossary(root, entries, text) {
+// deduped, in first-seen order, capped at `cap` (default GLOSSARY_MAX_HITS).
+// A Latin match is rejected when it sits inside a larger word (e.g. "Container" in "Containers").
+function scanGlossary(root, entries, text, cap = GLOSSARY_MAX_HITS) {
     const seen = new Set();
     const order = [];
     let node = root;
-    for (let i = 0; i < text.length && order.length < GLOSSARY_MAX_HITS; i++) {
+    for (let i = 0; i < text.length && order.length < cap; i++) {
         const ch = text[i];
         while (node !== root && !node.next.has(ch)) node = node.fail;
         node = node.next.get(ch) || root;
@@ -166,7 +166,7 @@ function scanGlossary(root, entries, text) {
             if (cutStart || cutEnd) continue;
             seen.add(idx);
             order.push(idx);
-            if (order.length >= GLOSSARY_MAX_HITS) break;
+            if (order.length >= cap) break;
         }
     }
     return order;
@@ -174,18 +174,43 @@ function scanGlossary(root, entries, text) {
 
 // Build the glossary instruction block for the terms found in `text`. Returns ''
 // when the glossary is empty or nothing matches, so prompts are unchanged.
-async function buildGlossaryBlock(settings, text, targetLanguage) {
+async function buildGlossaryBlock(settings, text, targetLanguage, options = {}) {
     if (settings.useGlossary === false) return '';
     const entries = await loadGlossary();
     if (!entries.length || !glossaryAppliesTo(targetLanguage)) return '';
     if (!glossaryAutomaton) glossaryAutomaton = buildGlossaryAutomaton(entries);
-    const hits = scanGlossary(glossaryAutomaton, entries, text);
+    const host = (options && typeof options.host === 'string') ? options.host : '';
+    let preferredTerms = null;
+    if (host && root.LctBgCandidates && typeof root.LctBgCandidates.getDomainPreferredTerms === 'function') {
+        try { preferredTerms = await root.LctBgCandidates.getDomainPreferredTerms(host); }
+        catch (e) { preferredTerms = null; }
+    }
+    const scanCap = preferredTerms ? GLOSSARY_MAX_HITS * 4 : GLOSSARY_MAX_HITS;
+    let hits = scanGlossary(glossaryAutomaton, entries, text, scanCap);
     if (!hits.length) return '';
+    if (preferredTerms && hits.length > GLOSSARY_MAX_HITS) {
+        const domainHits = [];
+        const otherHits = [];
+        for (const idx of hits) {
+            const src = entries[idx][0];
+            if (preferredTerms.has(src)) domainHits.push(idx);
+            else otherHits.push(idx);
+        }
+        domainHits.sort((a, b) => (preferredTerms.get(entries[b][0]) || 0) - (preferredTerms.get(entries[a][0]) || 0));
+        hits = domainHits.concat(otherHits).slice(0, GLOSSARY_MAX_HITS);
+    } else if (hits.length > GLOSSARY_MAX_HITS) {
+        hits = hits.slice(0, GLOSSARY_MAX_HITS);
+    }
+    const matchedSources = [];
     const lines = hits.map(idx => {
         const [src, tgt] = entries[idx];
+        matchedSources.push(src);
         const target = (tgt === undefined || tgt === '') ? src : tgt;
         return `- "${src}" => "${target}"`;
     });
+    if (matchedSources.length && root.LctBgCandidates && typeof root.LctBgCandidates.recordGlossaryHits === 'function') {
+        root.LctBgCandidates.recordGlossaryHits(matchedSources, { host }).catch(() => {});
+    }
     return `[Glossary] Use these exact translations for the listed terms. Keep them consistent and do not alter them:\n${lines.join('\n')}`;
 }
 

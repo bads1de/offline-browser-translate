@@ -94,6 +94,12 @@ const elements = {
     glossaryCandidatesList: document.getElementById('glossaryCandidatesList'),
     refreshGlossaryCandidates: document.getElementById('refreshGlossaryCandidates'),
     applyGlossaryCandidates: document.getElementById('applyGlossaryCandidates'),
+    glossaryInsightsBox: document.getElementById('glossaryInsightsBox'),
+    refreshGlossaryInsights: document.getElementById('refreshGlossaryInsights'),
+    glossaryDomainProfiles: document.getElementById('glossaryDomainProfiles'),
+    glossaryStaleBadge: document.getElementById('glossaryStaleBadge'),
+    glossaryStaleList: document.getElementById('glossaryStaleList'),
+    pruneStaleGlossary: document.getElementById('pruneStaleGlossary'),
     // new glossary UI elements
     glossaryTargetLangPickerEl: document.getElementById('glossaryTargetLangPickerEl'),
     glossaryTargetLangTrigger: document.getElementById('glossaryTargetLangTrigger'),
@@ -618,7 +624,7 @@ async function refreshCacheCount() {
 }
 
 const CACHE_BROWSER_PAGE_SIZE = 50;
-let cacheBrowserState = { query: '', offset: 0, total: 0, items: [] };
+let cacheBrowserState = { query: '', offset: 0, total: 0, items: [], truncated: false };
 let cacheBrowserSeq = 0;
 
 function formatCacheTimestamp(ts) {
@@ -634,7 +640,7 @@ function formatCacheTimestamp(ts) {
 
 function renderCacheBrowser() {
     if (!elements.cacheBrowserList) return;
-    const { items, total, offset, query } = cacheBrowserState;
+    const { items, total, offset, query, truncated } = cacheBrowserState;
     elements.cacheBrowserList.replaceChildren();
 
     if (elements.deleteShownCache) {
@@ -643,14 +649,17 @@ function renderCacheBrowser() {
 
     if (elements.cacheBrowserMeta) {
         if (total === 0) {
-            elements.cacheBrowserMeta.textContent = '';
+            elements.cacheBrowserMeta.textContent = truncated ? t('cache.scanTruncatedHint') : '';
         } else {
             const start = offset + 1;
             const end = Math.min(total, offset + items.length);
-            elements.cacheBrowserMeta.textContent = t('cache.showingRange')
+            const base = t('cache.showingRange')
                 .replace('{start}', start.toLocaleString())
                 .replace('{end}', end.toLocaleString())
                 .replace('{total}', total.toLocaleString());
+            elements.cacheBrowserMeta.textContent = truncated
+                ? `${base} ${t('cache.scanTruncatedHint')}`
+                : base;
         }
     }
 
@@ -850,15 +859,16 @@ async function loadCacheBrowserPage(offset = 0) {
         if (seq !== cacheBrowserSeq) return;
         const items = Array.isArray(res && res.items) ? res.items : [];
         const total = (res && typeof res.total === 'number') ? res.total : items.length;
+        const truncated = !!(res && res.truncated);
         if (items.length === 0 && offset > 0 && total > 0) {
             const lastOffset = Math.floor((total - 1) / CACHE_BROWSER_PAGE_SIZE) * CACHE_BROWSER_PAGE_SIZE;
             return loadCacheBrowserPage(Math.max(0, lastOffset));
         }
-        cacheBrowserState = { query, offset: Math.max(0, offset), total, items };
+        cacheBrowserState = { query, offset: Math.max(0, offset), total, items, truncated };
         renderCacheBrowser();
     } catch (e) {
         if (seq !== cacheBrowserSeq) return;
-        cacheBrowserState = { query, offset: 0, total: 0, items: [] };
+        cacheBrowserState = { query, offset: 0, total: 0, items: [], truncated: false };
         renderCacheBrowser();
     }
 }

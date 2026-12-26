@@ -399,7 +399,7 @@ async function requestBatch(ctx, settings, targetLanguage, items, options = {}) 
     // models expect a fixed prompt shape and would treat an extra instruction
     // block as text to translate. Whole-segment mappings still apply to them.
     if (!ctx.isPlainText) {
-        const glossaryBlock = await buildGlossaryBlock(settings, mappedItems.map(m => m.text).join('\n'), targetLanguage);
+        const glossaryBlock = await buildGlossaryBlock(settings, mappedItems.map(m => m.text).join('\n'), targetLanguage, { host: options && options.host || '' });
         if (glossaryBlock) userPrompt = `${glossaryBlock}\n\n${userPrompt}`;
     }
     const llmStartTs = performance.now();
@@ -705,12 +705,18 @@ async function translate(textItems, targetLanguage, settings, onPartial = null, 
     let glossaryExactCount = 0;
     const exactIndex = await getGlossaryExactIndex(settings, targetLanguage);
     if (exactIndex) {
+        const exactHitTerms = [];
         for (const g of groups.values()) {
-            const direct = exactIndex.get(g.item.text.trim());
+            const trimmed = g.item.text.trim();
+            const direct = exactIndex.get(trimmed);
             if (direct !== undefined) {
                 results.set(g.item.id, direct);
+                exactHitTerms.push(trimmed);
                 glossaryExactCount++;
             }
+        }
+        if (exactHitTerms.length && root.LctBgCandidates && typeof root.LctBgCandidates.recordGlossaryHits === 'function') {
+            root.LctBgCandidates.recordGlossaryHits(exactHitTerms, { host }).catch(() => {});
         }
         if (glossaryExactCount) {
             debugLog(`[Background] glossary: ${glossaryExactCount} whole-segment match(es) resolved without the model`);

@@ -741,6 +741,28 @@
                             <div class="glossary-candidates-list" id="glossaryCandidatesList" role="list"></div>
                         </div>
 
+                        <div class="glossary-candidates-box" id="glossaryInsightsBox">
+                            <div class="glossary-candidates-header">
+                                <div class="glossary-candidates-title-row">
+                                    <strong data-i18n="glossary.insightsTitle">🌐 Domain profiles &amp; stale terms</strong>
+                                </div>
+                                <div class="glossary-candidates-actions">
+                                    <button type="button" id="refreshGlossaryInsights" class="secondary-btn btn-sm" data-i18n="cache.refresh">↻ Refresh</button>
+                                </div>
+                            </div>
+                            <p class="hint" data-i18n="glossary.domainProfilesDesc">Sites where your glossary terms are actively used (hostnames only, stored locally).</p>
+                            <div class="glossary-domain-profiles" id="glossaryDomainProfiles" role="list"></div>
+
+                            <div class="glossary-stale-header">
+                                <div class="glossary-candidates-title-row">
+                                    <strong data-i18n="glossary.staleTitle">🧹 Unused terms (60+ days)</strong>
+                                    <span class="glossary-badge" id="glossaryStaleBadge">0</span>
+                                </div>
+                                <button type="button" id="pruneStaleGlossary" class="danger-btn btn-sm" disabled data-i18n="glossary.stalePrune">Remove selected</button>
+                            </div>
+                            <div class="glossary-candidates-list" id="glossaryStaleList" role="list"></div>
+                        </div>
+
                         <details class="help-details glossary-help">
                             <summary data-i18n="glossary.tsvSummary">TSV format</summary>
                             <p class="hint">
