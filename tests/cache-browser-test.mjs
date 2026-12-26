@@ -259,5 +259,171 @@ console.log('3. Background & Options wiring:');
         && optsI18n.includes("'cache.glossarySaveAndDrop': '登録してキャッシュ削除'"));
 }
 
+// ============================================================================
+// 4. Options cache browser rendering of the truncated-scan hint
+// ============================================================================
+console.log('4. Options cache browser truncated-scan hint:');
+{
+    const makeEl = (tag = 'div') => {
+        const listeners = new Map();
+        const children = [];
+        return {
+            tagName: tag.toUpperCase(),
+            className: '',
+            type: '',
+            value: '',
+            textContent: '',
+            title: '',
+            hidden: false,
+            disabled: false,
+            checked: false,
+            children,
+            append(...nodes) { children.push(...nodes); },
+            appendChild(node) { children.push(node); return node; },
+            replaceChildren(...nodes) { children.length = 0; children.push(...nodes); },
+            setAttribute(name, value) { this[`attr:${name}`] = value; },
+            addEventListener(type, fn) {
+                if (!listeners.has(type)) listeners.set(type, []);
+                listeners.get(type).push(fn);
+            },
+            trigger(type) {
+                for (const fn of listeners.get(type) || []) fn();
+            },
+            remove() {},
+            focus() {},
+            select() {}
+        };
+    };
+    const makePicker = () => ({
+        init() {},
+        onChange: null,
+        onPinnedChange: null,
+        pinned: [],
+        setPinned() {},
+        setModels() {},
+        setValue() {},
+        getValue() { return ''; }
+    });
+    const sent = [];
+    let nextResponse = null;
+    const ctx = {
+        console,
+        Date,
+        Math,
+        Number,
+        String,
+        JSON,
+        Error,
+        Map,
+        Set,
+        Array,
+        Object,
+        Promise,
+        parseInt,
+        parseFloat,
+        isNaN,
+        structuredClone: (value) => JSON.parse(JSON.stringify(value)),
+        document: {
+            getElementById: () => null,
+            querySelectorAll: () => [],
+            addEventListener() {},
+            createElement: (tag) => makeEl(tag),
+            hidden: false,
+            activeElement: null
+        },
+        browser: {
+            runtime: {
+                async sendMessage(message) {
+                    sent.push(message);
+                    if (nextResponse instanceof Error) throw nextResponse;
+                    return nextResponse;
+                }
+            },
+            storage: {
+                onChanged: { addListener() {} }
+            }
+        },
+        SettingsClient: {
+            createSettingsClient: () => ({ save: async (s) => s, load: async () => ({}) })
+        },
+        createLanguagePicker: makePicker,
+        createModelPicker: makePicker,
+        createSimpleSelect: makePicker,
+        createToast: () => () => {},
+        DEFAULT_SETTINGS: {},
+        LANGUAGES: { en: 'English', ja: '日本語' },
+        t: (key) => ({
+            'cache.loading': 'Loading…',
+            'cache.showingRange': 'Showing {start}–{end} of {total}',
+            'cache.scanTruncatedHint': 'HINT: searched latest 20,000 entries',
+            'cache.empty': 'No cached translations yet',
+            'cache.noMatches': 'No matching entries',
+            'cache.addToGlossary': '+ Glossary',
+            'cache.entryDelete': 'Delete',
+            'cache.glossarySourceLabel': 'Source',
+            'cache.glossaryTargetLabel': 'Translation',
+            'cache.glossarySaveAndDrop': 'Save & drop cache',
+            'cache.glossaryCancel': 'Cancel'
+        }[key] || key)
+    };
+    ctx.self = ctx;
+    ctx.globalThis = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(read('options/options.js'), ctx);
+
+    const elements = vm.runInContext('elements', ctx);
+    elements.cacheBrowser = makeEl('div');
+    elements.cacheBrowser.hidden = false;
+    elements.cacheBrowserMeta = makeEl('div');
+    elements.cacheBrowserList = makeEl('div');
+    elements.deleteShownCache = makeEl('button');
+    elements.cacheSearchInput = makeEl('input');
+    elements.cacheSortSelect = makeEl('select');
+    elements.cacheSortSelect.value = 'recent';
+    elements.cacheBrowserPager = makeEl('div');
+    elements.cachePrevPage = makeEl('button');
+    elements.cacheNextPage = makeEl('button');
+    elements.cachePageInfo = makeEl('span');
+
+    const item = {
+        key: 'k1',
+        sourceText: 'Hello',
+        translatedText: 'こんにちは',
+        source: 'en',
+        target: 'ja',
+        model: 'qwen3',
+        ts: 1700000000000
+    };
+
+    nextResponse = { items: [item], total: 1, truncated: true };
+    await ctx.loadCacheBrowserPage(0);
+    check('truncated search shows the scan-limit hint alongside the showing range',
+        elements.cacheBrowserMeta.textContent === 'Showing 1–1 of 1 HINT: searched latest 20,000 entries'
+        && elements.cacheBrowserList.children.length === 1
+        && sent[0].type === 'CACHE_LIST' && sent[0].limit === 50 && sent[0].offset === 0,
+        { meta: elements.cacheBrowserMeta.textContent, sent: sent[0] });
+
+    nextResponse = { items: [item], total: 1, truncated: false };
+    await ctx.loadCacheBrowserPage(0);
+    check('non-truncated search omits the hint and reports truncated=false by default',
+        elements.cacheBrowserMeta.textContent === 'Showing 1–1 of 1'
+        && !elements.cacheBrowserMeta.textContent.includes('HINT'),
+        elements.cacheBrowserMeta.textContent);
+
+    nextResponse = { items: [], total: 0, truncated: true };
+    await ctx.loadCacheBrowserPage(0);
+    check('empty truncated result shows the hint alone and the empty state',
+        elements.cacheBrowserMeta.textContent === 'HINT: searched latest 20,000 entries'
+        && elements.cacheBrowserList.children[0].textContent === 'No cached translations yet',
+        { meta: elements.cacheBrowserMeta.textContent, empty: elements.cacheBrowserList.children[0].textContent });
+
+    nextResponse = new Error('background unavailable');
+    await ctx.loadCacheBrowserPage(0);
+    check('failed cache list request resets the meta line and truncated state',
+        elements.cacheBrowserMeta.textContent === ''
+        && elements.cacheBrowserList.children[0].textContent === 'No cached translations yet',
+        { meta: elements.cacheBrowserMeta.textContent });
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

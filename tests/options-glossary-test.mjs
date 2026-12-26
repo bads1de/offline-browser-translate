@@ -31,10 +31,12 @@ function makeEl(tag = 'div') {
         title: '',
         hidden: false,
         checked: false,
+        disabled: false,
         children,
         append(...nodes) { children.push(...nodes); },
         appendChild(node) { children.push(node); return node; },
         replaceChildren(...nodes) { children.length = 0; children.push(...nodes); },
+        setAttribute(name, value) { this[`attr:${name}`] = value; },
         addEventListener(type, fn) {
             if (!listeners.has(type)) listeners.set(type, []);
             listeners.get(type).push(fn);
@@ -45,7 +47,7 @@ function makeEl(tag = 'div') {
     };
 }
 
-function createHarness(sendMessageImpl) {
+function createHarness(sendMessageImpl, options = {}) {
     const elements = {
         glossaryRows: makeEl('div'),
         glossaryFilter: makeEl('input'),
@@ -55,7 +57,17 @@ function createHarness(sendMessageImpl) {
         useGlossary: makeEl('input'),
         glossaryStatusBadge: makeEl('span')
     };
+    if (options.withInsights) {
+        elements.glossaryInsightsBox = makeEl('div');
+        elements.glossaryDomainProfiles = makeEl('div');
+        elements.glossaryStaleBadge = makeEl('span');
+        elements.glossaryStaleList = makeEl('div');
+        elements.pruneStaleGlossary = makeEl('button');
+    }
+    const toasts = [];
+    let refreshCacheCountCalls = 0;
     let pickerVal = '';
+    const tImpl = options.tImpl || ((key, vars) => (vars ? `${key}:${JSON.stringify(vars)}` : key));
     const ctx = {
         elements,
         document: { createElement: (tag) => makeEl(tag) },
@@ -68,9 +80,9 @@ function createHarness(sendMessageImpl) {
                 sendMessage: sendMessageImpl || (async () => ({ entries: [], target: '' }))
             }
         },
-        t(key, vars) {
-            return vars ? `${key}:${JSON.stringify(vars)}` : key;
-        },
+        t: tImpl,
+        showToast(message, type) { toasts.push({ message, type: type || 'info' }); },
+        refreshCacheCount: async () => { refreshCacheCountCalls++; },
         Map,
         Array,
         Promise
@@ -80,6 +92,8 @@ function createHarness(sendMessageImpl) {
     return {
         ctx,
         elements,
+        toasts,
+        getRefreshCacheCountCalls: () => refreshCacheCountCalls,
         getPickerVal: () => pickerVal,
         getState: () => vm.runInContext(
             '({ rows: glossaryEditorRows, dirty: glossaryEditorDirty, target: glossaryEditorTargetLang, loaded: glossaryEditorLoaded })',
@@ -214,6 +228,148 @@ console.log('4. syncGlossaryEditorTerm & updateGlossaryVisibility:');
     const visibleWhenOn = !h.elements.glossarySettings.hidden;
     check('updateGlossaryVisibility mirrors useGlossary checkbox',
         hiddenWhenOff && visibleWhenOn);
+}
+
+console.log('5. Glossary insights UI & stale-term pruning (Phase 3):');
+{
+    const tImpl = (key, vars) => {
+        const templates = {
+            'glossary.domainTermsSummary': '{terms}語 · ×{hits}',
+            'glossary.staleUnusedDays': '{days}日間未使用',
+            'glossary.stalePruned': '{count} 件の未参照用語を用語集から削除しました'
+        };
+        let out = templates[key] || key;
+        if (vars) {
+            for (const [k, v] of Object.entries(vars)) out = out.replace(`{${k}}`, String(v));
+        }
+        return out;
+    };
+    const sent = [];
+    let insightsResponse = {
+        ok: true,
+        domainProfiles: [
+            { domain: 'github.com', termCount: 2, totalHits: 5, lastUsedAt: 100, topTerms: ['Pull Request', 'Commit'] }
+        ],
+        staleTerms: [
+            { source: 'OldTerm', target: '古い用語', hits: 0, lastUsedAt: 0, unusedDays: 75 },
+            { source: 'OldUsed', target: '昔の用語', hits: 2, lastUsedAt: 10, unusedDays: 90 }
+        ]
+    };
+    const pruneResponse = { ok: true, removed: 1, glossaryCount: 2 };
+    const h = createHarness(async (message) => {
+        sent.push(message);
+        if (!message || typeof message !== 'object') return {};
+        if (message.type === 'GLOSSARY_INSIGHTS') return insightsResponse;
+        if (message.type === 'GLOSSARY_CANDIDATES_LIST') return { items: [], total: 0 };
+        if (message.type === 'GET_GLOSSARY_ENTRIES') {
+            return {
+                entries: [['OldUsed', '昔の用語'], ['Pull Request', 'プルリクエスト']],
+                target: 'ja'
+            };
+        }
+        if (message.type === 'GLOSSARY_PRUNE_STALE') return pruneResponse;
+        return {};
+    }, { withInsights: true, tImpl });
+
+    await h.ctx.refreshGlossaryStatus();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const insightsMsg = sent.find(m => m.type === 'GLOSSARY_INSIGHTS');
+    check('refreshGlossaryInsights requests GLOSSARY_INSIGHTS with the 60-day threshold',
+        insightsMsg && insightsMsg.staleDays === 60, sent);
+
+    const domainCards = h.elements.glossaryDomainProfiles.children;
+    const head = domainCards[0] && domainCards[0].children[0];
+    const termBtns = domainCards[0] && domainCards[0].children[1];
+    check('domain profile cards render the hostname, term/hit summary, and clickable top terms',
+        domainCards.length === 1
+        && head.children[0].textContent === 'github.com'
+        && head.children[1].textContent === '2語 · ×5'
+        && termBtns.children.length === 2
+        && termBtns.children[0].textContent === 'Pull Request'
+        && termBtns.children[1].textContent === 'Commit',
+        domainCards);
+
+    const staleRows = h.elements.glossaryStaleList.children;
+    const firstBody = staleRows[0] && staleRows[0].children[1];
+    check('stale term rows render source→target, days-unused badge, and count badge',
+        staleRows.length === 2
+        && h.elements.glossaryStaleBadge.textContent === '2'
+        && h.elements.glossaryStaleBadge.className === 'glossary-badge loaded'
+        && firstBody.children[0].textContent === 'OldTerm → 古い用語'
+        && firstBody.children[1].children[0].textContent === '75日間未使用'
+        && h.elements.pruneStaleGlossary.disabled === true,
+        staleRows);
+
+    const checkbox = staleRows[0].children[0];
+    checkbox.checked = true;
+    checkbox.trigger('change');
+    check('selecting a stale term enables the prune button',
+        h.elements.pruneStaleGlossary.disabled === false);
+
+    termBtns.children[0].trigger('click');
+    check('clicking a top term filters the glossary editor to that term',
+        h.elements.glossaryFilter.value === 'Pull Request'
+        && h.elements.glossaryRows.children.length === 1,
+        { filter: h.elements.glossaryFilter.value, rows: h.elements.glossaryRows.children.length });
+
+    await h.ctx.pruneSelectedStaleGlossary();
+    const pruneMsg = sent.find(m => m.type === 'GLOSSARY_PRUNE_STALE');
+    check('pruneSelectedStaleGlossary sends the selected sources, shows success toast, and refreshes counts',
+        pruneMsg && JSON.stringify(pruneMsg.sources) === JSON.stringify(['OldTerm'])
+        && h.toasts.some(t => t.message === '1 件の未参照用語を用語集から削除しました' && t.type === 'info')
+        && h.getRefreshCacheCountCalls() === 1,
+        { pruneMsg, toasts: h.toasts, cacheCountCalls: h.getRefreshCacheCountCalls() });
+
+    insightsResponse = { ok: true, domainProfiles: [], staleTerms: [] };
+    await h.ctx.refreshGlossaryInsights();
+    check('empty insights render empty-state messages and reset the badge/button',
+        h.elements.glossaryDomainProfiles.children[0].textContent === 'glossary.domainProfilesEmpty'
+        && h.elements.glossaryStaleList.children[0].textContent === 'glossary.staleEmpty'
+        && h.elements.glossaryStaleBadge.textContent === '0'
+        && h.elements.glossaryStaleBadge.className === 'glossary-badge'
+        && h.elements.pruneStaleGlossary.disabled === true,
+        { badge: h.elements.glossaryStaleBadge, disabled: h.elements.pruneStaleGlossary.disabled });
+}
+{
+    const tImpl = (key) => key;
+    let pruneAttempts = 0;
+    const h = createHarness(async (message) => {
+        if (!message || typeof message !== 'object') return {};
+        if (message.type === 'GLOSSARY_INSIGHTS') {
+            return {
+                ok: true,
+                domainProfiles: [{ domain: 'x.test', termCount: 1, totalHits: 1, topTerms: ['Stale'] }],
+                staleTerms: [{ source: 'Stale', target: '古', hits: 0, lastUsedAt: 0, unusedDays: 70 }]
+            };
+        }
+        if (message.type === 'GET_GLOSSARY_ENTRIES') return { entries: [['Stale', '古']], target: 'ja' };
+        if (message.type === 'GLOSSARY_CANDIDATES_LIST') return { items: [], total: 0 };
+        if (message.type === 'GLOSSARY_PRUNE_STALE') {
+            pruneAttempts++;
+            return { ok: false, error: 'boom' };
+        }
+        return {};
+    }, { withInsights: true, tImpl });
+
+    await h.ctx.refreshGlossaryStatus();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const row = h.elements.glossaryStaleList.children[0];
+    row.children[0].checked = true;
+    row.children[0].trigger('change');
+    await h.ctx.pruneSelectedStaleGlossary();
+    check('failed stale prune shows an error toast and re-enables the prune button',
+        pruneAttempts === 1
+        && h.toasts.some(t => t.message === 'glossary.stalePruneFailed' && t.type === 'error')
+        && h.elements.pruneStaleGlossary.disabled === false,
+        { attempts: pruneAttempts, toasts: h.toasts, disabled: h.elements.pruneStaleGlossary.disabled });
+
+    const hErr = createHarness(async () => { throw new Error('worker unavailable'); }, { withInsights: true, tImpl });
+    await hErr.ctx.refreshGlossaryInsights();
+    check('refreshGlossaryInsights falls back to empty states when messaging fails',
+        hErr.elements.glossaryDomainProfiles.children[0].textContent === 'glossary.domainProfilesEmpty'
+        && hErr.elements.glossaryStaleList.children[0].textContent === 'glossary.staleEmpty'
+        && hErr.elements.pruneStaleGlossary.disabled === true);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

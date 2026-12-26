@@ -127,6 +127,7 @@ function createRouterHarness(overrides = {}) {
             },
             invalidateGlossary() { calls.invalidateGlossary++; }
         },
+        LctBgCandidates: overrides.candidates,
         LctBgTranslate: {
             async translate(texts, targetLang, s, _reporter, opts) {
                 calls.translate.push({ texts, targetLang, s, opts });
@@ -319,6 +320,130 @@ console.log('3. Cache, Glossary, PDF fallback, and Unknown message:');
         noSyncRedir.resp.mode === 'unsupported'
         && noOpenOrig.resp.ok === false
         && unk.resp.error === 'Unknown message type');
+}
+
+console.log('4. Glossary insights & stale-term pruning (Phase 3):');
+{
+    const calls = {
+        getDomainProfiles: [],
+        listStale: [],
+        pruneStats: [],
+        syncBaseline: [],
+        removeCandidates: []
+    };
+    const candidates = {
+        async getDomainProfiles(entries) {
+            calls.getDomainProfiles.push(entries);
+            return [{ domain: 'github.com', termCount: 2, totalHits: 5, lastUsedAt: 123, topTerms: ['GPU', 'CPU'] }];
+        },
+        async listStaleGlossaryTerms(entries, opts) {
+            calls.listStale.push({ entries, opts });
+            return [{ source: 'RAM', target: 'メモリ', hits: 0, lastUsedAt: 0, unusedDays: 75 }];
+        },
+        async pruneGlossaryUsageStats(sources) {
+            calls.pruneStats.push(sources);
+            return sources.length;
+        },
+        async syncGlossaryUsageBaseline(entries) {
+            calls.syncBaseline.push(entries);
+        },
+        async removeCandidates(sources) {
+            calls.removeCandidates.push(sources);
+            return { removed: sources.length, remaining: 0 };
+        },
+        async listPendingCandidates() {
+            return { items: [], total: 0 };
+        }
+    };
+    const h = createRouterHarness({ candidates });
+    h.storageData.set('glossaryMeta', { name: 'my.tsv', target: 'ja', loadedAt: 111 });
+
+    const insights = await h.dispatch({ type: 'GLOSSARY_INSIGHTS', staleDays: 30 });
+    check('GLOSSARY_INSIGHTS returns domain profiles and stale terms with staleDays forwarded',
+        insights.resp.ok === true
+        && insights.resp.domainProfiles.length === 1 && insights.resp.domainProfiles[0].domain === 'github.com'
+        && insights.resp.staleTerms.length === 1 && insights.resp.staleTerms[0].source === 'RAM'
+        && calls.getDomainProfiles.length === 1 && calls.getDomainProfiles[0].length === 3
+        && calls.listStale[0].opts.staleDays === 30,
+        { resp: insights.resp, calls });
+
+    const insightsDefault = await h.dispatch({ type: 'GLOSSARY_INSIGHTS' });
+    check('GLOSSARY_INSIGHTS defaults staleDays to 60',
+        insightsDefault.resp.ok === true && calls.listStale[1].opts.staleDays === 60,
+        calls.listStale);
+
+    const noCandidates = createRouterHarness();
+    const emptyInsights = await noCandidates.dispatch({ type: 'GLOSSARY_INSIGHTS' });
+    check('GLOSSARY_INSIGHTS degrades to empty arrays when candidates module is unavailable',
+        emptyInsights.resp.ok === true
+        && emptyInsights.resp.domainProfiles.length === 0 && emptyInsights.resp.staleTerms.length === 0,
+        emptyInsights.resp);
+
+    const badCandidates = createRouterHarness({
+        candidates: {
+            async getDomainProfiles() { throw new Error('stats unavailable'); },
+            async listStaleGlossaryTerms() { return []; }
+        }
+    });
+    const failedInsights = await badCandidates.dispatch({ type: 'GLOSSARY_INSIGHTS' });
+    check('GLOSSARY_INSIGHTS reports a failure payload when candidates throws',
+        failedInsights.resp.ok === false && failedInsights.resp.error === 'stats unavailable'
+        && failedInsights.resp.domainProfiles.length === 0 && failedInsights.resp.staleTerms.length === 0,
+        failedInsights.resp);
+
+    const badPrune = await h.dispatch({ type: 'GLOSSARY_PRUNE_STALE', sources: ['   ', null] });
+    check('GLOSSARY_PRUNE_STALE rejects an empty selection',
+        badPrune.resp.ok === false && badPrune.resp.error === 'No terms selected', badPrune.resp);
+
+    const noMatchPrune = await h.dispatch({ type: 'GLOSSARY_PRUNE_STALE', sources: ['MissingTerm'] });
+    check('GLOSSARY_PRUNE_STALE is a no-op when no glossary entries match',
+        noMatchPrune.resp.ok === true && noMatchPrune.resp.removed === 0
+        && calls.pruneStats.length === 0 && h.calls.cacheClear === 0,
+        { resp: noMatchPrune.resp, pruneStats: calls.pruneStats, cacheClear: h.calls.cacheClear });
+
+    const prune = await h.dispatch({ type: 'GLOSSARY_PRUNE_STALE', sources: [' RAM ', 'NoSuchTerm', ''] });
+    const storedEntries = h.storageData.get('glossaryEntries');
+    const storedMeta = h.storageData.get('glossaryMeta');
+    check('GLOSSARY_PRUNE_STALE removes only target terms, preserves meta, prunes stats, and clears cache',
+        prune.resp.ok === true && prune.resp.removed === 1 && prune.resp.glossaryCount === 2
+        && Array.isArray(storedEntries) && storedEntries.length === 2
+        && !storedEntries.some(([s]) => s === 'RAM')
+        && storedEntries.some(([s]) => s === 'GPU') && storedEntries.some(([s]) => s === 'CPU')
+        && storedMeta.name === 'my.tsv' && storedMeta.target === 'ja' && storedMeta.loadedAt > 111
+        && calls.pruneStats.length === 1
+        && JSON.stringify(calls.pruneStats[0]) === JSON.stringify(['RAM', 'NoSuchTerm'])
+        && h.calls.cacheClear === 1
+        && h.calls.invalidateGlossary >= 1,
+        { resp: prune.resp, storedEntries, storedMeta, pruneStats: calls.pruneStats });
+
+    const save = await h.dispatch({
+        type: 'SAVE_GLOSSARY',
+        entries: [['Alpha', 'アルファ']],
+        name: 'new.tsv',
+        target: 'ja'
+    });
+    check('SAVE_GLOSSARY syncs the usage stats baseline for the saved entries',
+        save.resp.ok === true && calls.syncBaseline.length === 1
+        && calls.syncBaseline[0].length === 1 && calls.syncBaseline[0][0][0] === 'Alpha',
+        calls.syncBaseline);
+
+    const beforeApply = h.calls.cacheClear;
+    const applied = await h.dispatch({
+        type: 'GLOSSARY_CANDIDATES_APPLY',
+        entries: [
+            { source: 'NewTerm', target: '新用語' },
+            { source: 'Alpha', target: 'アルファ改' }
+        ]
+    });
+    check('GLOSSARY_CANDIDATES_APPLY removes applied candidates and syncs the usage baseline',
+        applied.resp.ok === true && applied.resp.added === 1 && applied.resp.updated === 1
+        && calls.removeCandidates.length === 1
+        && JSON.stringify(calls.removeCandidates[0]) === JSON.stringify(['NewTerm', 'Alpha'])
+        && calls.syncBaseline.length === 2 && calls.syncBaseline[1].length === 2
+        && calls.syncBaseline[1].some(([s, t]) => s === 'NewTerm' && t === '新用語')
+        && calls.syncBaseline[1].some(([s, t]) => s === 'Alpha' && t === 'アルファ改')
+        && h.calls.cacheClear === beforeApply + 1,
+        { resp: applied.resp, syncBaseline: calls.syncBaseline, removeCandidates: calls.removeCandidates });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

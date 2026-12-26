@@ -81,7 +81,10 @@ check('OCR fields and server note are inside the wrapper',
 check('options.js toggles the OCR fields visibility',
     optionsJs.includes('function updatePdfOcrVisibility') && optionsJs.includes('updatePdfOcrVisibility();')
     && eventsJs.includes("updatePdfOcrVisibility"));
-check('long PDF notes are collapsed into a details block', /<details class="help-details">/.test(html));
+check('long PDF notes are consolidated into the redirect description (legacy details notes removed)',
+    html.includes('data-i18n="pdf.autoRedirectDesc"')
+    && !html.includes('pdf.downloadNote')
+    && !html.includes('pdf.nativeViewerNote'));
 
 // --- Accessibility wiring -----------------------------------------------------
 check('skip link precedes the layout', html.indexOf('class="skip-link"') !== -1

@@ -28,6 +28,8 @@ function createPipelineHarness({
 } = {}) {
     const cacheStore = new Map(initialCache);
     const httpCalls = [];
+    const glossaryBuildCalls = [];
+    const glossaryHitCalls = [];
 
     const ctx = {
         console: { log() {}, warn() {}, error() {} },
@@ -73,9 +75,18 @@ function createPipelineHarness({
             detectModelProvider: async () => provider
         },
         LctBgGlossary: {
-            buildGlossaryBlock: async () => '',
+            buildGlossaryBlock: async (_settings, text, target, options) => {
+                glossaryBuildCalls.push({ text, target, options });
+                return '';
+            },
             getGlossarySignature: async () => 'g0',
             getGlossaryExactIndex: async () => exactGlossary
+        },
+        LctBgCandidates: {
+            async recordGlossaryHits(sources, opts) {
+                glossaryHitCalls.push({ sources, opts });
+                return sources.length;
+            }
         }
     };
     ctx.self = ctx;
@@ -88,7 +99,9 @@ function createPipelineHarness({
     return {
         api: ctx.LctBgTranslate,
         cacheStore,
-        httpCalls
+        httpCalls,
+        glossaryBuildCalls,
+        glossaryHitCalls
     };
 }
 
@@ -251,6 +264,54 @@ console.log('4. ocrPage across Ollama and LMStudio:');
     }
     check('ocrPage rejects non-localhost server URLs (privacy invariant)',
         typeof remoteErr === 'string' && remoteErr.includes('local'), remoteErr);
+}
+
+console.log('5. Glossary host propagation and exact-match usage recording:');
+{
+    const exactGlossary = new Map([['OpenAI', 'OpenAI（エーピーアイ）']]);
+    const reply = {
+        choices: [{
+            message: { content: JSON.stringify({ translations: [{ id: 1, text: 'こんにちは世界' }] }) },
+            finish_reason: 'stop'
+        }]
+    };
+    const h = createPipelineHarness({
+        exactGlossary,
+        postJsonImpl: async () => reply
+    });
+    const res = await h.api.translate(
+        [{ id: 0, text: 'OpenAI' }, { id: 1, text: 'Hello world' }],
+        'ja',
+        BASE_SETTINGS,
+        null,
+        { host: 'GitHub.com' }
+    );
+    check('translate records exact whole-segment glossary hits with the page host',
+        res.translations[0].text === 'OpenAI（エーピーアイ）'
+        && h.glossaryHitCalls.length === 1
+        && JSON.stringify(h.glossaryHitCalls[0].sources) === JSON.stringify(['OpenAI'])
+        && h.glossaryHitCalls[0].opts.host === 'GitHub.com',
+        h.glossaryHitCalls);
+    check('requestBatch forwards the page host to buildGlossaryBlock',
+        h.glossaryBuildCalls.length === 1
+        && h.glossaryBuildCalls[0].options && h.glossaryBuildCalls[0].options.host === 'GitHub.com'
+        && h.glossaryBuildCalls[0].text.includes('Hello world')
+        && h.glossaryBuildCalls[0].target === 'ja',
+        h.glossaryBuildCalls);
+
+    const hNoHost = createPipelineHarness({
+        exactGlossary,
+        postJsonImpl: async () => reply
+    });
+    await hNoHost.api.translate(
+        [{ id: 0, text: 'OpenAI' }, { id: 1, text: 'Hello world' }],
+        'ja',
+        BASE_SETTINGS
+    );
+    check('translate defaults the host to an empty string when no options are passed',
+        hNoHost.glossaryHitCalls.length === 1 && hNoHost.glossaryHitCalls[0].opts.host === ''
+        && hNoHost.glossaryBuildCalls.length === 1 && hNoHost.glossaryBuildCalls[0].options.host === '',
+        { hits: hNoHost.glossaryHitCalls, builds: hNoHost.glossaryBuildCalls });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
