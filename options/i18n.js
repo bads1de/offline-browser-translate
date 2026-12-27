@@ -22,6 +22,7 @@ const OPTIONS_I18N = {
         'nav.compose': 'Compose Translation',
         'nav.pdf': 'PDF & Images',
         'nav.glossary': 'Glossary',
+        'nav.cache': 'Cache',
         'nav.advanced': 'Advanced',
 
         // General & Browsing section headers
@@ -222,6 +223,10 @@ const OPTIONS_I18N = {
         'cache.scanTruncatedHint': '(searched latest 20,000 entries — refine query to narrow down)',
         'cache.clearPrefix': '🗑️ Clear cache (',
         'cache.clearSuffix': ' entries)',
+        'cache.stats.stored': 'Saved phrases',
+        'cache.stats.storedMemory': 'In memory (session)',
+        'cache.stats.sessionHits': 'Session hits',
+        'cache.stats.promoted': 'Auto-promoted',
         'cache.cleared': 'Translation cache cleared',
         'cache.clearFailed': 'Failed to clear cache',
 
@@ -230,7 +235,7 @@ const OPTIONS_I18N = {
         'glossary.desc': 'Force consistent translations for specific terms. Whole-segment matches skip the model entirely; partial matches are added as hints. Only matching terms are sent per request, so a large dictionary is fine.',
         // Advanced section
         'advanced.sectionTitle': '🛠️ Advanced',
-        'advanced.sectionDesc': 'Cache, performance tuning, model output, prompts, and diagnostics.',
+        'advanced.sectionDesc': 'Performance tuning, model output, prompts, and diagnostics.',
         'advanced.promptsTitle': '📝 Model Output & Prompts',
         'advanced.promptsDesc': 'Control JSON output mode, request format, and custom prompt templates.',
         'glossary.enable': 'Enable glossary',
@@ -397,6 +402,7 @@ const OPTIONS_I18N = {
         'nav.compose': '入力欄翻訳',
         'nav.pdf': 'PDF・画像',
         'nav.glossary': '用語集',
+        'nav.cache': 'キャッシュ',
         'nav.advanced': '詳細設定',
 
         // 一般・Web翻訳セクション見出し
@@ -597,6 +603,10 @@ const OPTIONS_I18N = {
         'cache.scanTruncatedHint': '（最新 20,000 件までを検索 — キーワードを絞るとさらに精度が上がります）',
         'cache.clearPrefix': '🗑️ キャッシュを消去 (',
         'cache.clearSuffix': ' 件)',
+        'cache.stats.stored': '保存済みフレーズ',
+        'cache.stats.storedMemory': 'メモリ保持（今回のみ）',
+        'cache.stats.sessionHits': '今回のキャッシュヒット',
+        'cache.stats.promoted': '自動昇格（今回）',
         'cache.cleared': '翻訳キャッシュを消去しました',
         'cache.clearFailed': 'キャッシュの消去に失敗しました',
 
@@ -605,7 +615,7 @@ const OPTIONS_I18N = {
         'glossary.desc': '特定の用語の翻訳を統一します。セグメント全体が一致する場合はモデルを経由せず、部分一致はヒントとして追加されます。リクエストごとに一致した用語のみ送信されるため、大きな辞書でも問題ありません。',
         // 詳細設定
         'advanced.sectionTitle': '🛠️ 詳細設定',
-        'advanced.sectionDesc': 'キャッシュ、パフォーマンス調整、モデル出力・プロンプト、診断設定をまとめて管理します。',
+        'advanced.sectionDesc': 'パフォーマンス調整、モデル出力・プロンプト、診断設定を管理します。',
         'advanced.promptsTitle': '📝 モデル出力とプロンプト',
         'advanced.promptsDesc': 'JSON 出力モード、リクエスト形式、カスタムプロンプトテンプレートを設定します。',
         'glossary.enable': '用語集を有効化',

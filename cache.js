@@ -50,6 +50,11 @@
     let approxCount = null;    // in-memory IDB entry count; avoids a COUNT on every write
     let trimInFlight = false;  // prevents concurrent over-cap trim cursors
 
+    // Lightweight per-session counters for the Options cache stats summary.
+    let sessionLookups = 0;
+    let sessionHits = 0;
+    let sessionPromotions = 0;
+
     // Batched async metadata write-back queue for IndexedDB hits/promotions.
     const pendingMetaKeys = new Set();
     let metaFlushTimer = null;
@@ -94,6 +99,23 @@
                         if (!store.indexNames.contains('lastHitAt')) {
                             store.createIndex('lastHitAt', 'lastHitAt', { unique: false });
                         }
+                    }
+                    // Backfill missing lastHitAt on legacy v1 records so they enter
+                    // the lastHitAt index (IndexedDB omits records with undefined index keys).
+                    if (typeof store.openCursor === 'function') {
+                        const migrateCur = store.openCursor();
+                        migrateCur.onsuccess = () => {
+                            const c = migrateCur.result;
+                            if (!c) return;
+                            const val = c.value;
+                            if (val && typeof val.lastHitAt !== 'number') {
+                                val.lastHitAt = (typeof val.ts === 'number' && val.ts > 0) ? val.ts : Date.now();
+                                if (typeof val.hits !== 'number' || val.hits <= 0) val.hits = 1;
+                                if (!Array.isArray(val.domains)) val.domains = [];
+                                c.update(val);
+                            }
+                            c.continue();
+                        };
                     }
                 }
             };
@@ -205,10 +227,12 @@
         const out = new Map();
         const missing = [];
         let promotedCount = 0;
+        sessionLookups += keys.length;
 
         for (const key of keys) {
             const rec = mem.get(key);
             if (rec) {
+                sessionHits++;
                 rec.hits = (rec.hits || 1) + 1;
                 rec.lastHitAt = now;
                 rec.domains = mergeDomains(rec.domains, host);
@@ -221,6 +245,7 @@
                         if (sourceLen <= maxPersistChars && (rec.hits >= 2 || rec.domains.length >= 2)) {
                             rec.tier = 'hot';
                             promotedCount++;
+                            sessionPromotions++;
                             queueMetaWrite(key);
                         }
                     } else if (rec.tier === 'hot') {
@@ -243,6 +268,7 @@
                 const r = store.get(key);
                 r.onsuccess = () => {
                     if (r.result) {
+                        sessionHits++;
                         const raw = r.result;
                         const rec = {
                             v: raw.v,
@@ -295,6 +321,9 @@
                 domains,
                 tier: allowPersist ? 'hot' : 'cold'
             };
+            if (admission === 'adaptive' && allowPersist && (!prev || prev.tier === 'cold')) {
+                sessionPromotions++;
+            }
             memSet(k, rec);
             if (allowPersist) toPersist.push([k, rec]);
         }
@@ -332,6 +361,28 @@
             let toDelete = approxCount - cap + Math.floor(cap * 0.1); // 10% slack
             const cutoffTs = Date.now() - CACHE_DECAY_MS;
             return openDB().then(db => {
+                // Pass 0: evict legacy v1 records that lack `lastHitAt` (and therefore
+                // do not appear in the `lastHitAt` index) oldest-first via `ts`.
+                const runLegacyPass = () => new Promise((resolve) => {
+                    if (toDelete <= 0) { resolve(); return; }
+                    const store = db.transaction(STORE, 'readwrite').objectStore(STORE);
+                    const idx = openIndex(store, 'ts', 'lastHitAt');
+                    const cur = idx.openCursor();
+                    cur.onsuccess = () => {
+                        const c = cur.result;
+                        if (!c || toDelete <= 0) { resolve(); return; }
+                        const val = c.value || {};
+                        if (typeof val.lastHitAt !== 'number') {
+                            c.delete();
+                            mem.delete(val.k);
+                            pendingMetaKeys.delete(val.k);
+                            toDelete--;
+                            approxCount = Math.max(0, approxCount - 1);
+                        }
+                        c.continue();
+                    };
+                    cur.onerror = () => resolve();
+                });
                 // Pass 1: delete decayed (60+ days unhit) or low-hit (hits <= 1) entries oldest-first.
                 const runPass = (strictLowHitOnly) => new Promise((resolve) => {
                     if (toDelete <= 0) { resolve(); return; }
@@ -356,7 +407,7 @@
                     };
                     cur.onerror = () => resolve();
                 });
-                return runPass(true).then(() => runPass(false));
+                return runLegacyPass().then(() => runPass(true)).then(() => runPass(false));
             }).finally(() => { trimInFlight = false; });
         });
     }
@@ -364,6 +415,9 @@
     function cacheClear() {
         mem.clear();
         pendingMetaKeys.clear();
+        sessionLookups = 0;
+        sessionHits = 0;
+        sessionPromotions = 0;
         if (metaFlushTimer !== null && typeof clearTimeout === 'function') {
             clearTimeout(metaFlushTimer);
             metaFlushTimer = null;
@@ -386,6 +440,24 @@
             r.onsuccess = () => resolve(r.result);
             r.onerror = () => reject(r.error);
         })).catch(() => mem.size);
+    }
+
+    // Lightweight cache summary for the Options stats bar.
+    function cacheStats(options = {}) {
+        const persistent = options.persistent !== false;
+        return cacheCount({ persistent }).then((storedCount) => {
+            const hitRate = sessionLookups > 0
+                ? Math.round((sessionHits / sessionLookups) * 100)
+                : null;
+            return {
+                storedCount,
+                memCount: mem.size,
+                sessionHits,
+                sessionLookups,
+                sessionPromotions,
+                hitRate
+            };
+        });
     }
 
     // Whether real cross-session persistence (IndexedDB) is usable in this browser.
@@ -438,10 +510,14 @@
 
         if (!persistent || idbDisabled) return Promise.resolve(listFromMem());
 
+        // Flush pending hit-count / promotion metadata before reading IndexedDB so
+        // the cache browser immediately reflects recently promoted hot entries.
+        const ready = pendingMetaKeys.size > 0 ? cacheFlushMeta().catch(() => 0) : Promise.resolve(0);
+
         // Fast path for unfiltered recent browsing: O(1) store.count() + cursor.advance(offset)
         // and stop as soon as `limit` items are collected, avoiding full-store scans.
         if (!q && !sortByHits) {
-            return openDB().then(db => new Promise((resolve) => {
+            return ready.then(() => openDB()).then(db => new Promise((resolve) => {
                 const store = db.transaction(STORE, 'readonly').objectStore(STORE);
                 const countReq = store.count();
                 const items = [];
@@ -504,7 +580,7 @@
         }
 
         // Filtered or hits-sorted scan with bounded scan limit so large stores stay responsive.
-        return openDB().then(db => new Promise((resolve) => {
+        return ready.then(() => openDB()).then(db => new Promise((resolve) => {
             const store = db.transaction(STORE, 'readonly').objectStore(STORE);
             const cur = store.index('ts').openCursor(null, 'prev');
             const matched = [];
@@ -532,7 +608,8 @@
         })).catch(() => listFromMem());
     }
 
-    function cacheDeleteMany(keys) {
+    function cacheDeleteMany(keys, options = {}) {
+        const persistent = options.persistent !== false;
         const list = Array.isArray(keys)
             ? Array.from(new Set(keys.filter(k => typeof k === 'string' && k.length > 0)))
             : [];
@@ -542,7 +619,7 @@
             pendingMetaKeys.delete(k);
             if (mem.delete(k)) memDeleted++;
         }
-        if (idbDisabled) return Promise.resolve({ deleted: memDeleted });
+        if (!persistent || idbDisabled) return Promise.resolve({ deleted: memDeleted });
         return openDB().then(db => new Promise((resolve, reject) => {
             const t = db.transaction(STORE, 'readwrite');
             const store = t.objectStore(STORE);
@@ -559,7 +636,7 @@
         : (typeof globalThis !== 'undefined') ? globalThis : window;
     Object.assign(g, {
         cacheKey, parseCacheKey, cacheGetMany, cacheSetMany,
-        cacheClear, cacheCount, cachePersistentAvailable,
+        cacheClear, cacheCount, cacheStats, cachePersistentAvailable,
         cacheList, cacheDeleteMany, cacheFlushMeta,
         _cacheTrimForTest: maybeTrim
     });

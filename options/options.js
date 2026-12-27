@@ -74,6 +74,11 @@ const elements = {
     cacheAutoCandidates: document.getElementById('cacheAutoCandidates'),
     clearCache: document.getElementById('clearCache'),
     cacheCount: document.getElementById('cacheCount'),
+    cacheStatsBar: document.getElementById('cacheStatsBar'),
+    cacheStatStoredLabel: document.getElementById('cacheStatStoredLabel'),
+    cacheStatStored: document.getElementById('cacheStatStored'),
+    cacheStatHits: document.getElementById('cacheStatHits'),
+    cacheStatPromoted: document.getElementById('cacheStatPromoted'),
     toggleCacheBrowser: document.getElementById('toggleCacheBrowser'),
     cacheBrowser: document.getElementById('cacheBrowser'),
     cacheSearchInput: document.getElementById('cacheSearchInput'),
@@ -612,14 +617,54 @@ function updateCacheAdmissionVisibility() {
     elements.cacheAdmissionGroup.hidden = mode !== 'persistent';
 }
 
-// Show how many translations are currently cached.
+// Render the compact cache growth summary bar in the Cache tab.
+function renderCacheStats(stats) {
+    if (!elements.cacheStatsBar) return;
+    const s = stats || {};
+    const stored = typeof s.storedCount === 'number' ? s.storedCount : 0;
+    const hits = typeof s.sessionHits === 'number' ? s.sessionHits : 0;
+    const promoted = typeof s.sessionPromotions === 'number' ? s.sessionPromotions : 0;
+    const hitRate = typeof s.hitRate === 'number' ? s.hitRate : null;
+    const mode = s.mode || (cacheModePicker ? cacheModePicker.getValue() : 'off');
+
+    if (elements.cacheStatStoredLabel) {
+        elements.cacheStatStoredLabel.textContent = mode === 'session'
+            ? t('cache.stats.storedMemory')
+            : t('cache.stats.stored');
+    }
+    if (elements.cacheStatStored) {
+        elements.cacheStatStored.textContent = stored.toLocaleString();
+    }
+    if (elements.cacheStatHits) {
+        elements.cacheStatHits.textContent = hitRate !== null
+            ? `${hits.toLocaleString()} (${hitRate}%)`
+            : hits.toLocaleString();
+    }
+    if (elements.cacheStatPromoted) {
+        elements.cacheStatPromoted.textContent = promoted.toLocaleString();
+    }
+}
+
+// Show how many translations are currently cached and refresh the stats bar.
 async function refreshCacheCount() {
+    if (!elements.cacheCount && !elements.cacheStatsBar) return;
+    try {
+        const res = await browserAPI.runtime.sendMessage({ type: 'CACHE_STATS' });
+        if (res && typeof res.storedCount === 'number') {
+            if (elements.cacheCount) elements.cacheCount.textContent = res.storedCount.toLocaleString();
+            renderCacheStats(res);
+            return;
+        }
+    } catch (e) { /* fall back to CACHE_COUNT */ }
     if (!elements.cacheCount) return;
     try {
         const res = await browserAPI.runtime.sendMessage({ type: 'CACHE_COUNT' });
-        elements.cacheCount.textContent = (res && typeof res.count === 'number') ? res.count.toLocaleString() : '0';
+        const count = (res && typeof res.count === 'number') ? res.count : 0;
+        elements.cacheCount.textContent = count.toLocaleString();
+        renderCacheStats({ storedCount: count });
     } catch (e) {
         elements.cacheCount.textContent = '0';
+        renderCacheStats({ storedCount: 0 });
     }
 }
 

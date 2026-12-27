@@ -1816,7 +1816,7 @@ def main() -> int:
 
                 # Switch cache mode to persistent through the Options UI
                 opt_cache.bring_to_front()
-                opt_cache.click('a.nav-link[data-section="section-advanced"]')
+                opt_cache.click('a.nav-link[data-section="section-cache"]')
                 opt_cache.wait_for_selector("#cacheModeTrigger", state="visible", timeout=10000)
                 opt_cache.click("#cacheModeTrigger")
                 opt_cache.wait_for_function(

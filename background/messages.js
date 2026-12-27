@@ -284,6 +284,35 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     }
                     break;
 
+                case 'CACHE_STATS':
+                    try {
+                        const persistent = settings.cacheMode !== 'session';
+                        const stats = typeof cacheStats === 'function'
+                            ? await cacheStats({ persistent })
+                            : {
+                                storedCount: await cacheCount({ persistent }),
+                                memCount: 0,
+                                sessionHits: 0,
+                                sessionLookups: 0,
+                                sessionPromotions: 0,
+                                hitRate: null
+                            };
+                        sendResponse({ ok: true, mode: settings.cacheMode || 'off', ...stats });
+                    } catch (e) {
+                        sendResponse({
+                            ok: false,
+                            mode: settings.cacheMode || 'off',
+                            storedCount: 0,
+                            memCount: 0,
+                            sessionHits: 0,
+                            sessionLookups: 0,
+                            sessionPromotions: 0,
+                            hitRate: null,
+                            error: e && e.message
+                        });
+                    }
+                    break;
+
                 case 'CACHE_BACKEND':
                     try {
                         sendResponse({ persistent: await cachePersistentAvailable() });
@@ -310,9 +339,10 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                 case 'CACHE_DELETE':
                     try {
+                        const persistent = settings.cacheMode !== 'session';
                         const keys = Array.isArray(message.keys) ? message.keys : [];
-                        const res = await cacheDeleteMany(keys);
-                        sendResponse({ ok: true, deleted: res.deleted, count: await cacheCount() });
+                        const res = await cacheDeleteMany(keys, { persistent });
+                        sendResponse({ ok: true, deleted: res.deleted, count: await cacheCount({ persistent }) });
                     } catch (e) {
                         sendResponse({ ok: false, deleted: 0, error: e && e.message });
                     }
@@ -367,10 +397,11 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         };
                         await browserAPI.storage.local.set({ [GLOSSARY_KEY]: next, [GLOSSARY_META_KEY]: meta });
                         invalidateGlossary();
+                        const persistent = settings.cacheMode !== 'session';
                         if (typeof message.cacheKey === 'string' && message.cacheKey && typeof cacheDeleteMany === 'function') {
-                            await cacheDeleteMany([message.cacheKey]);
+                            await cacheDeleteMany([message.cacheKey], { persistent });
                         }
-                        const countAfterCache = typeof cacheCount === 'function' ? await cacheCount() : undefined;
+                        const countAfterCache = typeof cacheCount === 'function' ? await cacheCount({ persistent }) : undefined;
                         sendResponse({ ok: true, count: next.length, updated, cacheCount: countAfterCache });
                     } catch (e) {
                         sendResponse({ ok: false, error: e && e.message });
@@ -576,7 +607,6 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     }
                     break;
                 }
-                    break;
 
                 default:
                     sendResponse({ error: 'Unknown message type' });

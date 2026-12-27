@@ -94,19 +94,13 @@ function createContextMenus(settings) {
     }
 }
 
-// On browser startup, wipe the translation cache if the user chose the
-// 'session' mode (keep until the browser closes). onStartup fires when the
-// profile launches but not on extension reload/update, so within-session
-// worker restarts don't lose the cache — only a real browser restart does.
+// Session-mode cache is strictly in-memory (FR-1), so it clears naturally on
+// browser exit without touching any pre-existing IndexedDB data from persistent mode.
 browserAPI.runtime.onStartup.addListener(async () => {
     try {
         const settings = await getSettings();
         await ensureContextMenus(settings);
-        if (settings.cacheMode === 'session' && typeof cacheClear === 'function') {
-            await cacheClear();
-        }
     } catch (e) {
-        // Best-effort; a failed clear just leaves the previous session's cache.
         await ensureContextMenus();
     }
     await syncPdfRedirectSafe();

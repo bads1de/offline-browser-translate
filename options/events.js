@@ -424,14 +424,13 @@ function initSidebarNavigation() {
         .filter(Boolean);
     if (!sections.length) return;
 
-    // Map old anchor hashes to the reorganized 6-tab sections so bookmarks keep working.
+    // Map old anchor hashes to the reorganized 7-tab sections so bookmarks keep working.
     const LEGACY_HASH_MAP = {
         'section-provider': 'section-general',
         'section-translation': 'section-general',
         'section-autotranslate': 'section-browsing',
         'section-performance': 'section-advanced',
-        'section-output': 'section-advanced',
-        'section-cache': 'section-advanced'
+        'section-output': 'section-advanced'
     };
 
     const sectionIds = new Set(sections.map(s => s.id));

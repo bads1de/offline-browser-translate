@@ -1523,6 +1523,34 @@ button:disabled,
     gap: 8px;
 }
 
+.cache-stats-bar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.cache-stat-chip {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.cache-stat-label {
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.cache-stat-value {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
 .cache-browser {
     margin-top: 14px;
     padding: 14px;

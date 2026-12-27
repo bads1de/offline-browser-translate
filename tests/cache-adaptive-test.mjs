@@ -55,11 +55,15 @@ function createMockIdb() {
                             return {
                                 openCursor(_range, dir) {
                                     const field = name === 'lastHitAt' ? 'lastHitAt' : 'ts';
-                                    const sorted = Array.from(records.values()).sort((a, b) => {
-                                        const av = a[field] ?? a.ts ?? 0;
-                                        const bv = b[field] ?? b.ts ?? 0;
-                                        return dir === 'prev' ? (bv - av) : (av - bv);
-                                    });
+                                    // Match real IndexedDB semantics: records whose index keyPath is
+                                    // undefined are omitted from that index.
+                                    const sorted = Array.from(records.values())
+                                        .filter((rec) => typeof rec[field] === 'number')
+                                        .sort((a, b) => {
+                                            const av = a[field];
+                                            const bv = b[field];
+                                            return dir === 'prev' ? (bv - av) : (av - bv);
+                                        });
                                     let idx = 0;
                                     const req = {};
                                     const step = () => {
@@ -141,8 +145,13 @@ console.log('1. Session mode memory-only invariant (R-3):');
     const count = await c.cacheCount({ persistent: false });
     const list = await c.cacheList({ persistent: false });
 
+    const del = await c.cacheDeleteMany([k1], { persistent: false });
+    const countAfterDel = await c.cacheCount({ persistent: false });
+
     check('session mode serves cached value from memory', hit.get(k1) === 'サインイン');
     check('session mode reports memory count and list', count === 1 && list.total === 1 && list.items[0].hits === 2);
+    check('session mode cacheDeleteMany deletes from memory without opening IndexedDB',
+        del.deleted === 1 && countAfterDel === 0);
     check('session mode never opens or writes IndexedDB',
         idb.getOpenCount() === 0 && idb.getPutCount() === 0 && idb.records.size === 0,
         `open=${idb.getOpenCount()} put=${idb.getPutCount()} size=${idb.records.size}`);
@@ -164,17 +173,20 @@ console.log('2. Adaptive admission & long-text persistence guard:');
     check('adaptive 1st write stays in memory and does not persist to IDB',
         idb.records.size === 0);
 
-    // 2nd hit via cacheGetMany -> auto-promotes to hot and flushes to IDB
+    // 2nd hit via cacheGetMany -> auto-promotes to hot; cacheList flushes pending metadata automatically
     const hit = await c.cacheGetMany([kShort], { persistent: true, host: 'docs.github.com' });
-    await c.cacheFlushMeta();
+    const listedAfterPromote = await c.cacheList({ persistent: true });
     const persisted = idb.records.get(kShort);
-    check('2nd hit promotes entry to IndexedDB with hits=2 and merged domains',
+    check('2nd hit promotes entry to IndexedDB with hits=2 and merged domains (flushed before cacheList)',
         hit.get(kShort) === '設定'
+        && listedAfterPromote.total === 1
+        && listedAfterPromote.items[0].key === kShort
+        && listedAfterPromote.items[0].hits === 2
         && persisted
         && persisted.hits === 2
         && persisted.domains.includes('github.com')
         && persisted.domains.includes('docs.github.com'),
-        JSON.stringify(persisted));
+        JSON.stringify({ listedAfterPromote, persisted }));
 
     // seenBeforeKeys (cross-SW-restart 2nd appearance) promotes immediately on set
     await c.cacheSetMany([[kSeen, 'プルリクエスト']], {
@@ -205,20 +217,23 @@ console.log('3. LRU + Decay eviction:');
     const oldDecayed = now - (75 * 24 * 60 * 60 * 1000); // 75 days ago
     const recent = now - 1000;
 
+    const kLegacyV1 = c.cacheKey('m', 'en', 'ja', 'default', 'Legacy v1 without lastHitAt');
     const kDecayed = c.cacheKey('m', 'en', 'ja', 'default', 'Old decayed');
     const kLowHit = c.cacheKey('m', 'en', 'ja', 'default', 'One-off recent');
     const kHot = c.cacheKey('m', 'en', 'ja', 'default', 'Frequent UI label');
     const kHot2 = c.cacheKey('m', 'en', 'ja', 'default', 'Frequent UI label 2');
 
+    idb.records.set(kLegacyV1, { k: kLegacyV1, v: 'v1旧', ts: recent - 2000 });
     idb.records.set(kDecayed, { k: kDecayed, v: '古', ts: oldDecayed, lastHitAt: oldDecayed, hits: 10, domains: [] });
     idb.records.set(kLowHit, { k: kLowHit, v: '一回', ts: recent - 500, lastHitAt: recent - 500, hits: 1, domains: [] });
     idb.records.set(kHot, { k: kHot, v: '定番1', ts: recent - 1000, lastHitAt: recent, hits: 8, domains: ['github.com'] });
     idb.records.set(kHot2, { k: kHot2, v: '定番2', ts: recent - 1000, lastHitAt: recent, hits: 5, domains: ['github.com'] });
 
-    // Trim with cap=2 -> should evict decayed and low-hit first, keeping kHot & kHot2
+    // Trim with cap=2 -> should evict legacy v1 (missing lastHitAt), decayed, and low-hit first, keeping kHot & kHot2
     await c._cacheTrimForTest(0, 2);
-    check('eviction removes decayed and low-hit entries while preserving frequent recent entries',
-        !idb.records.has(kDecayed) && !idb.records.has(kLowHit) && idb.records.has(kHot) && idb.records.has(kHot2),
+    check('eviction removes legacy v1, decayed, and low-hit entries while preserving frequent recent entries',
+        !idb.records.has(kLegacyV1) && !idb.records.has(kDecayed) && !idb.records.has(kLowHit)
+        && idb.records.has(kHot) && idb.records.has(kHot2),
         `remaining=${Array.from(idb.records.keys()).map(k => c.parseCacheKey(k).sourceText)}`);
 }
 
@@ -252,6 +267,80 @@ console.log('4. v1 compatibility, hits sort, and domain search:');
     const upgraded = idb.records.get(kV1);
     check('reading a v1 record increments hits and records domain',
         got.get(kV1) === '旧レコード' && upgraded.hits === 2 && upgraded.domains.includes('reddit.com'));
+}
+
+// ============================================================================ 
+// 5. Lifecycle & message handler wiring for session-mode isolation (FR-1)
+// ============================================================================
+console.log('5. Lifecycle & message handler session-mode wiring:');
+{
+    const lifecycleSrc = read('background/lifecycle.js');
+    const messagesSrc = read('background/messages.js');
+
+    const startupStart = lifecycleSrc.indexOf('browserAPI.runtime.onStartup.addListener');
+    const startupEnd = lifecycleSrc.indexOf('browserAPI.runtime.onInstalled.addListener', startupStart);
+    const startupBlock = lifecycleSrc.slice(startupStart, startupEnd);
+    check('onStartup does not wipe persistent IndexedDB when cacheMode is session',
+        !startupBlock.includes('cacheClear('));
+
+    const delStart = messagesSrc.indexOf("case 'CACHE_DELETE':");
+    const delEnd = messagesSrc.indexOf("case 'SAVE_GLOSSARY':", delStart);
+    const delBlock = messagesSrc.slice(delStart, delEnd);
+    check('CACHE_DELETE passes persistent flag to cacheDeleteMany and cacheCount',
+        delBlock.includes('cacheDeleteMany(keys, { persistent })')
+        && delBlock.includes('cacheCount({ persistent })'));
+
+    const addStart = messagesSrc.indexOf("case 'ADD_GLOSSARY_TERM':");
+    const addEnd = messagesSrc.indexOf("case 'GET_GLOSSARY_INFO':", addStart);
+    const addBlock = messagesSrc.slice(addStart, addEnd);
+    check('ADD_GLOSSARY_TERM passes persistent flag to cacheDeleteMany and cacheCount',
+        addBlock.includes('cacheDeleteMany([message.cacheKey], { persistent })')
+        && addBlock.includes('cacheCount({ persistent })'));
+
+    check('background/messages.js handles CACHE_STATS',
+        messagesSrc.includes("case 'CACHE_STATS':"));
+}
+
+// ============================================================================
+// 6. Session cache stats (hits, hitRate, promotions, reset on clear)
+// ============================================================================
+console.log('6. Session cache stats summary:');
+{
+    const idb = createMockIdb();
+    const c = loadCacheModule(idb.indexedDB);
+    const k1 = c.cacheKey('plamo-3', 'en', 'ja', 'default', 'Issues');
+    const k2 = c.cacheKey('plamo-3', 'en', 'ja', 'default', 'Actions');
+
+    // 1 miss + 1 cold write + 1 hit (promotes to hot) + 1 seenBefore promote
+    await c.cacheGetMany([k1], { persistent: true, host: 'github.com' });
+    await c.cacheSetMany([[k1, 'イシュー']], { persistent: true, admission: 'adaptive', host: 'github.com' });
+    await c.cacheGetMany([k1], { persistent: true, host: 'github.com' });
+    await c.cacheSetMany([[k2, 'アクション']], {
+        persistent: true,
+        admission: 'adaptive',
+        host: 'github.com',
+        seenBeforeKeys: new Set([k2])
+    });
+    await c.cacheFlushMeta();
+
+    const st = await c.cacheStats({ persistent: true });
+    check('cacheStats tracks storedCount, sessionHits, hitRate, and sessionPromotions',
+        st.storedCount === 2
+        && st.sessionLookups === 2
+        && st.sessionHits === 1
+        && st.hitRate === 50
+        && st.sessionPromotions === 2,
+        JSON.stringify(st));
+
+    await c.cacheClear();
+    const afterClear = await c.cacheStats({ persistent: true });
+    check('cacheClear resets session stats counters',
+        afterClear.storedCount === 0
+        && afterClear.sessionLookups === 0
+        && afterClear.sessionHits === 0
+        && afterClear.sessionPromotions === 0
+        && afterClear.hitRate === null,
+        JSON.stringify(afterClear));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

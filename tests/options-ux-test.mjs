@@ -92,7 +92,7 @@ check('skip link precedes the layout', html.indexOf('class="skip-link"') !== -1
 check('main content is a focusable skip target', /<main[^>]*id="content-main"[^>]*tabindex="-1"/.test(html));
 check('toast is a polite live region', /<div id="toast"[^>]*role="status"[^>]*aria-live="polite"/.test(html));
 check('navigation icons are decorative', !/<span class="nav-icon">/.test(html)
-    && (html.match(/<span class="nav-icon" aria-hidden="true">/g) || []).length === 6);
+    && (html.match(/<span class="nav-icon" aria-hidden="true">/g) || []).length === 7);
 
 const ids = new Set();
 const duplicateIds = [];
@@ -160,7 +160,7 @@ check('sidebar has cross-category search input and empty state',
     html.includes('id="settingsSearch"') && html.includes('id="settingsSearchEmpty"'));
 check('options.html defaults to showing only the first tab panel',
     html.includes('id="section-general">')
-    && ['section-browsing', 'section-compose', 'section-pdf', 'section-glossary', 'section-advanced']
+    && ['section-browsing', 'section-compose', 'section-pdf', 'section-glossary', 'section-cache', 'section-advanced']
         .every(id => html.includes(`id="${id}" hidden`)));
 check('sidebar navigation switches tabs and maps legacy hashes',
     eventsJs.includes('function initSidebarNavigation()')

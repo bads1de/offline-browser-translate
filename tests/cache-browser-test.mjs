@@ -236,7 +236,7 @@ console.log('3. Background & Options wiring:');
             const start = bgMsg.indexOf("case 'ADD_GLOSSARY_TERM':");
             const end = bgMsg.indexOf("case 'GET_GLOSSARY_INFO':", start);
             const block = bgMsg.slice(start, end);
-            return block.includes('cacheDeleteMany([message.cacheKey])') && !block.includes('cacheClear(');
+            return block.includes('cacheDeleteMany([message.cacheKey]') && !block.includes('cacheClear(');
         })());
     check('options.html contains cache browser elements',
         optsHtml.includes('id="toggleCacheBrowser"')

@@ -45,6 +45,9 @@
                 <li><a href="#section-glossary" class="nav-link" data-section="section-glossary">
                         <span class="nav-icon" aria-hidden="true">📖</span> <span data-i18n="nav.glossary">Glossary</span>
                     </a></li>
+                <li><a href="#section-cache" class="nav-link" data-section="section-cache">
+                        <span class="nav-icon" aria-hidden="true">💾</span> <span data-i18n="nav.cache">Cache</span>
+                    </a></li>
                 <li><a href="#section-advanced" class="nav-link" data-section="section-advanced">
                         <span class="nav-icon" aria-hidden="true">🛠️</span> <span data-i18n="nav.advanced">Advanced</span>
                     </a></li>
@@ -726,6 +729,20 @@
                             <button id="saveGlossary" class="primary-btn btn-sm" data-i18n="glossary.save">💾 Save glossary</button>
                         </div>
 
+                        <div class="toggle-card" style="margin-top: 16px;">
+                            <div class="toggle-card-header">
+                                <div>
+                                    <div class="toggle-card-title" id="cacheAutoCandidatesTitle" data-i18n="cache.autoCandidatesLabel">Auto-collect glossary candidates</div>
+                                    <div class="toggle-card-desc" id="cacheAutoCandidatesDesc" data-i18n="cache.autoCandidatesHint">Locally tracks repeated or inconsistently translated short terms for review in Glossary (only when cache is on).</div>
+                                </div>
+                                <label class="switch">
+                                    <input type="checkbox" id="cacheAutoCandidates"
+                                        aria-labelledby="cacheAutoCandidatesTitle" aria-describedby="cacheAutoCandidatesDesc">
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                        </div>
+
                         <div class="glossary-candidates-box" id="glossaryCandidatesBox">
                             <div class="glossary-candidates-header">
                                 <div class="glossary-candidates-title-row">
@@ -776,94 +793,100 @@
                     </div>
                 </section>
 
-                <!-- 6. Advanced -->
+                <!-- 6. Translation Cache -->
+                <section class="settings-section" id="section-cache" hidden>
+                    <div class="section-header">
+                        <h2 data-i18n="cache.sectionTitle">💾 Translation Cache</h2>
+                        <p class="section-description" data-i18n="cache.sectionDesc">Reuse stored translations for identical text so repeated content
+                            isn't re-translated.</p>
+                    </div>
+
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="cacheModeTrigger" data-i18n="cache.modeLabel">Cache translations</label>
+                            <div class="lang-picker simple-select" id="cacheModePickerEl">
+                                <button type="button" id="cacheModeTrigger" class="lang-picker-trigger"
+                                    aria-haspopup="listbox" aria-expanded="false">
+                                    <span id="cacheModeTriggerLabel" class="lang-picker-label">Don't cache</span>
+                                    <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
+                                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                                        stroke-linejoin="round" aria-hidden="true">
+                                        <polyline points="6 9 12 15 18 9"></polyline>
+                                    </svg>
+                                </button>
+                                <div id="cacheModeMenu" class="lang-picker-menu" hidden>
+                                    <ul id="cacheModeList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
+                                </div>
+                            </div>
+                            <p class="hint" id="cacheBackendWarning" hidden style="color: var(--yellow, #dbbc7f);"
+                                data-i18n="cache.backendWarning">⚠️
+                                This browser doesn't support keeping the cache across sessions.</p>
+                        </div>
+
+                        <div class="form-group" id="cacheAdmissionGroup" hidden>
+                            <label for="cacheAdmissionMode" data-i18n="cache.admissionLabel">Persistence policy</label>
+                            <select id="cacheAdmissionMode" class="select-input">
+                                <option value="adaptive" data-i18n="cache.admission.adaptive">Smart (save on 2nd hit, short texts)</option>
+                                <option value="all" data-i18n="cache.admission.all">Save all short texts on 1st hit</option>
+                            </select>
+                            <p class="hint" data-i18n="cache.admissionHint">Keeps one-off articles in memory and persists repeated phrases automatically.</p>
+                        </div>
+
+                        <div class="form-group cache-actions span-full">
+                            <label data-i18n="cache.managementLabel">Cache management</label>
+                            <div class="cache-actions-row">
+                                <button type="button" id="toggleCacheBrowser" class="secondary-btn" aria-expanded="false" aria-controls="cacheBrowser" data-i18n="cache.browseOpen">🔍 Browse cache</button>
+                                <button type="button" id="clearCache" class="secondary-btn"><span data-i18n="cache.clearPrefix">🗑️ Clear
+                                        cache (</span><span id="cacheCount">…</span><span
+                                        data-i18n="cache.clearSuffix"> entries)</span></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="cacheStatsBar" class="cache-stats-bar" aria-live="polite">
+                        <div class="cache-stat-chip">
+                            <span class="cache-stat-label" id="cacheStatStoredLabel" data-i18n="cache.stats.stored">Saved phrases</span>
+                            <strong class="cache-stat-value" id="cacheStatStored">—</strong>
+                        </div>
+                        <div class="cache-stat-chip">
+                            <span class="cache-stat-label" data-i18n="cache.stats.sessionHits">Session hits</span>
+                            <strong class="cache-stat-value" id="cacheStatHits">—</strong>
+                        </div>
+                        <div class="cache-stat-chip">
+                            <span class="cache-stat-label" data-i18n="cache.stats.promoted">Auto-promoted</span>
+                            <strong class="cache-stat-value" id="cacheStatPromoted">—</strong>
+                        </div>
+                    </div>
+
+                    <div id="cacheBrowser" class="cache-browser" hidden>
+                        <div class="cache-browser-toolbar">
+                            <input type="search" id="cacheSearchInput" class="cache-search-input"
+                                placeholder="Search source text, translation, model, or language…"
+                                aria-label="Search source text, translation, model, or language…"
+                                data-i18n-placeholder="cache.searchPlaceholder"
+                                data-i18n-aria-label="cache.searchPlaceholder">
+                            <select id="cacheSortSelect" class="select-input cache-sort-select" aria-label="Sort cache entries" data-i18n-aria-label="cache.sortLabel">
+                                <option value="recent" data-i18n="cache.sort.recent">Newest first</option>
+                                <option value="hits" data-i18n="cache.sort.hits">Most used</option>
+                            </select>
+                            <button type="button" id="refreshCacheList" class="secondary-btn" data-i18n="cache.refresh">↻ Refresh</button>
+                            <button type="button" id="deleteShownCache" class="danger-btn" disabled data-i18n="cache.deleteShown">Delete shown</button>
+                        </div>
+                        <div id="cacheBrowserMeta" class="cache-browser-meta"></div>
+                        <div id="cacheBrowserList" class="cache-browser-list" role="list"></div>
+                        <div id="cacheBrowserPager" class="cache-browser-pager" hidden>
+                            <button type="button" id="cachePrevPage" class="secondary-btn" data-i18n="cache.prevPage">← Prev</button>
+                            <span id="cachePageInfo" class="cache-page-info"></span>
+                            <button type="button" id="cacheNextPage" class="secondary-btn" data-i18n="cache.nextPage">Next →</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 7. Advanced -->
                 <section class="settings-section" id="section-advanced" hidden>
                     <div class="section-header">
                         <h2 data-i18n="advanced.sectionTitle">🛠️ Advanced</h2>
-                        <p class="section-description" data-i18n="advanced.sectionDesc">Cache, performance tuning, model output, prompts, and diagnostics.</p>
-                    </div>
-
-                    <!-- Translation Cache -->
-                    <div class="subsection">
-                        <div class="subsection-header">
-                            <h3 data-i18n="cache.sectionTitle">💾 Translation Cache</h3>
-                            <p class="section-description" data-i18n="cache.sectionDesc">Reuse stored translations for identical text so repeated content
-                                isn't re-translated.</p>
-                        </div>
-
-                        <div class="form-grid">
-                            <div class="form-group">
-                                <label for="cacheModeTrigger" data-i18n="cache.modeLabel">Cache translations</label>
-                                <div class="lang-picker simple-select" id="cacheModePickerEl">
-                                    <button type="button" id="cacheModeTrigger" class="lang-picker-trigger"
-                                        aria-haspopup="listbox" aria-expanded="false">
-                                        <span id="cacheModeTriggerLabel" class="lang-picker-label">Don't cache</span>
-                                        <svg class="lang-picker-caret" viewBox="0 0 24 24" width="16" height="16"
-                                            fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                            stroke-linejoin="round" aria-hidden="true">
-                                            <polyline points="6 9 12 15 18 9"></polyline>
-                                        </svg>
-                                    </button>
-                                    <div id="cacheModeMenu" class="lang-picker-menu" hidden>
-                                        <ul id="cacheModeList" class="lang-picker-list" role="listbox" tabindex="-1"></ul>
-                                    </div>
-                                </div>
-                                <p class="hint" id="cacheBackendWarning" hidden style="color: var(--yellow, #dbbc7f);"
-                                    data-i18n="cache.backendWarning">⚠️
-                                    This browser doesn't support keeping the cache across sessions.</p>
-                            </div>
-
-                            <div class="form-group" id="cacheAdmissionGroup" hidden>
-                                <label for="cacheAdmissionMode" data-i18n="cache.admissionLabel">Persistence policy</label>
-                                <select id="cacheAdmissionMode" class="select-input">
-                                    <option value="adaptive" data-i18n="cache.admission.adaptive">Smart (save on 2nd hit, short texts)</option>
-                                    <option value="all" data-i18n="cache.admission.all">Save all short texts on 1st hit</option>
-                                </select>
-                                <p class="hint" data-i18n="cache.admissionHint">Keeps one-off articles in memory and persists repeated phrases automatically.</p>
-                            </div>
-
-                            <div class="form-group">
-                                <label class="toggle-label">
-                                    <input type="checkbox" id="cacheAutoCandidates">
-                                    <span class="toggle-switch"></span>
-                                    <span data-i18n="cache.autoCandidatesLabel">Auto-collect glossary candidates</span>
-                                </label>
-                                <p class="hint" data-i18n="cache.autoCandidatesHint">Locally tracks repeated or inconsistently translated short terms for review in Glossary (only when cache is on).</p>
-                            </div>
-
-                            <div class="form-group cache-actions">
-                                <label data-i18n="cache.managementLabel">Cache management</label>
-                                <div class="cache-actions-row">
-                                    <button type="button" id="toggleCacheBrowser" class="secondary-btn" aria-expanded="false" aria-controls="cacheBrowser" data-i18n="cache.browseOpen">🔍 Browse cache</button>
-                                    <button type="button" id="clearCache" class="secondary-btn"><span data-i18n="cache.clearPrefix">🗑️ Clear
-                                            cache (</span><span id="cacheCount">…</span><span
-                                            data-i18n="cache.clearSuffix"> entries)</span></button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div id="cacheBrowser" class="cache-browser" hidden>
-                            <div class="cache-browser-toolbar">
-                                <input type="search" id="cacheSearchInput" class="cache-search-input"
-                                    placeholder="Search source text, translation, model, or language…"
-                                    aria-label="Search source text, translation, model, or language…"
-                                    data-i18n-placeholder="cache.searchPlaceholder"
-                                    data-i18n-aria-label="cache.searchPlaceholder">
-                                <select id="cacheSortSelect" class="select-input cache-sort-select" aria-label="Sort cache entries" data-i18n-aria-label="cache.sortLabel">
-                                    <option value="recent" data-i18n="cache.sort.recent">Newest first</option>
-                                    <option value="hits" data-i18n="cache.sort.hits">Most used</option>
-                                </select>
-                                <button type="button" id="refreshCacheList" class="secondary-btn" data-i18n="cache.refresh">↻ Refresh</button>
-                                <button type="button" id="deleteShownCache" class="danger-btn" disabled data-i18n="cache.deleteShown">Delete shown</button>
-                            </div>
-                            <div id="cacheBrowserMeta" class="cache-browser-meta"></div>
-                            <div id="cacheBrowserList" class="cache-browser-list" role="list"></div>
-                            <div id="cacheBrowserPager" class="cache-browser-pager" hidden>
-                                <button type="button" id="cachePrevPage" class="secondary-btn" data-i18n="cache.prevPage">← Prev</button>
-                                <span id="cachePageInfo" class="cache-page-info"></span>
-                                <button type="button" id="cacheNextPage" class="secondary-btn" data-i18n="cache.nextPage">Next →</button>
-                            </div>
-                        </div>
+                        <p class="section-description" data-i18n="advanced.sectionDesc">Performance tuning, model output, prompts, and diagnostics.</p>
                     </div>
 
                     <!-- Performance -->
