@@ -40,36 +40,8 @@ function updateProviderStatusUI() {
 
     // Resolve active provider using setting or currently selected model's provider
     const selectedModelProvider = modelPicker.getSelectedProvider();
-
-    let activeProvider = providerSetting;
-    if (activeProvider === 'auto' && selectedModelProvider) {
-        activeProvider = selectedModelProvider;
-    }
-
-    let connected = false;
-    let blocked = false;
-    let blockedType = ''; // 'ollama' or 'lmstudio'
-    const connectedProviders = [];
-
-    if (response.ollama) connectedProviders.push('Ollama');
-    if (response.lmstudio) connectedProviders.push('LMStudio');
-
-    if (activeProvider === 'ollama') {
-        connected = response.ollama;
-        blocked = response.ollama_blocked;
-        blockedType = 'ollama';
-    } else if (activeProvider === 'lmstudio') {
-        connected = response.lmstudio;
-        blocked = response.lmstudio_blocked;
-        blockedType = 'lmstudio';
-    } else {
-        // 'auto' mode with no specific model selected yet
-        connected = connectedProviders.length > 0;
-        if (!connected) {
-            blocked = response.ollama_blocked || response.lmstudio_blocked;
-            blockedType = response.ollama_blocked ? 'ollama' : 'lmstudio';
-        }
-    }
+    const { connected, blocked, blockedType, connectedProviders } =
+        resolveProviderStatus(response, providerSetting, selectedModelProvider);
 
     providersBlocked = blocked;
 

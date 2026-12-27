@@ -621,6 +621,7 @@ console.log('Bug #7: popup/translation.js handles falsy / { started: false }');
         setTimeout: fn => { fn(); }
     };
     vm.createContext(ctx);
+    vm.runInContext(read('popup/tab-helpers.js'), ctx);
     vm.runInContext(read('popup/translation.js'), ctx);
 
     await vm.runInContext('startTranslation()', ctx);

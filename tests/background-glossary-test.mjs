@@ -33,10 +33,16 @@ const context = vm.createContext({
                 local: {
                     async get(keys) {
                         const out = {};
-                        for (const key of keys) {
+                        for (const key of Array.isArray(keys) ? keys : [keys]) {
                             if (key in storage) out[key] = storage[key];
                         }
                         return out;
+                    },
+                    async set(obj) {
+                        for (const [k, v] of Object.entries(obj)) storage[k] = v;
+                    },
+                    async remove(keys) {
+                        for (const k of Array.isArray(keys) ? keys : [keys]) delete storage[k];
                     }
                 }
             }
@@ -211,6 +217,67 @@ const HEADER = '[Glossary] Use these exact translations for the listed terms. '
     reset([['API', ''], ['HTTP', '']]);
     const after = await glossary.getGlossarySignature({}, 'ja');
     check('replacing the glossary changes the signature', before !== after, { before, after });
+}
+
+// ---------------------------------------------------------------------------
+// Shared mutation helpers (loadGlossaryMeta / buildGlossaryMeta /
+// saveGlossary / cloneGlossaryEntries / upsertGlossaryTerms), used by every
+// glossary mutation message handler in background/messages.js.
+// ---------------------------------------------------------------------------
+
+{
+    reset([['API', 'API']], { name: 'my.tsv', target: 'ja', loadedAt: 111 });
+    const meta = await glossary.loadGlossaryMeta();
+    check('loadGlossaryMeta returns the stored meta', meta && meta.name === 'my.tsv' && meta.target === 'ja', meta);
+
+    reset([['API', 'API']]);
+    check('loadGlossaryMeta is null when nothing is stored', await glossary.loadGlossaryMeta() === null);
+
+    const kept = glossary.buildGlossaryMeta({ name: 'my.tsv', target: 'ja', loadedAt: 111 }, 'quick-fix');
+    check('buildGlossaryMeta preserves name/target and refreshes loadedAt',
+        kept.name === 'my.tsv' && kept.target === 'ja' && kept.loadedAt > 111, kept);
+    const fallback = glossary.buildGlossaryMeta({ name: '', target: 42 }, 'quick-fix');
+    check('buildGlossaryMeta falls back for empty name and non-string target',
+        fallback.name === 'quick-fix' && fallback.target === '' && typeof fallback.loadedAt === 'number', fallback);
+    const noExisting = glossary.buildGlossaryMeta(null);
+    check('buildGlossaryMeta defaults name to empty without existing meta',
+        noExisting.name === '' && noExisting.target === '', noExisting);
+}
+
+{
+    reset([['API', 'API']]);
+    await glossary.getGlossarySignature({}, 'ja'); // populate the in-memory cache
+    await glossary.saveGlossary([['GPU', 'GPU']], { name: 'new.tsv', target: 'ja', loadedAt: 222 });
+    check('saveGlossary writes entries and meta to storage',
+        storage.glossary && storage.glossary[0][0] === 'GPU'
+        && storage.glossaryMeta && storage.glossaryMeta.name === 'new.tsv', storage);
+    const reloaded = await glossary.loadGlossary();
+    check('saveGlossary invalidates so the next load sees the new entries',
+        reloaded.length === 1 && reloaded[0][0] === 'GPU', reloaded);
+}
+
+{
+    const original = [['API', 'API'], ['GPU', 'GPU']];
+    const copy = glossary.cloneGlossaryEntries(original);
+    copy[0][0] = 'mutated';
+    check('cloneGlossaryEntries deep-copies the pairs',
+        original[0][0] === 'API' && copy[0][0] === 'mutated' && copy !== original, { original, copy });
+    check('cloneGlossaryEntries yields [] for non-array input',
+        JSON.stringify(glossary.cloneGlossaryEntries(null)) === '[]'
+        && JSON.stringify(glossary.cloneGlossaryEntries('x')) === '[]');
+}
+
+{
+    const entries = [['API', 'API'], ['GPU', 'GPU']];
+    const counts = glossary.upsertGlossaryTerms(entries, [['GPU', 'ジーピーユー'], ['CPU', 'CPU'], ['CPU', '改']]);
+    check('upsertGlossaryTerms adds, updates, and counts repeats as updates',
+        counts.added === 1 && counts.updated === 2
+        && entries.length === 3 && entries[0][0] === 'API'
+        && entries[1][0] === 'GPU' && entries[1][1] === 'ジーピーユー'
+        && entries[2][0] === 'CPU' && entries[2][1] === '改',
+        { counts, entries });
+    const empty = glossary.upsertGlossaryTerms(entries, null);
+    check('upsertGlossaryTerms tolerates a missing term list', empty.added === 0 && empty.updated === 0, empty);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

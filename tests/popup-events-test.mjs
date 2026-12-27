@@ -132,6 +132,7 @@ function boot({
     };
 
     vm.createContext(ctx);
+    vm.runInContext(read('popup/tab-helpers.js'), ctx);
     vm.runInContext(read('popup/events.js'), ctx);
 
     return {

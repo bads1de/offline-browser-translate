@@ -30,7 +30,7 @@ async function refreshYoutubeCaptionButton() {
     const btn = elements.youtubeCaptionBtn;
     if (!btn) return false;
     try {
-        const [tab] = await browserAPI.tabs.query({ active: true, currentWindow: true });
+        const tab = await getActiveTab();
         if (!tab || !isYoutubeWatchUrl(tab.url)) {
             btn.hidden = true;
             if (elements.youtubeCaptionModeRow) elements.youtubeCaptionModeRow.hidden = true;
@@ -74,25 +74,16 @@ async function toggleYoutubeCaptions() {
         await saveCurrentSettings();
     }
 
-    const [tab] = await browserAPI.tabs.query({ active: true, currentWindow: true });
+    const tab = await getActiveTab();
     if (!tab || !tab.id || !isYoutubeWatchUrl(tab.url)) {
         showToast(t('toast.youtubeOnly'), 'error');
         return;
     }
 
-    // Inject content script (same pattern as startTranslation)
-    try {
-        await browserAPI.scripting.executeScript({ target: { tabId: tab.id }, files: CONTENT_SCRIPTS });
-    } catch (e) {
-        debugLog('[Popup] Caption toggle injection note:', e && e.message);
-    }
-    for (let i = 0; i < 15; i++) {
-        try {
-            const resp = await browserAPI.tabs.sendMessage(tab.id, { type: 'PING' });
-            if (resp && resp.pong) break;
-        } catch { }
-        await new Promise(r => setTimeout(r, 100));
-    }
+    // Inject the content script and wait for it to answer PING. Unlike page
+    // translation this proceeds even when the page never pongs: the toggle
+    // message below surfaces the failure as a toast instead.
+    await ensureContentScriptReady(tab.id);
 
     // Turning captions on can take a moment (track list + cue fetch); show the
     // pending state instead of leaving the button on "Translate".

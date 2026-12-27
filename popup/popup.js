@@ -92,7 +92,7 @@ async function detectPageLanguage() {
     }
 
     try {
-        const [tab] = await browserAPI.tabs.query({ active: true, currentWindow: true });
+        const tab = await getActiveTab();
         if (tab && tab.id) {
             // DIRECT INJECTION: Read language without requiring content script
             const result = await browserAPI.scripting.executeScript({

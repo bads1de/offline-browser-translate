@@ -125,6 +125,7 @@ function boot({ sendMessage, pinnedLanguages = [], sourceLang = 'en', targetLang
     vm.runInContext(read('languages.js'), ctx);
     vm.runInContext(read('compose/split.js'), ctx);
     vm.runInContext(read('translate-client.js'), ctx);
+    vm.runInContext(read('components/provider-status.js'), ctx);
     vm.runInContext(read('translator/translator.js'), ctx);
 
     vm.runInContext(`
@@ -310,6 +311,35 @@ console.log('Translator page:');
     check('swapLanguages stops chunk 2 and ignores stale result',
         h.sent.length === 1 && !h.byId.get('targetOutput').textContent.includes('STALE_AFTER_SWAP'),
         { sent: h.sent.length, out: h.byId.get('targetOutput').textContent });
+}
+
+// 6c. checkStatus renders the shared resolveProviderStatus decision
+{
+    const h = boot({
+        sendMessage: msg => (msg.type === 'DETECT_PROVIDERS'
+            ? { ollama: true, lmstudio: true }
+            : { translations: [{ id: 0, text: 'ok' }] })
+    });
+    await h.run('checkStatus()');
+    const dot = h.byId.get('statusIndicator').querySelector('.status-dot');
+    check('checkStatus marks the dot connected when a provider answers',
+        dot.className === 'status-dot connected', dot.className);
+    check('checkStatus lists both connected providers',
+        h.byId.get('statusText').textContent === 'Ollama + LMStudio',
+        h.byId.get('statusText').textContent);
+}
+{
+    const h = boot({
+        sendMessage: msg => (msg.type === 'DETECT_PROVIDERS'
+            ? { ollama: false, lmstudio: false, lmstudio_blocked: true }
+            : { translations: [{ id: 0, text: 'ok' }] })
+    });
+    h.run("selectedModelProvider = 'lmstudio'");
+    await h.run('checkStatus()');
+    check('checkStatus shows the CORS-blocked state for the selected provider',
+        h.byId.get('statusText').textContent === 't:status.corsBlocked'
+        && h.byId.get('statusIndicator').title === 't:status.title.corsLmstudio',
+        { text: h.byId.get('statusText').textContent, title: h.byId.get('statusIndicator').title });
 }
 
 // 7. HTML & i18n wiring

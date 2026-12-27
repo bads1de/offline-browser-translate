@@ -21,7 +21,7 @@ async function refreshPdfButtons() {
     if (!btn || !localBtn) return false;
     const hide = () => { btn.hidden = true; localBtn.hidden = true; };
     try {
-        const [tab] = await browserAPI.tabs.query({ active: true, currentWindow: true });
+        const tab = await getActiveTab();
         if (!tab || !tab.url) { hide(); return false; }
         if (isPdfTabUrl(tab.url)) { btn.hidden = false; localBtn.hidden = false; return true; }
         // FR-12: extensionless http(s) URL — HEAD-probe once per URL.
@@ -52,7 +52,7 @@ function openPdfViewer(id) {
 async function translateThisPdf() {
     const btn = elements.pdfTranslateBtn;
     if (!btn || btn.disabled) return;
-    const [tab] = await browserAPI.tabs.query({ active: true, currentWindow: true });
+    const tab = await getActiveTab();
     if (!tab || !tab.url || !/^(https?|file):/i.test(tab.url)) {
         showToast(t('toast.pdfOnly'), 'error');
         return;

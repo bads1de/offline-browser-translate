@@ -13,7 +13,8 @@
     const { detectProviders, listModels, detectModelProvider, getModelContextLength, getLMStudioModelState,
         autoDetectAndSelectModel } = root.LctBgProviders;
     const { GLOSSARY_KEY, GLOSSARY_META_KEY, GLOSSARY_PREVIEW_MAX, loadGlossary,
-        invalidateGlossary } = root.LctBgGlossary;
+        loadGlossaryMeta, buildGlossaryMeta, saveGlossary, cloneGlossaryEntries,
+        upsertGlossaryTerms, invalidateGlossary } = root.LctBgGlossary;
     const { translate, ocrPage } = root.LctBgTranslate;
     const { syncContentScriptRegistration } = root.LctBgContent;
     const { getPlayerCaptionsFromPage, captureCaptionsViaPlayer, fetchTimedtextInPage } = root.LctBgCaptions;
@@ -358,8 +359,7 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         target: typeof message.target === 'string' ? message.target.split('-')[0].toLowerCase() : '',
                         loadedAt: Date.now()
                     };
-                    await browserAPI.storage.local.set({ [GLOSSARY_KEY]: entries, [GLOSSARY_META_KEY]: meta });
-                    invalidateGlossary();
+                    await saveGlossary(entries, meta);
                     if (root.LctBgCandidates && typeof root.LctBgCandidates.syncGlossaryUsageBaseline === 'function') {
                         await root.LctBgCandidates.syncGlossaryUsageBaseline(entries);
                     }
@@ -378,25 +378,11 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                             break;
                         }
                         const current = await loadGlossary();
-                        const next = Array.isArray(current) ? current.map(([s, tr]) => [s, tr]) : [];
-                        const idx = next.findIndex(([s]) => s === source);
-                        const updated = idx !== -1;
-                        if (updated) next[idx] = [source, target];
-                        else next.push([source, target]);
-                        let existingMeta = null;
-                        try {
-                            const stored = await browserAPI.storage.local.get(GLOSSARY_META_KEY);
-                            existingMeta = stored && stored[GLOSSARY_META_KEY] ? stored[GLOSSARY_META_KEY] : null;
-                        } catch (e) { /* keep default meta */ }
-                        const meta = {
-                            name: (existingMeta && typeof existingMeta.name === 'string' && existingMeta.name)
-                                ? existingMeta.name : 'cache quick-fix',
-                            target: (existingMeta && typeof existingMeta.target === 'string')
-                                ? existingMeta.target : '',
-                            loadedAt: Date.now()
-                        };
-                        await browserAPI.storage.local.set({ [GLOSSARY_KEY]: next, [GLOSSARY_META_KEY]: meta });
-                        invalidateGlossary();
+                        const next = cloneGlossaryEntries(current);
+                        const { updated: updatedCount } = upsertGlossaryTerms(next, [[source, target]]);
+                        const updated = updatedCount > 0;
+                        const meta = buildGlossaryMeta(await loadGlossaryMeta(), 'cache quick-fix');
+                        await saveGlossary(next, meta);
                         const persistent = settings.cacheMode !== 'session';
                         if (typeof message.cacheKey === 'string' && message.cacheKey && typeof cacheDeleteMany === 'function') {
                             await cacheDeleteMany([message.cacheKey], { persistent });
@@ -411,11 +397,7 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                 case 'GET_GLOSSARY_INFO': {
                     const entries = await loadGlossary();
-                    let meta = null;
-                    try {
-                        const result = await browserAPI.storage.local.get(GLOSSARY_META_KEY);
-                        meta = result[GLOSSARY_META_KEY] || null;
-                    } catch (e) { /* meta is cosmetic — count/preview still work */ }
+                    const meta = await loadGlossaryMeta();
                     sendResponse({
                         count: entries.length,
                         name: meta && meta.name || '',
@@ -434,11 +416,7 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                     // working copy — saving it back would drop every term past
                     // GLOSSARY_PREVIEW_MAX.
                     const entries = await loadGlossary();
-                    let meta = null;
-                    try {
-                        const result = await browserAPI.storage.local.get(GLOSSARY_META_KEY);
-                        meta = result[GLOSSARY_META_KEY] || null;
-                    } catch (e) { /* meta is cosmetic */ }
+                    const meta = await loadGlossaryMeta();
                     sendResponse({
                         entries,
                         name: meta && meta.name || '',
@@ -482,33 +460,11 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                             break;
                         }
                         const current = await loadGlossary();
-                        const next = Array.isArray(current) ? current.map(([s, tr]) => [s, tr]) : [];
-                        let added = 0;
-                        let updated = 0;
-                        for (const { source, target } of cleaned) {
-                            const idx = next.findIndex(([s]) => s === source);
-                            if (idx !== -1) {
-                                next[idx] = [source, target];
-                                updated++;
-                            } else {
-                                next.push([source, target]);
-                                added++;
-                            }
-                        }
-                        let existingMeta = null;
-                        try {
-                            const stored = await browserAPI.storage.local.get(GLOSSARY_META_KEY);
-                            existingMeta = stored && stored[GLOSSARY_META_KEY] ? stored[GLOSSARY_META_KEY] : null;
-                        } catch (e) { /* keep default meta */ }
-                        const meta = {
-                            name: (existingMeta && typeof existingMeta.name === 'string' && existingMeta.name)
-                                ? existingMeta.name : 'auto candidates',
-                            target: (existingMeta && typeof existingMeta.target === 'string')
-                                ? existingMeta.target : '',
-                            loadedAt: Date.now()
-                        };
-                        await browserAPI.storage.local.set({ [GLOSSARY_KEY]: next, [GLOSSARY_META_KEY]: meta });
-                        invalidateGlossary();
+                        const next = cloneGlossaryEntries(current);
+                        const { added, updated } = upsertGlossaryTerms(
+                            next, cleaned.map(({ source, target }) => [source, target]));
+                        const meta = buildGlossaryMeta(await loadGlossaryMeta(), 'auto candidates');
+                        await saveGlossary(next, meta);
                         if (root.LctBgCandidates) {
                             await root.LctBgCandidates.removeCandidates(cleaned.map(c => c.source));
                             if (typeof root.LctBgCandidates.syncGlossaryUsageBaseline === 'function') {
@@ -584,18 +540,8 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         const next = (Array.isArray(current) ? current : []).filter(([s]) => !targets.has(s));
                         const removed = (Array.isArray(current) ? current.length : 0) - next.length;
                         if (removed > 0) {
-                            let existingMeta = null;
-                            try {
-                                const stored = await browserAPI.storage.local.get(GLOSSARY_META_KEY);
-                                existingMeta = stored && stored[GLOSSARY_META_KEY] ? stored[GLOSSARY_META_KEY] : null;
-                            } catch (e) { /* keep default */ }
-                            const meta = {
-                                name: (existingMeta && typeof existingMeta.name === 'string') ? existingMeta.name : '',
-                                target: (existingMeta && typeof existingMeta.target === 'string') ? existingMeta.target : '',
-                                loadedAt: Date.now()
-                            };
-                            await browserAPI.storage.local.set({ [GLOSSARY_KEY]: next, [GLOSSARY_META_KEY]: meta });
-                            invalidateGlossary();
+                            const meta = buildGlossaryMeta(await loadGlossaryMeta());
+                            await saveGlossary(next, meta);
                             if (root.LctBgCandidates && typeof root.LctBgCandidates.pruneGlossaryUsageStats === 'function') {
                                 await root.LctBgCandidates.pruneGlossaryUsageStats(Array.from(targets));
                             }

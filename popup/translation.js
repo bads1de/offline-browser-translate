@@ -8,7 +8,7 @@
 // Check if translation is already running in active tab
 async function checkTranslationStatus() {
     try {
-        const [tab] = await browserAPI.tabs.query({ active: true, currentWindow: true });
+        const tab = await getActiveTab();
         if (tab && tab.id) {
             const response = await browserAPI.tabs.sendMessage(tab.id, { type: 'GET_TRANSLATION_STATUS' });
             if (response && response.isTranslating) {
@@ -63,7 +63,7 @@ async function startTranslation() {
         await saveCurrentSettings();
 
         // Get current tab
-        const [tab] = await browserAPI.tabs.query({ active: true, currentWindow: true });
+        const tab = await getActiveTab();
 
         if (!tab || !tab.id) {
             throw new Error('No active tab found');
@@ -75,29 +75,8 @@ async function startTranslation() {
             throw new Error('Cannot translate browser internal pages.');
         }
 
-        // Try to inject content script
-        try {
-            await browserAPI.scripting.executeScript({
-                target: { tabId: tab.id },
-                files: CONTENT_SCRIPTS
-            });
-        } catch (injectErr) {
-            debugLog('[Popup] Script injection note:', injectErr.message);
-            // May already be injected or page doesn't allow scripts
-        }
-
-        // Wait for content script readiness (replaces fragile 100ms delay)
-        let scriptReady = false;
-        for (let i = 0; i < 15; i++) {
-            try {
-                const resp = await browserAPI.tabs.sendMessage(tab.id, { type: 'PING' });
-                if (resp && resp.pong) {
-                    scriptReady = true;
-                    break;
-                }
-            } catch { }
-            await new Promise(r => setTimeout(r, 100));
-        }
+        // Inject if needed, then wait until the content script answers PING.
+        const scriptReady = await ensureContentScriptReady(tab.id);
 
         if (!scriptReady) {
             throw new Error('Could not connect to page. Try refreshing the page first.');
@@ -139,7 +118,7 @@ async function startTranslation() {
 // Cancel translation
 async function cancelTranslation() {
     try {
-        const [tab] = await browserAPI.tabs.query({ active: true, currentWindow: true });
+        const tab = await getActiveTab();
         if (tab && tab.id) {
             await browserAPI.tabs.sendMessage(tab.id, { type: 'CANCEL_TRANSLATION' });
         }
@@ -153,7 +132,7 @@ async function cancelTranslation() {
 // Toggle translation on/off (uses cached translations if available)
 async function toggleTranslation() {
     try {
-        const [tab] = await browserAPI.tabs.query({ active: true, currentWindow: true });
+        const tab = await getActiveTab();
         const response = await browserAPI.tabs.sendMessage(tab.id, { type: 'TOGGLE_TRANSLATION' });
 
         // Update button text based on state

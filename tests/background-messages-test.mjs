@@ -125,6 +125,38 @@ function createRouterHarness(overrides = {}) {
                 const stored = storageData.get('glossaryEntries');
                 return stored ? stored : glossaryEntries;
             },
+            // Mirror of background/glossary.js helpers (unit-tested there);
+            // saveGlossary owns the invalidation counter the checks assert on.
+            async loadGlossaryMeta() {
+                return storageData.get('glossaryMeta') || null;
+            },
+            buildGlossaryMeta(existingMeta, fallbackName = '') {
+                return {
+                    name: (existingMeta && typeof existingMeta.name === 'string' && existingMeta.name)
+                        ? existingMeta.name : fallbackName,
+                    target: (existingMeta && typeof existingMeta.target === 'string')
+                        ? existingMeta.target : '',
+                    loadedAt: Date.now()
+                };
+            },
+            async saveGlossary(entries, meta) {
+                storageData.set('glossaryEntries', entries);
+                storageData.set('glossaryMeta', meta);
+                calls.invalidateGlossary++;
+            },
+            cloneGlossaryEntries(entries) {
+                return Array.isArray(entries) ? entries.map(([s, tr]) => [s, tr]) : [];
+            },
+            upsertGlossaryTerms(entries, terms) {
+                let added = 0;
+                let updated = 0;
+                for (const [source, target] of terms || []) {
+                    const idx = entries.findIndex(([s]) => s === source);
+                    if (idx !== -1) { entries[idx] = [source, target]; updated++; }
+                    else { entries.push([source, target]); added++; }
+                }
+                return { added, updated };
+            },
             invalidateGlossary() { calls.invalidateGlossary++; }
         },
         LctBgCandidates: overrides.candidates,

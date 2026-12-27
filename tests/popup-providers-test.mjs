@@ -90,6 +90,7 @@ function boot({ respond = async () => ({}), settings = {}, banner = null, models
     };
 
     vm.createContext(ctx);
+    vm.runInContext(read('components/provider-status.js'), ctx);
     vm.runInContext(read('popup/providers.js'), ctx);
     return { ctx, calls, errors, statusDot, statusWrapper, modelTrigger, modelTriggerLabel, translateBtn, banner, created, inserted, picker };
 }
@@ -251,6 +252,30 @@ console.log('Popup provider detection:');
     check('mid-translation keeps the Translate button state', h.translateBtn.disabled === false);
     run(h, 'isTranslating = false; updateProviderStatusUI()');
     check('idle with no connection disables the Translate button', h.translateBtn.disabled === true);
+}
+
+// --- shared provider-status resolution (components/provider-status.js) ---
+{
+    const h = boot();
+    const resolve = code => run(h, code);
+    const explicit = resolve("resolveProviderStatus({ ollama: true, lmstudio: true }, 'ollama', 'lmstudio')");
+    check('explicit ollama follows the ollama answer', explicit.connected === true
+        && explicit.blocked === false && explicit.connectedProviders.length === 2, explicit);
+    const explicitBlocked = resolve("resolveProviderStatus({ ollama: true, lmstudio_blocked: true }, 'lmstudio', null)");
+    check('explicit lmstudio reports its blocked type', explicitBlocked.connected === false
+        && explicitBlocked.blocked === true && explicitBlocked.blockedType === 'lmstudio', explicitBlocked);
+    const autoModel = resolve("resolveProviderStatus({ ollama: true, lmstudio: false }, 'auto', 'lmstudio')");
+    check('auto mode follows the selected model provider', autoModel.connected === false
+        && autoModel.blocked === false, autoModel);
+    const autoAny = resolve("resolveProviderStatus({ ollama: false, lmstudio: true }, 'auto', null)");
+    check('auto mode without a model accepts any connected provider', autoAny.connected === true
+        && autoAny.connectedProviders.join(',') === 'LMStudio', autoAny);
+    const autoBlocked = resolve("resolveProviderStatus({ ollama_blocked: true, lmstudio_blocked: true }, 'auto', null)");
+    check('auto mode blocked prefers the ollama type', autoBlocked.connected === false
+        && autoBlocked.blocked === true && autoBlocked.blockedType === 'ollama', autoBlocked);
+    const empty = resolve("resolveProviderStatus(null, 'auto', null)");
+    check('a missing detection answer resolves to not connected', empty.connected === false
+        && empty.blocked === false && empty.connectedProviders.length === 0, empty);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

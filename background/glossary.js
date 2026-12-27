@@ -52,6 +52,60 @@ async function loadGlossary() {
     return glossaryEntries;
 }
 
+// Stored meta ({ name, target, loadedAt }) for the loaded TSV. Display-only,
+// so a failed read degrades to null instead of breaking the caller.
+async function loadGlossaryMeta() {
+    try {
+        const result = await browserAPI.storage.local.get(GLOSSARY_META_KEY);
+        return (result && result[GLOSSARY_META_KEY]) || null;
+    } catch (e) {
+        return null;
+    }
+}
+
+// Meta for the next save: keep the existing name/target when the caller is
+// editing in place (quick-fix, candidate apply, stale prune), else fall back.
+function buildGlossaryMeta(existingMeta, fallbackName = '') {
+    return {
+        name: (existingMeta && typeof existingMeta.name === 'string' && existingMeta.name)
+            ? existingMeta.name : fallbackName,
+        target: (existingMeta && typeof existingMeta.target === 'string')
+            ? existingMeta.target : '',
+        loadedAt: Date.now()
+    };
+}
+
+// Persist entries + meta together and drop the in-memory copy, so the next
+// translate reloads from storage. Every mutation path goes through here.
+async function saveGlossary(entries, meta) {
+    await browserAPI.storage.local.set({ [GLOSSARY_KEY]: entries, [GLOSSARY_META_KEY]: meta });
+    invalidateGlossary();
+}
+
+// Deep-copy the pair list before mutating it (loadGlossary returns the cached
+// array, which callers must not edit in place).
+function cloneGlossaryEntries(entries) {
+    return Array.isArray(entries) ? entries.map(([source, target]) => [source, target]) : [];
+}
+
+// Insert-or-update [source, target] pairs in place, preserving order. Returns
+// how many were added vs. updated (a repeated source updates the earlier one).
+function upsertGlossaryTerms(entries, terms) {
+    let added = 0;
+    let updated = 0;
+    for (const [source, target] of terms || []) {
+        const idx = entries.findIndex(([s]) => s === source);
+        if (idx !== -1) {
+            entries[idx] = [source, target];
+            updated++;
+        } else {
+            entries.push([source, target]);
+            added++;
+        }
+    }
+    return { added, updated };
+}
+
 // Reset in-memory glossary so the next translate reloads it. Called after the
 // user replaces or clears the dictionary.
 function invalidateGlossary() {
@@ -219,6 +273,11 @@ async function buildGlossaryBlock(settings, text, targetLanguage, options = {}) 
         GLOSSARY_META_KEY,
         GLOSSARY_PREVIEW_MAX,
         loadGlossary,
+        loadGlossaryMeta,
+        buildGlossaryMeta,
+        saveGlossary,
+        cloneGlossaryEntries,
+        upsertGlossaryTerms,
         invalidateGlossary,
         getGlossarySignature,
         getGlossaryExactIndex,

@@ -69,6 +69,7 @@ function boot({
     ctx.t = key => 't:' + key;
     ctx.showToast = (message, type, duration) => toasts.push({ message, type, duration });
 
+    vm.runInContext(read('popup/tab-helpers.js'), ctx);
     vm.runInContext(read('popup/pdf.js'), ctx);
     return {
         ctx, calls, toasts, created, getURLs, btn, localBtn, tab,

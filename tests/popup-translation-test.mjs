@@ -84,6 +84,7 @@ function boot({ respond = () => ({}), tab = { id: 7, url: 'https://example.com/a
     };
 
     vm.createContext(ctx);
+    vm.runInContext(read('popup/tab-helpers.js'), ctx);
     vm.runInContext(read('popup/translation.js'), ctx);
     return {
         ctx, calls, toasts, errors, scriptCalls,
@@ -271,6 +272,39 @@ console.log('Popup translation controls:');
     await run(h, 'toggleTranslation()');
     check('toggle failure leaves the label alone', h.restoreBtn.textContent === 'keep', h.restoreBtn.textContent);
     check('toggle failure is logged', h.errors.some(e => e.includes('Toggle error')), h.errors);
+}
+
+// --- shared tab helpers (popup/tab-helpers.js) ---
+{
+    const h = boot();
+    const tab = await run(h, 'getActiveTab()');
+    check('getActiveTab returns the active tab', tab && tab.id === 7 && tab.url === 'https://example.com/a', tab);
+}
+{
+    const h = boot({ tab: null });
+    check('getActiveTab is null without an active tab', await run(h, 'getActiveTab()') === null);
+}
+{
+    const h = boot({ respond: message => (message.type === 'PING' ? { pong: true } : {}) });
+    const ready = await run(h, 'ensureContentScriptReady(7)');
+    check('ensureContentScriptReady reports ready on pong', ready === true);
+    check('ensureContentScriptReady injects the content scripts first',
+        h.scriptCalls.length === 1 && h.scriptCalls[0].target.tabId === 7
+        && h.scriptCalls[0].files === h.ctx.CONTENT_SCRIPTS, h.scriptCalls[0]);
+    check('ensureContentScriptReady stops at the first pong', h.pings === 1, h.pings);
+}
+{
+    const h = boot({ respond: () => ({}) });
+    const ready = await run(h, 'ensureContentScriptReady(7)');
+    check('ensureContentScriptReady gives up after 15 pings', ready === false && h.pings === 15, h.pings);
+}
+{
+    const h = boot({
+        respond: message => (message.type === 'PING' ? { pong: true } : {}),
+        executeScript: () => { throw new Error('cannot inject'); }
+    });
+    check('ensureContentScriptReady tolerates an injection failure',
+        await run(h, 'ensureContentScriptReady(7)') === true);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

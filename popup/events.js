@@ -44,7 +44,7 @@ function setupEventListeners() {
             currentSettings = { ...currentSettings, youtubeCaptionMode: mode };
             currentSettings = await settingsClient.save(currentSettings);
             try {
-                const [tab] = await browserAPI.tabs.query({ active: true, currentWindow: true });
+                const tab = await getActiveTab();
                 if (tab && tab.id && isYoutubeWatchUrl(tab.url)) {
                     await browserAPI.tabs.sendMessage(tab.id, { type: 'SET_YOUTUBE_CAPTION_MODE', mode });
                 }
@@ -56,7 +56,7 @@ function setupEventListeners() {
 
     async function pushYoutubeCaptionMessage(payload) {
         try {
-            const [tab] = await browserAPI.tabs.query({ active: true, currentWindow: true });
+            const tab = await getActiveTab();
             if (tab && tab.id && isYoutubeWatchUrl(tab.url)) {
                 await browserAPI.tabs.sendMessage(tab.id, payload);
             }
