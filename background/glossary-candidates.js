@@ -212,11 +212,13 @@
         const list = await loadCandidates();
         const pending = list.filter(c => c.status === 'pending');
         const reasonWeight = (r) => (r === 'manual' ? 3 : (r === 'drift' ? 2 : 1));
-        pending.sort((a, b) =>
-            (reasonWeight(b.reason) - reasonWeight(a.reason))
-            || ((b.hits || 0) - (a.hits || 0))
-            || ((b.updatedAt || 0) - (a.updatedAt || 0))
-        );
+        pending.sort((a, b) => {
+            const byReason = reasonWeight(b.reason) - reasonWeight(a.reason);
+            if (byReason !== 0) return byReason;
+            const byHits = (b.hits || 0) - (a.hits || 0);
+            if (byHits !== 0) return byHits;
+            return (b.updatedAt || 0) - (a.updatedAt || 0);
+        });
         const lim = Math.max(1, Math.min(200, Math.floor(Number(limit) || 50)));
         const items = pending.slice(0, lim).map(c => ({
             source: c.source,

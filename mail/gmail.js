@@ -10,6 +10,7 @@
 (function (root) {
     'use strict';
     if (root.LctMailGmail) return;
+    const Finder = root.LctMailBodyFinder;
 
     // Expanded-message bodies, most stable first. `div.a3s` is the classic
     // message-body container; the attribute/role fallbacks stay scoped to an
@@ -26,50 +27,18 @@
     const LIST_CONTAINER_SELECTOR = '[role="row"], [role="grid"], [role="gridcell"], tr.zA';
 
     function looksLikeBody(el) {
-        if (!el || !el.isConnected) return false;
-        // Skip our own banner if the caller already inserted it above the body.
-        const text = (el.innerText || el.textContent || '').trim();
-        if (text.length < 40) return false;
-        // Compose drafts also live in div[dir="auto"]; the editor is
-        // contenteditable, opened messages are not.
-        if (el.isContentEditable) return false;
-        if (el.closest('[contenteditable="true"]')) return false;
-        if (el.closest(LIST_CONTAINER_SELECTOR)) return false;
-        return true;
-    }
-
-    function isAncestor(ancestor, node) {
-        let cur = node && (node.parentElement || node.parentNode);
-        while (cur) {
-            if (cur === ancestor) return true;
-            cur = cur.parentElement || cur.parentNode;
-        }
-        return false;
+        if (!Finder.looksReadable(el)) return false;
+        return !el.closest(LIST_CONTAINER_SELECTOR);
     }
 
     // All currently expanded message bodies, in document order. Collapsed
     // thread messages keep their bodies mounted but hidden — those must not
     // get banners (the banner would sit inside an invisible subtree).
     function findBodies(doc = document) {
-        const seen = new Set();
-        const bodies = [];
-        for (const selector of BODY_SELECTORS) {
-            for (const el of doc.querySelectorAll(selector)) {
-                if (seen.has(el)) continue;
-                seen.add(el);
-                if (!looksLikeBody(el)) continue;
-                const style = doc.defaultView
-                    ? doc.defaultView.getComputedStyle(el)
-                    : null;
-                if (style && (style.display === 'none' || style.visibility === 'hidden')) continue;
-                // Avoid stacking banners on nested containers inside an already
-                // matched message body.
-                if (bodies.some((parent) => isAncestor(parent, el))) continue;
-                bodies.push(el);
-            }
-            if (bodies.length) break;
-        }
-        return bodies;
+        return Finder.findBodiesBySelectors(doc, BODY_SELECTORS, {
+            accept: looksLikeBody,
+            excludeNested: true
+        });
     }
 
     root.LctMailGmail = { findBodies };

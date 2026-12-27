@@ -326,6 +326,16 @@
         return Math.max(800, Math.min(2400, edge));
     }
 
+    function buildOcrRequest(imageBase64, promptText, maxTokens) {
+        return {
+            type: 'OCR_PAGE',
+            imageBase64,
+            mimeType: 'image/jpeg',
+            prompt: promptText,
+            maxTokens
+        };
+    }
+
     /**
      * Send one OCR request, parse it, and retry once with the generic prompt
      * when the structured result is empty or too short. Shared by the PDF
@@ -382,6 +392,7 @@
         boxToItem,
         linesToItems,
         parseOcrOutput,
+        buildOcrRequest,
         requestParsedOcr,
         hashText,
         cacheKey,

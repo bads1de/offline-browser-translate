@@ -31,7 +31,8 @@
         if (list.length === 0) return null;
         const find = (lang, asr) => list.find(t =>
             normalizeLangCode(t.languageCode) === lang && ((t.kind || '') === 'asr') === asr);
-        return (audio && (find(audio, false) || find(audio, true)))
+        const spoken = audio ? (find(audio, false) || find(audio, true)) : null;
+        return spoken
             || find('en', false)
             || find('en', true)
             || list.find(t => normalizeLangCode(t.languageCode) !== target)

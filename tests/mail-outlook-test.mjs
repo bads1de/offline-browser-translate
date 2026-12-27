@@ -106,6 +106,7 @@ function makeDocument(elements, { defaultView = true } = {}) {
 const ctx = { console };
 ctx.globalThis = ctx;
 vm.createContext(ctx);
+vm.runInContext(read('mail/body-finder.js'), ctx);
 vm.runInContext(read('mail/outlook.js'), ctx);
 const finder = ctx.LctMailOutlook;
 

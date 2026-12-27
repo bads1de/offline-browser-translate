@@ -31,6 +31,7 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
         try {
             const settings = await getSettings();
+            const persistent = settings.cacheMode !== 'session';
 
             switch (message.type) {
                 case 'GET_SETTINGS':
@@ -278,7 +279,6 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                 case 'CACHE_COUNT':
                     try {
-                        const persistent = settings.cacheMode !== 'session';
                         sendResponse({ count: await cacheCount({ persistent }) });
                     } catch (e) {
                         sendResponse({ count: 0, error: e && e.message });
@@ -287,7 +287,6 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                 case 'CACHE_STATS':
                     try {
-                        const persistent = settings.cacheMode !== 'session';
                         const stats = typeof cacheStats === 'function'
                             ? await cacheStats({ persistent })
                             : {
@@ -324,7 +323,6 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                 case 'CACHE_LIST':
                     try {
-                        const persistent = settings.cacheMode !== 'session';
                         const result = await cacheList({
                             query: message.query,
                             limit: message.limit,
@@ -340,7 +338,6 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
                 case 'CACHE_DELETE':
                     try {
-                        const persistent = settings.cacheMode !== 'session';
                         const keys = Array.isArray(message.keys) ? message.keys : [];
                         const res = await cacheDeleteMany(keys, { persistent });
                         sendResponse({ ok: true, deleted: res.deleted, count: await cacheCount({ persistent }) });
@@ -383,7 +380,6 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         const updated = updatedCount > 0;
                         const meta = buildGlossaryMeta(await loadGlossaryMeta(), 'cache quick-fix');
                         await saveGlossary(next, meta);
-                        const persistent = settings.cacheMode !== 'session';
                         if (typeof message.cacheKey === 'string' && message.cacheKey && typeof cacheDeleteMany === 'function') {
                             await cacheDeleteMany([message.cacheKey], { persistent });
                         }
@@ -476,7 +472,6 @@ browserAPI.runtime.onMessage.addListener((message, sender, sendResponse) => {
                         const candidateCount = root.LctBgCandidates
                             ? (await root.LctBgCandidates.listPendingCandidates()).total
                             : 0;
-                        const persistent = settings.cacheMode !== 'session';
                         const countAfterCache = typeof cacheCount === 'function'
                             ? await cacheCount({ persistent }) : undefined;
                         sendResponse({

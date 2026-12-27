@@ -149,8 +149,9 @@ function tryShowFloatingBtn() {
     const selectedText = selection?.toString().trim() || '';
     const declaredLang = getDeclaredPageLanguage();
     const sameLanguage = isSelectionLikelySameLanguage(selectedText, currentTargetLanguage, declaredLang);
-    if (selection && !selection.isCollapsed && selectedText.length >= MIN_TEXT_LENGTH
-            && !sameLanguage && !translationInProgress && !suppressFloatingBtn) {
+    const selectionReady = selection && !selection.isCollapsed
+        && selectedText.length >= MIN_TEXT_LENGTH;
+    if (selectionReady && !sameLanguage && !translationInProgress && !suppressFloatingBtn) {
         showFloatingBtn(selection);
     }
 }

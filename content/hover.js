@@ -102,6 +102,14 @@ function isEditableElement(el) {
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!el.isContentEditable;
 }
 
+function isAbortLikeError(e) {
+    return !!e && (e.name === 'AbortError' || /aborted/i.test(String(e.message || '')));
+}
+
+function isPlainEscapeKey(e) {
+    return e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
+}
+
 function isInsideSkippedElement(el) {
     let cur = el;
     while (cur && cur.nodeType === 1) {
@@ -258,8 +266,7 @@ async function triggerHoverTranslateAt(x, y) {
         return { ok: true, text: translated };
     } catch (e) {
         const current = hoverInflight.get(box);
-        const isCancelled = !current || current.requestId !== requestId
-            || (e && (e.name === 'AbortError' || /aborted/i.test(String(e.message || ''))));
+        const isCancelled = !current || current.requestId !== requestId || isAbortLikeError(e);
         if (isCancelled) {
             debugLog('[Hover] Translation cancelled');
             if (box.remove) box.remove();
@@ -295,8 +302,7 @@ document.addEventListener('mousemove', (e) => {
 }, { passive: true });
 
 document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey
-        && !isEditableElement(document.activeElement)) {
+    if (isPlainEscapeKey(e) && !isEditableElement(document.activeElement)) {
         if (hoverInflight.size > 0 || (typeof document.querySelector === 'function' && document.querySelector('.lct-hover-translation'))) {
             removeAllHoverTranslations();
         }

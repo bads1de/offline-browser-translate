@@ -361,9 +361,8 @@ button:focus-visible{outline:2px solid #E85A72;outline-offset:2px}
                 continue;
             }
             const detected = Detector ? Detector.detectLanguage(text) : null;
-            if (!Detector || !detected || !detected.language
-                || detected.confidence < 0.55
-                || detected.language === targetLanguage()) {
+            const confidentDetection = detected && detected.language && detected.confidence >= 0.55;
+            if (!confidentDetection || detected.language === targetLanguage()) {
                 debug('scan: no banner needed', detected);
                 continue;
             }

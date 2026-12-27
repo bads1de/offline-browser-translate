@@ -227,6 +227,7 @@ Whole-segment matches take priority over the translation cache, and loading or c
 │   └── session.js         # Playback sync, translation queue, overlay
 ├── mail/                  # Gmail / Outlook mail-banner translation (mail hosts only)
 │   ├── lang-detect.js     # Lightweight language detection
+│   ├── body-finder.js     # Shared readable-body scanning/visibility/dedupe scaffold
 │   ├── gmail.js           # Gmail body finder
 │   ├── outlook.js         # Outlook reading-pane body finder
 │   └── session.js         # Shared banner + in-place translate/restore session

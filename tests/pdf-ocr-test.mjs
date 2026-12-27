@@ -138,6 +138,14 @@ check('extractJsonArray returns null without JSON', O.extractJsonArray('no json 
 
 // --- Shared OCR request/retry flow ---------------------------------------------------
 {
+    const req = O.buildOcrRequest('QUJD', 'STRUCTURED', 512);
+    check('buildOcrRequest builds the shared OCR_PAGE payload',
+        req.type === 'OCR_PAGE' && req.imageBase64 === 'QUJD'
+        && req.mimeType === 'image/jpeg' && req.prompt === 'STRUCTURED'
+        && req.maxTokens === 512,
+        req);
+}
+{
     let prompts = [];
     const parsed = await O.requestParsedOcr(async (promptText) => {
         prompts.push(promptText);

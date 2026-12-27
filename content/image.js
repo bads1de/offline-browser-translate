@@ -217,13 +217,9 @@ function downscaleImageToOcrBase64(img, maxEdge) {
 
 async function runImageOcr(prepared, profile, prompt, maxTokens) {
     return LctPdfOcr.requestParsedOcr(
-        (promptText) => browserAPI.runtime.sendMessage({
-            type: 'OCR_PAGE',
-            imageBase64: prepared.imageBase64,
-            mimeType: 'image/jpeg',
-            prompt: promptText,
-            maxTokens
-        }),
+        (promptText) => browserAPI.runtime.sendMessage(
+            LctPdfOcr.buildOcrRequest(prepared.imageBase64, promptText, maxTokens)
+        ),
         {
             profile,
             prompt,

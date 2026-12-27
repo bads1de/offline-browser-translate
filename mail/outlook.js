@@ -9,6 +9,7 @@
 (function (root) {
     'use strict';
     if (root.LctMailOutlook) return;
+    const Finder = root.LctMailBodyFinder;
 
     const BODY_SELECTORS = [
         '[data-testid="message-body"]',
@@ -17,31 +18,11 @@
     ];
 
     function looksLikeBody(el) {
-        if (!el || !el.isConnected) return false;
-        const text = (el.innerText || el.textContent || '').trim();
-        if (text.length < 40) return false;
-        if (el.isContentEditable) return false;
-        if (el.closest('[contenteditable="true"]')) return false;
-        return true;
+        return Finder.looksReadable(el);
     }
 
     function findBodies(doc = document) {
-        const seen = new Set();
-        const bodies = [];
-        for (const selector of BODY_SELECTORS) {
-            for (const el of doc.querySelectorAll(selector)) {
-                if (seen.has(el)) continue;
-                seen.add(el);
-                if (!looksLikeBody(el)) continue;
-                const style = doc.defaultView
-                    ? doc.defaultView.getComputedStyle(el)
-                    : null;
-                if (style && (style.display === 'none' || style.visibility === 'hidden')) continue;
-                bodies.push(el);
-            }
-            if (bodies.length) break;
-        }
-        return bodies;
+        return Finder.findBodiesBySelectors(doc, BODY_SELECTORS, { accept: looksLikeBody });
     }
 
     root.LctMailOutlook = { findBodies };

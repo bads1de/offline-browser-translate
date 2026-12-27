@@ -48,6 +48,7 @@ check('manifest mail matches cover Gmail and all Outlook hosts',
 const expectedScripts = [
     'translate-client.js',
     'mail/lang-detect.js',
+    'mail/body-finder.js',
     'mail/gmail.js',
     'mail/outlook.js',
     'mail/session.js'

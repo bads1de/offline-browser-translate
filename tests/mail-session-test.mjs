@@ -291,7 +291,7 @@ function createHarness({ hostname = 'mail.google.com' } = {}) {
     context.self = context;
 
     const vmCtx = vm.createContext(context);
-    for (const rel of ['translate-client.js', 'mail/lang-detect.js', 'mail/gmail.js', 'mail/outlook.js', 'mail/session.js']) {
+    for (const rel of ['translate-client.js', 'mail/lang-detect.js', 'mail/body-finder.js', 'mail/gmail.js', 'mail/outlook.js', 'mail/session.js']) {
         vm.runInContext(read(rel), vmCtx);
     }
 

@@ -449,7 +449,7 @@ check('options i18n covers the image translation strings in both languages',
 check('image overlay uses a closed shadow root and the PDF OCR parser',
     read('content/image-overlay.js').includes("attachShadow({ mode: 'closed' })")
     && read('content/image.js').includes('LctPdfOcr.requestParsedOcr')
-    && read('content/image.js').includes("type: 'OCR_PAGE'")
+    && read('content/image.js').includes('LctPdfOcr.buildOcrRequest')
     && read('content/image.js').includes('LctTranslateClient.translate'));
 
 console.log(`\n${pass} passed, ${fail} failed`);

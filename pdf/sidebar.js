@@ -315,7 +315,9 @@
         function syncThumbnailFromMain(pageObj) {
             if (!pageObj) return;
             const entry = thumbByPage.get(pageObj.i);
-            if (!entry || entry.rendered || !pageObj.rendered || !pageObj.canvas || !pageObj.canvas.width) return;
+            const canRender = entry && !entry.rendered && pageObj.rendered
+                && pageObj.canvas && pageObj.canvas.width;
+            if (!canRender) return;
             const ctx = entry.canvas.getContext('2d');
             if (!ctx) return;
             ctx.fillStyle = '#ffffff';

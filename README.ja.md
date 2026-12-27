@@ -266,6 +266,7 @@ TSV 形式の辞書を読み込み（Options → Glossary）、特定の用語�
 │   └── session.js         # 再生同期・翻訳キュー・オーバーレイ
 ├── mail/                  # Gmail / Outlook メールバナー翻訳（メールホスト限定）
 │   ├── lang-detect.js     # 軽量な言語判定
+│   ├── body-finder.js     # 本文候補の走査・可視性判定・ネスト除外の共通ヘルパー
 │   ├── gmail.js           # Gmail 本文ファインダー
 │   ├── outlook.js         # Outlook 読み取りペイン本文ファインダー
 │   └── session.js         # 共有バナー・その場翻訳/復元セッション

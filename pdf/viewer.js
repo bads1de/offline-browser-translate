@@ -761,13 +761,9 @@ async function runOcrPage(pageObj, settings, gen) {
         const image = await renderOcrImage(pageObj, maxEdge);
         pageObj.ocrScale = image.scale;
         parsed = await Ocr.requestParsedOcr(
-            (promptText) => browserAPI.runtime.sendMessage({
-                type: 'OCR_PAGE',
-                imageBase64: image.imageBase64,
-                mimeType: 'image/jpeg',
-                prompt: promptText,
-                maxTokens
-            }),
+            (promptText) => browserAPI.runtime.sendMessage(
+                Ocr.buildOcrRequest(image.imageBase64, promptText, maxTokens)
+            ),
             {
                 profile,
                 prompt,
