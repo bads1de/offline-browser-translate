@@ -308,11 +308,24 @@ function createHarness({ hostname = 'mail.google.com' } = {}) {
         return bodyEl;
     }
 
+    function addOutlookBody(text) {
+        const bodyEl = new FakeElement('div');
+        bodyEl.setAttribute('data-testid', 'message-body');
+        const p = new FakeElement('p');
+        p.appendChild(new FakeText(text));
+        bodyEl.appendChild(p);
+        mainEl.appendChild(bodyEl);
+        return bodyEl;
+    }
+
     function getBannerHost() {
         return html.querySelector('.lct-mail-banner-host');
     }
 
-    return { context, vmCtx, document, body, mainEl, sent, storage, flush, addGmailBody, getBannerHost };
+    return {
+        context, vmCtx, document, body, mainEl, sent, storage, flush,
+        addGmailBody, addOutlookBody, getBannerHost
+    };
 }
 
 const EN_BODY = 'Hello team, please find the quarterly report attached. '
@@ -352,6 +365,28 @@ const JA_BODY = 'こんにちは、ご連絡ありがとうございます。明
     h.addGmailBody('XJ-4021 QPRT-8842 ZXQ-1190 VWK-5520 '.repeat(4));
     session.scan();
     check('no banner for undetectable text', h.getBannerHost() === null);
+}
+
+// ---------------------------------------------------------------------------
+// Outlook reading pane: host selection and banner gating
+// ---------------------------------------------------------------------------
+
+{
+    const h = createHarness({ hostname: 'outlook.live.com' });
+    await h.flush();
+    const session = h.context.LctMailSession;
+    h.addOutlookBody(JA_BODY);
+    session.scan();
+    check('Outlook reading pane body gets a banner on outlook.live.com', !!h.getBannerHost());
+}
+
+{
+    const h = createHarness({ hostname: 'outlook.office.com' });
+    await h.flush();
+    const session = h.context.LctMailSession;
+    h.addOutlookBody(EN_BODY);
+    session.scan();
+    check('Outlook body equal to target language gets no banner', h.getBannerHost() === null);
 }
 
 // ---------------------------------------------------------------------------

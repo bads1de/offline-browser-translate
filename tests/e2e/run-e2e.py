@@ -900,6 +900,44 @@ def main() -> int:
                     mock_state.ocr_requests > ocr_before_img and "【訳" in overlay_text,
                     {"ocr_delta": mock_state.ocr_requests - ocr_before_img, "overlay_text": overlay_text[-300:]},
                 )
+
+                web_page.keyboard.press("Escape")
+                for _ in range(60):
+                    closed_text = overlay_shadow_text_via_cdp(cdp)
+                    if "【訳" not in closed_text:
+                        break
+                    web_page.wait_for_timeout(100)
+                closed_text = overlay_shadow_text_via_cdp(cdp)
+                check(
+                    "Escape closes the image translation overlay",
+                    "【訳" not in closed_text,
+                    {"overlay_text": closed_text[-300:]},
+                )
+
+                ocr_before_reuse = mock_state.ocr_requests
+                translate_before_reuse = mock_state.translate_requests
+                sw.evaluate(
+                    """async ({ tabId, srcUrl, imageDataUrl }) => {
+                        await self.LctBgContent.translateImageInTab(tabId, { srcUrl, imageDataUrl });
+                    }""",
+                    {
+                        "tabId": tab_id,
+                        "srcUrl": f"{fixture_url}/sample.png",
+                        "imageDataUrl": img_data_url,
+                    },
+                )
+                reuse_text = wait_for_cdp_text(web_page, cdp, "【訳", timeout_ms=15000)
+                check(
+                    "Re-translating the same image reuses the OCR cache",
+                    mock_state.ocr_requests == ocr_before_reuse
+                    and mock_state.translate_requests > translate_before_reuse
+                    and "【訳" in reuse_text,
+                    {
+                        "ocr_delta": mock_state.ocr_requests - ocr_before_reuse,
+                        "translate_delta": mock_state.translate_requests - translate_before_reuse,
+                        "overlay_text": reuse_text[-300:],
+                    },
+                )
                 cdp.detach()
                 web_page.close()
 
@@ -1870,7 +1908,9 @@ def main() -> int:
                 )
                 cache_delta = mock_state.translate_requests - req_before_cache
                 cache_prompts = mock_state.translate_prompts[prompts_before_cache:]
-                cache_count_after = sw.evaluate("async () => await self.cacheCount()")
+                cache_stats_after = sw.evaluate(
+                    "async () => await self.cacheStats({ persistent: true })"
+                )
                 check(
                     "Page translation dedupes identical segments into one model request",
                     cache_delta == 1
@@ -1879,9 +1919,10 @@ def main() -> int:
                     {"delta": cache_delta, "prompts": [p[:400] for p in cache_prompts]},
                 )
                 check(
-                    "Persistent cache stores one entry per unique translated segment",
-                    cache_count_after == 2,
-                    cache_count_after,
+                    "Adaptive cache keeps first-hit translations in memory only",
+                    cache_stats_after["storedCount"] == 0
+                    and cache_stats_after["memCount"] == 2,
+                    cache_stats_after,
                 )
                 cache_page.close()
 
@@ -1904,13 +1945,22 @@ def main() -> int:
                     timeout=15000,
                 )
                 check(
-                    "Reloading the same page text reuses the persistent cache without a model call",
+                    "Reloading the same page text reuses the cache without a model call",
                     mock_state.translate_requests == req_before_hit
                     and len(mock_state.translate_prompts) == prompts_before_hit,
                     {
                         "delta": mock_state.translate_requests - req_before_hit,
                         "prompts_delta": len(mock_state.translate_prompts) - prompts_before_hit,
                     },
+                )
+                promoted_stats = sw.evaluate(
+                    "async () => { await self.cacheFlushMeta(); return await self.cacheStats({ persistent: true }); }"
+                )
+                check(
+                    "Second-hit translations auto-promote to persistent storage",
+                    promoted_stats["storedCount"] == 2
+                    and promoted_stats["sessionPromotions"] == 2,
+                    promoted_stats,
                 )
                 cache_page2.close()
 
@@ -1921,6 +1971,29 @@ def main() -> int:
                 opt_cache.wait_for_function(
                     "() => document.querySelectorAll('#cacheBrowserList .cache-entry').length === 2",
                     timeout=10000,
+                )
+                opt_cache.click("#refreshCacheList")
+                opt_cache.wait_for_function(
+                    """() => document.getElementById('cacheStatStored')?.textContent === '2'
+                        && document.getElementById('cacheStatPromoted')?.textContent === '2'""",
+                    timeout=5000,
+                )
+                cache_stats_bar = opt_cache.evaluate(
+                    """() => ({
+                        label: document.getElementById('cacheStatStoredLabel')?.textContent || '',
+                        stored: document.getElementById('cacheStatStored')?.textContent || '',
+                        hits: document.getElementById('cacheStatHits')?.textContent || '',
+                        promoted: document.getElementById('cacheStatPromoted')?.textContent || ''
+                    })"""
+                )
+                check(
+                    "Cache stats bar reflects stored entries, hit rate and promotions",
+                    cache_stats_bar["stored"] == "2"
+                    and cache_stats_bar["promoted"] == "2"
+                    and cache_stats_bar["hits"].startswith("2")
+                    and "(50%)" in cache_stats_bar["hits"]
+                    and cache_stats_bar["label"].strip() != "",
+                    cache_stats_bar,
                 )
                 entries_text = opt_cache.evaluate(
                     """() => Array.from(document.querySelectorAll('#cacheBrowserList .cache-entry')).map(r => ({
@@ -2031,9 +2104,30 @@ def main() -> int:
                     "() => (document.getElementById('p1')?.textContent || '').includes('【訳')",
                     timeout=15000,
                 )
-                count_before_clear = sw.evaluate("async () => await self.cacheCount()")
-                check("Cache repopulates before the clear-cache confirmation flow", count_before_clear == 3, count_before_clear)
                 clear_page.close()
+
+                # Adaptive admission promotes a repeated translation to persistent storage.
+                clear_page2 = context.new_page()
+                clear_url2 = f"{fixture_url}/page.html?case=cache-clear2"
+                clear_page2.goto(clear_url2, wait_until="networkidle")
+                clear_tab2 = sw.evaluate(
+                    """async (targetUrl) => {
+                        const tabs = await chrome.tabs.query({});
+                        const t = tabs.find(x => x.url === targetUrl);
+                        return t ? t.id : null;
+                    }""",
+                    clear_url2,
+                )
+                sw.evaluate("(id) => self.LctBgContent.translatePageInTab(id)", clear_tab2)
+                clear_page2.wait_for_function(
+                    "() => (document.getElementById('p1')?.textContent || '').includes('【訳')",
+                    timeout=15000,
+                )
+                count_before_clear = sw.evaluate(
+                    "async () => { await self.cacheFlushMeta(); return await self.cacheCount(); }"
+                )
+                check("Cache promotes repeated translations before the clear-cache confirmation flow", count_before_clear == 3, count_before_clear)
+                clear_page2.close()
 
                 opt_cache.bring_to_front()
                 opt_cache.click("#refreshCacheList")
@@ -2714,6 +2808,78 @@ def main() -> int:
                 )
                 cdp_m.detach()
                 mail_page.close()
+                sw.evaluate(
+                    "() => self.LctBgSettings.saveSettings({ mailBannerEnabled: false })"
+                )
+
+                # E2E-14b: Outlook reading-pane banner (mocked Outlook origin)
+                sw.evaluate(
+                    "() => self.LctBgSettings.saveSettings({ mailBannerEnabled: true })"
+                )
+                outlook_html = """<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>Fake Outlook</title></head>
+<body>
+  <div role="document">
+    <div data-testid="message-body" dir="auto">Hello, this is the Outlook message body and it is meant for our translation test with your local model. Please let us know when you have all the details.</div>
+  </div>
+</body>
+</html>
+"""
+
+                def fulfill_outlook(route, *_args):
+                    if route.request.resource_type == "document":
+                        route.fulfill(
+                            status=200,
+                            content_type="text/html; charset=utf-8",
+                            body=outlook_html,
+                        )
+                    else:
+                        route.fulfill(status=204, body="")
+
+                context.route("https://outlook.live.com/**", fulfill_outlook)
+                outlook_page = context.new_page()
+                outlook_page.goto(
+                    "https://outlook.live.com/mail/0/inbox/id/fake-message",
+                    wait_until="domcontentloaded",
+                )
+                outlook_page.wait_for_selector(".lct-mail-banner-host", state="attached", timeout=15000)
+                cdp_o = context.new_cdp_session(outlook_page)
+                cdp_o.send("DOM.enable")
+                outlook_banner_text = wait_shadow_by_class(
+                    cdp_o,
+                    outlook_page,
+                    "lct-mail-banner-host",
+                    lambda nodes: (
+                        "".join(_node_text(n) for n in nodes)
+                        if shadow_find_button(nodes, {"翻訳", "Translate"})
+                        else None
+                    ),
+                    timeout_ms=15000,
+                )
+                check(
+                    "Outlook reading-pane banner detects the English message and offers Translate",
+                    outlook_banner_text is not None
+                    and ("英語" in outlook_banner_text or "English" in outlook_banner_text),
+                    outlook_banner_text[:400] if outlook_banner_text else None,
+                )
+                outlook_translate_btn = shadow_find_button(
+                    shadow_nodes_by_class(cdp_o, "lct-mail-banner-host"),
+                    {"翻訳", "Translate"},
+                )
+                cdp_click_node(outlook_page, cdp_o, outlook_translate_btn)
+                outlook_page.wait_for_function(
+                    """() => (document.querySelector('[data-testid="message-body"]')?.textContent || '').includes('【訳')""",
+                    timeout=15000,
+                )
+                outlook_body_text = outlook_page.locator('[data-testid="message-body"]').inner_text()
+                check(
+                    "Outlook reading-pane body translates in place",
+                    "【訳" in outlook_body_text,
+                    outlook_body_text,
+                )
+                cdp_o.detach()
+                outlook_page.close()
                 sw.evaluate(
                     "() => self.LctBgSettings.saveSettings({ mailBannerEnabled: false })"
                 )
