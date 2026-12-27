@@ -210,109 +210,152 @@ TSV 形式の辞書を読み込み（Options → Glossary）、特定の用語�
 ## ファイル構成
 
 ```
-├── manifest.json      # 拡張機能マニフェスト (MV3)
+├── manifest.json          # 拡張機能マニフェスト (MV3)
+├── translate-client.js    # 共有 TRANSLATE プロトコルクライアント（content・各ページ・PDF ビューア）
+├── languages.js           # 言語一覧・リクエスト形式判定・権限パターン
+├── provider-transport.js  # 共有プロバイダー HTTP トランスポート
+├── hash.js                # 共有 cyrb53 ハッシュ
+├── i18n.js                # 共有 i18n コア（ページ辞書は各ページ側）
 ├── settings/
-│   ├── defaults.js    # DEFAULT_SETTINGS（唯一の定義元）
-│   └── client.js      # ページ共通の設定読み込み・差分保存ヘルパー
-├── background/        # バックグラウンドワーカー（以下のファイルがその実体）
-│   ├── entry.js       # エントリポイント（下の各ファイルを読み込む）
-│   ├── core.js        # ブラウザ API、デバッグ・perf ヘルパー
-│   ├── providers.js   # プロバイダ検出・モデル一覧
-│   ├── settings-store.js # 設定キャッシュ
-│   ├── glossary.js    # 用語集マッチングとプロンプトヒント
+│   ├── defaults.js        # DEFAULT_SETTINGS（唯一の定義元）
+│   └── client.js          # ページ共通の設定読み込み・差分保存ヘルパー
+├── cache/                 # 翻訳キャッシュ（バックグラウンドワーカー）
+│   ├── store.js           # IndexedDB スキーマ/接続 + v1→v2 移行（LctCacheStore）
+│   └── cache.js           # メモリ層・適応型昇格・削除・統計・cache* API
+├── background/            # バックグラウンドワーカー
+│   ├── entry.js           # エントリポイント（ワーカーのファイルを順に読み込む）
+│   ├── core.js            # ブラウザ API、デバッグ・perf ヘルパー
+│   ├── providers.js       # プロバイダ検出・モデル一覧
+│   ├── settings-store.js  # 設定キャッシュ
+│   ├── glossary.js        # 用語集マッチングとプロンプトヒント
 │   ├── glossary-candidates.js # 用語候補収集・ドメイン別プロファイル・未参照統計
-│   ├── prompt.js      # プロンプトテンプレートと応答パース
-│   ├── translate.js   # 翻訳パイプライン・バッチ・キャッシュ
+│   ├── prompt.js          # プロンプトテンプレートと応答パース
+│   ├── translate.js       # 翻訳パイプライン・バッチ・キャッシュ・用語集
 │   ├── content-injection.js # コンテンツスクリプト登録・各エントリポイント
 │   ├── captions-bridge.js # YouTube 字幕ブリッジ
-│   ├── pdf-bridge.js  # PDF の probe/fetch
-│   ├── pdf-redirect.js # PDF 自動リダイレクト（任意 opt-in）
-│   ├── messages.js    # メッセージルーター
-│   └── lifecycle.js   # インストール・コンテキストメニュー・ショートカット
-├── content/           # コンテンツスクリプトの断片（この順で読み込み）
-│   ├── core.js        # 起動処理・compose 配線・設定リスナー
-│   ├── dom.js         # テキスト抽出・文分割・差し替え
-│   ├── widget.js      # 進捗ピル・トースト・ページ言語判定
-│   ├── page.js        # ページ/選択範囲の翻訳・自動翻訳
-│   ├── messages.js    # メッセージルーター
-│   ├── selection.js   # 選択時のフローティングボタン
-│   ├── captions.js    # YouTube 字幕ブリッジ
-│   └── startup.js     # 初回の設定取得と設定変更リスナー
-├── compose/           # 入力欄でのその場翻訳
-│   ├── policy.js      # 対象判定と下書きの上限
-│   ├── session.js     # プレビュー・差し替え・undo・古い結果の破棄
-│   ├── textarea.js    # textarea の読み書きと復元
+│   ├── pdf-bridge.js      # PDF の probe/fetch
+│   ├── pdf-redirect.js    # PDF 自動リダイレクト（任意 opt-in、DNR）
+│   ├── image-bridge.js    # 画像翻訳用の画像取得/data URL ヘルパー
+│   ├── messages.js        # メッセージルーター
+│   └── lifecycle.js       # インストール・コンテキストメニュー・ショートカット
+├── content/               # 注入されるページ側スクリプト断片（この順で読み込み）
+│   ├── core.js            # 起動処理・compose 配線・設定リスナー
+│   ├── dom.js             # テキスト抽出・文分割・差し替え
+│   ├── widget.js          # 進捗ピル・トースト・ページ言語判定
+│   ├── page.js            # ページ翻訳・自動翻訳
+│   ├── messages.js        # メッセージルーター
+│   ├── selection.js       # 選択範囲翻訳・フローティングボタン
+│   ├── hover.js           # ホバー段落翻訳
+│   ├── image-overlay.js   # 画像翻訳オーバーレイ UI
+│   ├── image.js           # 画像 OCR + 翻訳フロー
+│   ├── captions.js        # YouTube 字幕ブリッジ
+│   └── startup.js         # 初回の設定取得と設定変更リスナー
+├── compose/               # 入力欄でのその場翻訳
+│   ├── policy.js          # 対象判定と下書きの上限
+│   ├── session.js         # プレビュー・差し替え・undo・古い結果の破棄
+│   ├── split.js           # 長文下書きのチャンク分割
+│   ├── textarea.js        # textarea の読み書きと復元
 │   ├── contenteditable.js # プレーンテキスト contenteditable アダプター
-│   ├── ui.js          # トリガー・プレビュー・操作 UI
-│   └── controller.js  # フォーカス・IME・翻訳・ライフサイクル制御
-├── captions/          # YouTube 字幕翻訳
-│   ├── parser.js      # 字幕の解析・文単位への連結
-│   ├── fetcher.js     # 字幕の取得（プレイヤー経由 / 直接）
-│   └── session.js     # 再生同期・翻訳キュー・オーバーレイ
-├── pdf/               # PDF 翻訳ビューア
-│   ├── viewer.html    # ビューア画面（ドロップゾーン、ツールバー、進捗）
-│   ├── viewer.js      # pdf.js 配線、翻訳キュー、モード切替
-│   ├── navigation.js  # ページ番号ジャンプ、目次解決、リダイレクト URL 解析
-│   ├── sidebar.js     # 目次ツリー・遅延サムネイルサイドバー
-│   ├── viewer-helpers.js # ビューア純粋ロジック（優先チャンク、検索、書き出し）
-│   ├── layout.js      # CJK ラップ + ボックス収めフォントサイズ
-│   ├── pdf-write.js   # 依存なし JPEG 埋め込み PDF ライタ
-│   ├── viewer.css     # ビューアのスタイル
-│   ├── paragraphs.js  # テキストアイテム → 読み順段落復元
-│   └── pdf-store.js   # PDF バイト列の IndexedDB 受け渡し
-├── vendor/pdfjs/      # Mozilla pdf.js prebuilt（Apache-2.0、NOTICE 参照）
+│   ├── ui.js              # トリガー・プレビュー・操作 UI
+│   └── controller.js      # フォーカス・IME・翻訳・ライフサイクル制御
+├── captions/              # YouTube 字幕翻訳
+│   ├── parser.js          # 字幕の解析・文単位への連結
+│   ├── fetcher.js         # 字幕の取得（プレイヤー捕捉 → 直接取得）
+│   └── session.js         # 再生同期・翻訳キュー・オーバーレイ
+├── mail/                  # Gmail / Outlook メールバナー翻訳（メールホスト限定）
+│   ├── lang-detect.js     # 軽量な言語判定
+│   ├── gmail.js           # Gmail 本文ファインダー
+│   ├── outlook.js         # Outlook 読み取りペイン本文ファインダー
+│   └── session.js         # 共有バナー・その場翻訳/復元セッション
+├── pdf/                   # PDF 翻訳ビューア
+│   ├── viewer.html        # ビューア画面（ドロップゾーン、ツールバー、進捗）
+│   ├── viewer.css         # ビューアのスタイル
+│   ├── viewer.js          # pdf.js 配線、翻訳キュー、モード切替
+│   ├── navigation.js      # ページ番号ジャンプ、目次、リダイレクト URL ヘルパー
+│   ├── sidebar.js         # 目次ツリー・遅延サムネイルサイドバー
+│   ├── viewer-helpers.js  # ビューア純粋ロジック（優先チャンク、検索、書き出し）
+│   ├── paragraphs.js      # テキストアイテム → 読み順段落復元
+│   ├── layout.js          # CJK ラップ + ボックス収めフォントサイズ
+│   ├── pdf-write.js       # 依存なし JPEG 埋め込み PDF ライタ
+│   ├── pdf-store.js       # PDF バイト列の IndexedDB 受け渡し
+│   └── ocr.js             # スキャン PDF OCR ヘルパー（解析・プロファイル・キャッシュキー）
 ├── popup/
-│   ├── popup.html     # ポップアップ UI
-│   ├── popup.css      # スタイル（Everforest Dark テーマ）
-│   └── popup.js       # ポップアップのロジック
-└── icons/             # 拡張機能アイコン
+│   ├── popup.html         # ポップアップ UI
+│   ├── popup.css          # ポップアップのスタイル
+│   ├── popup-i18n.js      # ポップアップの en/ja 文字列
+│   ├── popup.js           # ポップアップのコア
+│   ├── providers.js       # プロバイダ状態バナー・モデル
+│   ├── translation.js     # 翻訳/中断/復元コントロール
+│   ├── youtube.js         # YouTube 字幕コントロール
+│   ├── pdf.js             # PDF ボタン・probe
+│   ├── events.js          # ポップアップのイベント配線
+│   └── resize.js          # ポップアップサイズ保持
+├── options/
+│   ├── options.html       # 設定画面
+│   ├── options.css        # 設定画面のスタイル
+│   ├── i18n.js            # 設定画面の en/ja 文字列
+│   ├── options.js         # 設定画面のコア（ピッカー・設定読み書き）
+│   ├── prompts.js         # プロンプトテンプレート編集
+│   ├── glossary.js        # 用語集エディタ・候補・インサイト
+│   ├── cache.js           # キャッシュ操作・統計バー・キャッシュブラウザ
+│   ├── autotranslate.js   # 全サイト権限トグル・除外リスト
+│   └── events.js          # 設定画面のイベント配線・サイドバーナビゲーション
+├── translator/
+│   ├── translator.html    # 単体翻訳ページ
+│   ├── translator.css     # 単体翻訳ページのスタイル
+│   ├── i18n.js            # 単体翻訳ページの en/ja 文字列
+│   └── translator.js      # 単体翻訳ページのロジック
+├── components/            # 複数の拡張ページで共有する UI
+│   ├── picker.js          # 言語/モデルピッカー + シンプルセレクト
+│   └── toast.js           # トースト通知
+├── vendor/pdfjs/          # Mozilla pdf.js prebuilt（Apache-2.0、NOTICE 参照）
+├── docs/                  # 機能要件定義書
+├── tests/                 # Node ユニットテスト + e2e/run-e2e.py（Playwright）
+├── tools/                 # mock-llm-server.mjs、bench-server-concurrency.mjs
+├── assets/                # README 用画像
+├── icons/                 # 拡張機能アイコン
+├── AGENTS.md              # コーディングエージェント向けリポジトリメモ
+├── LICENSE
+├── README.md
+└── README.ja.md
 ```
 
-字幕まわりを触ったら、次の自己テストで解析ロジックを検証できます。
+## テスト
+
+Node のユニットテストはすべてブラウザ不要・オフライン（Node `vm` + シム）で動作し、pass/fail 件数を出力して失敗時は非ゼロ終了します。リポジトリルートで単体実行できます：
 
 ```
-node tests/caption-selftest.mjs    # 解析・連結・キュー検索
-node tests/caption-wiring-test.mjs # 取得経路のフォールバック
-node tests/caption-capture-test.mjs # ページ側フックの設置と解放
-node tests/caption-session-test.mjs # enable の世代管理・読み込み中キャンセル・旧 drain 停止・ratechange/popstate・シーク中断・メモリ整理
+node tests/<name>.mjs
 ```
 
-PDF の段落復元には次の 8 つのテストがあります。
+Windows で全ユニットテストを実行する場合（PowerShell；古いドキュメントの bash ループは pwsh では動きません）：
 
-```
-node tests/pdf-paragraphs-test.mjs # 行復元・ハイフン結合・2カラム・品質判定
-node tests/pdf-extract-test.mjs    # 同梱 pdf.js 実データ → 段落復元（フィクスチャ PDF）
-node tests/pdf-wiring-test.mjs     # FETCH_PDF 配線（修飾された isPdfUrl・%PDF ガード）
-node tests/pdf-bbox-test.mjs       # 段落バウンディングボックス
-node tests/pdf-layout-test.mjs     # ラップ + ボックス収めサイズ
-node tests/pdf-write-test.mjs      # PDF ライタ構造
-node tests/pdf-head-test.mjs       # FR-12 content-type + 配線
-node tests/pdf-head-functional-test.mjs # FR-12 HEAD プローブ（ローカルサーバ）
-```
-
-入力欄翻訳には、policy・session・長文分割・アダプター・UI・controller の統合・スクリプト配線を検証するブラウザ不要テストがあります。
-
-```
-for test in tests/compose-*.mjs; do node "$test" || exit 1; done
-node tests/settings-keys-test.mjs # settings/defaults.js のキーと各スクリプトの参照
+```powershell
+$failed = @()
+Get-ChildItem tests -Filter *.mjs | Where-Object { $_.Name -notmatch 'source|fixture' } | ForEach-Object {
+  node $_.FullName | Out-Null
+  if ($LASTEXITCODE -ne 0) { $failed += $_.Name }
+}
+if ($failed.Count -gt 0) { Write-Output ("FAILED: " + ($failed -join ', ')); exit 1 }
+Write-Output "ALL UNIT SUITES PASSED"
 ```
 
-Background のプロンプト組み立て・適応型キャッシュ・用語集マッチング／学習・翻訳キャンセルには次のテストがあります。
+主なスイート：
+
+- **配線・不変条件：** `scriptlists-test.mjs`（manifest/entry/content script/HTML のリスト）、`no-undef-test.mjs`（未定義識別子）、`settings-keys-test.mjs`、`i18n-consistency-test.mjs`
+- **バックグラウンド・キャッシュ：** `background-*`、`cache-adaptive-test.mjs`、`cache-browser-test.mjs`、`cache-store-test.mjs`（IndexedDB の移行・バックフィル・フォールバック）
+- **コンテンツ・各機能：** `image-translation-test.mjs`、`image-translation-flow-test.mjs`（OCR→翻訳→オーバーレイ、キャッシュ、エラー、キャンセル）、`hover-translation-test.mjs`、`selection-translation-test.mjs`、`compose-*-test.mjs`、`caption-*-test.mjs` / `caption-selftest.mjs`、`mail-*-test.mjs`（Gmail + Outlook）、`pdf-*-test.mjs`、`popup-*-test.mjs`、`options-*-test.mjs`、`translator-test.mjs`
+- **共有 UI・ヘルパー：** `components-ui-test.mjs`、`languages-test.mjs`、`core-utils-test.mjs`、`provider-*-test.mjs`、`commands-*-test.mjs`
+
+### エンドツーエンド（Playwright）
+
+`tests/e2e/run-e2e.py` は展開済み拡張機能をヘッドレス Chromium で起動し、組み込みのモック LLM サーバーとフィクスチャ HTTP サーバーに対して動作を検証します（ネットワークや実モデルは不要）。拡張機能の読み込み、Options/単体翻訳/ポップアップ各ページ、ページ・対訳・自動翻訳、画像翻訳（OCR・オーバーレイ・Escape・OCR キャッシュ再利用）、PDF ビューア（テキスト PDF + スキャン OCR、キャッシュ/失敗時リトライ、ナビゲーション/検索/サイドバー/書き出し、自動リダイレクト）、入力欄翻訳、キャッシュ/用語集、ホバー/選択翻訳、Gmail/Outlook メールバナー、YouTube 字幕をカバーします。
 
 ```
-node tests/background-prompt-test.mjs   # 応答解析・ID 再割当・切断時の扱い・クリーンアップ
-node tests/background-glossary-test.mjs # 用語の境界一致・対象言語の絞り込み・キャッシュ署名
-node tests/background-cancel-test.mjs   # requestId 付き TRANSLATE + CANCEL_TRANSLATE の中断経路
-node tests/cache-adaptive-test.mjs      # 2層適応キャッシュ・ヒット数/LRU削除・v1→v2移行
-node tests/glossary-candidates-test.mjs # 用語候補のノイズ除外・訳揺れ検出・一括承認/却下
-node tests/glossary-phase3-test.mjs     # ドメイン別プロファイル・40語超の優先順位付け・60日未参照の棚卸し
+python tests/e2e/run-e2e.py
 ```
 
-言語・モデル共通ヘルパーには次のテストがあります。
-
-```
-node tests/languages-test.mjs # リクエスト形式の判定とホスト権限パターン
-```
+Python 3 と `playwright` が必要です。`E2E_HEADED=1` で画面あり起動、`E2E_BROWSER=/path/to/chromium` で使用ブラウザを上書きできます。YouTube と PDF 自動リダイレクトの確認では、必要なホスト権限を付与した一時的な拡張機能コピーを起動します。各チェックは `ok`/`FAIL` を出力し、失敗時は非ゼロ終了します。
 
 ## 開発
 

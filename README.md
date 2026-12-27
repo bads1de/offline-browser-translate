@@ -171,122 +171,152 @@ Whole-segment matches take priority over the translation cache, and loading or c
 ## File Structure
 
 ```
-├── manifest.json      # Extension manifest (MV3)
+├── manifest.json          # Extension manifest (MV3)
+├── translate-client.js    # Shared TRANSLATE protocol client (content, pages, PDF viewer)
+├── languages.js           # Language list, request-format detection, permission patterns
+├── provider-transport.js  # Shared provider HTTP transport
+├── hash.js                # Shared cyrb53 hash
+├── i18n.js                # Shared i18n core (page dictionaries live with each page)
 ├── settings/
-│   ├── defaults.js    # DEFAULT_SETTINGS, the single source of truth
-│   └── client.js      # Settings load/diff/save helper shared by the pages
-├── background/        # Background worker (everything below is its code)
-│   ├── entry.js       # Entry point (loads the files below)
-│   ├── core.js        # Browser API handle, debug/perf helpers
-│   ├── providers.js   # Provider detection, model listing
-│   ├── settings-store.js # Cached settings
-│   ├── glossary.js    # Glossary matching and prompt hints
+│   ├── defaults.js        # DEFAULT_SETTINGS, the single source of truth
+│   └── client.js          # Settings load/diff/save helper shared by the pages
+├── cache/                 # Translation cache (background worker)
+│   ├── store.js           # IndexedDB schema/connection + v1→v2 migration (LctCacheStore)
+│   └── cache.js           # Memory tier, adaptive admission, eviction, stats, cache* API
+├── background/            # Background worker
+│   ├── entry.js           # Entry point (imports the worker's files in order)
+│   ├── core.js            # Browser API handle, debug/perf helpers
+│   ├── providers.js       # Provider detection, model listing
+│   ├── settings-store.js  # Cached settings
+│   ├── glossary.js        # Glossary matching and prompt hints
 │   ├── glossary-candidates.js # Opt-in term candidates, domain profiles, stale-term stats
-│   ├── prompt.js      # Prompt templates, response parsing
-│   ├── translate.js   # Translation pipeline, batching, cache
+│   ├── prompt.js          # Prompt templates, response parsing
+│   ├── translate.js       # Translation pipeline, batching, cache, glossary
 │   ├── content-injection.js # Content script registration, entry points
 │   ├── captions-bridge.js # YouTube caption bridge
-│   ├── pdf-bridge.js  # PDF probe/fetch
-│   ├── pdf-redirect.js # Optional PDF auto-redirect (opt-in)
-│   ├── messages.js    # Runtime message router
-│   └── lifecycle.js   # Install, context menu, shortcuts
-├── content/           # Content script fragments (loaded in order)
-│   ├── core.js        # Bootstrap, compose wiring, settings listener
-│   ├── dom.js         # Text extraction, sentence splitting, replacement
-│   ├── widget.js      # Progress pill, toasts, page language
-│   ├── page.js        # Page/selection translation, auto-translate
-│   ├── messages.js    # Runtime message router
-│   ├── selection.js   # Floating translate button
-│   ├── captions.js    # YouTube caption bridge
-│   └── startup.js     # First settings fetch and storage listener
-├── compose/           # In-place draft translation
-│   ├── policy.js      # Field eligibility and draft limits
-│   ├── session.js     # Preview, replacement, undo, stale-result state
-│   ├── textarea.js    # Textarea reads, writes, and restoration
+│   ├── pdf-bridge.js      # PDF probe/fetch
+│   ├── pdf-redirect.js    # Optional PDF auto-redirect (opt-in, DNR)
+│   ├── image-bridge.js    # Image fetch/data-URL helper for image translation
+│   ├── messages.js        # Runtime message router
+│   └── lifecycle.js       # Install, context menu, shortcuts
+├── content/               # Injected page-script fragments (loaded in order)
+│   ├── core.js            # Bootstrap, compose wiring, settings listener
+│   ├── dom.js             # Text extraction, sentence splitting, replacement
+│   ├── widget.js          # Progress pill, toasts, page language
+│   ├── page.js            # Page translation, auto-translate
+│   ├── messages.js        # Runtime message router
+│   ├── selection.js       # Selection translation, floating translate button
+│   ├── hover.js           # Hover paragraph translation
+│   ├── image-overlay.js   # Image translation overlay UI
+│   ├── image.js           # Image OCR + translation flow
+│   ├── captions.js        # YouTube caption bridge
+│   └── startup.js         # First settings fetch and storage listener
+├── compose/               # In-place draft translation (fields)
+│   ├── policy.js          # Field eligibility and draft limits
+│   ├── session.js         # Preview, replacement, undo, stale-result state
+│   ├── split.js           # Long-draft chunk splitting
+│   ├── textarea.js        # Textarea reads, writes, restoration
 │   ├── contenteditable.js # Plain-text contenteditable adapter
-│   ├── ui.js          # Trigger, preview, and action UI
-│   └── controller.js  # Focus, IME, translation, and lifecycle orchestration
-├── captions/          # YouTube caption translation
-│   ├── parser.js      # Caption parsing and sentence assembly
-│   ├── fetcher.js     # Caption fetching (via the player, then direct)
-│   └── session.js     # Playback sync, translation queue, overlay
-├── pdf/               # PDF translation viewer
-│   ├── viewer.html    # Viewer page (drop zone, toolbar, progress)
-│   ├── viewer.js      # pdf.js wiring, translation queue, modes
-│   ├── navigation.js  # Page jump parsing, outline resolution, redirect URL helper
-│   ├── sidebar.js     # Outline tree and lazy thumbnail sidebar
-│   ├── viewer-helpers.js # Pure viewer helpers (queue priority, search, export)
-│   ├── viewer.css     # Viewer styles
-│   ├── layout.js      # CJK wrapping + fit-to-box font sizing
-│   ├── pdf-write.js   # Dependency-free JPEG-per-page PDF writer
-│   ├── paragraphs.js  # text items -> reading-order paragraphs
-│   └── pdf-store.js   # IndexedDB handoff for PDF bytes
-├── vendor/pdfjs/      # Mozilla pdf.js prebuilt (Apache-2.0, see NOTICE)
+│   ├── ui.js              # Trigger, preview, action UI
+│   └── controller.js      # Focus, IME, translation, lifecycle orchestration
+├── captions/              # YouTube caption translation
+│   ├── parser.js          # Caption parsing and sentence assembly
+│   ├── fetcher.js         # Caption fetching (player capture, then direct)
+│   └── session.js         # Playback sync, translation queue, overlay
+├── mail/                  # Gmail / Outlook mail-banner translation (mail hosts only)
+│   ├── lang-detect.js     # Lightweight language detection
+│   ├── gmail.js           # Gmail body finder
+│   ├── outlook.js         # Outlook reading-pane body finder
+│   └── session.js         # Shared banner + in-place translate/restore session
+├── pdf/                   # PDF translation viewer
+│   ├── viewer.html        # Viewer page (drop zone, toolbar, progress)
+│   ├── viewer.css         # Viewer styles
+│   ├── viewer.js          # pdf.js wiring, translation queue, modes
+│   ├── navigation.js      # Page jump parsing, outline, redirect URL helpers
+│   ├── sidebar.js         # Outline tree and lazy thumbnail sidebar
+│   ├── viewer-helpers.js  # Pure viewer helpers (priority chunks, search, export)
+│   ├── paragraphs.js      # Text items -> reading-order paragraphs
+│   ├── layout.js          # CJK wrapping + fit-to-box font sizing
+│   ├── pdf-write.js       # Dependency-free JPEG-per-page PDF writer
+│   ├── pdf-store.js       # IndexedDB handoff for PDF bytes
+│   └── ocr.js             # Scanned-PDF OCR helpers (parsing, profiles, cache keys)
 ├── popup/
-│   ├── popup.html     # Popup UI
-│   ├── popup.css      # Styles (Everforest Dark theme)
-│   └── popup.js       # Popup logic
-└── icons/             # Extension icons
+│   ├── popup.html         # Popup UI
+│   ├── popup.css          # Popup styles
+│   ├── popup-i18n.js      # Popup en/ja strings
+│   ├── popup.js           # Popup core
+│   ├── providers.js       # Provider status banner/models
+│   ├── translation.js     # Translate/cancel/restore controls
+│   ├── youtube.js         # YouTube caption controls
+│   ├── pdf.js             # PDF buttons/probe
+│   ├── events.js          # Popup event wiring
+│   └── resize.js          # Popup resize persistence
+├── options/
+│   ├── options.html       # Options page
+│   ├── options.css        # Options styles
+│   ├── i18n.js            # Options en/ja strings
+│   ├── options.js         # Options core (pickers, settings, apply/save)
+│   ├── prompts.js         # Prompt template editor
+│   ├── glossary.js        # Glossary editor, candidates, insights
+│   ├── cache.js           # Cache controls, stats bar, cache browser
+│   ├── autotranslate.js   # All-sites permission toggles, never-lists
+│   └── events.js          # Options event wiring and sidebar navigation
+├── translator/
+│   ├── translator.html    # Standalone translator page
+│   ├── translator.css     # Translator styles
+│   ├── i18n.js            # Translator en/ja strings
+│   └── translator.js      # Translator page logic
+├── components/            # Shared page UI (used by more than one extension page)
+│   ├── picker.js          # Language/model pickers + simple select
+│   └── toast.js           # Toast notifications
+├── vendor/pdfjs/          # Mozilla pdf.js prebuilt (Apache-2.0, see NOTICE)
+├── docs/                  # Feature requirement specs
+├── tests/                 # Node unit suites + e2e/run-e2e.py (Playwright)
+├── tools/                 # mock-llm-server.mjs, bench-server-concurrency.mjs
+├── assets/                # README images
+├── icons/                 # Extension icons
+├── AGENTS.md              # Repo notes for coding agents
+├── LICENSE
+├── README.md
+└── README.ja.md
 ```
 
-Caption code has four browser-free self-tests:
+## Tests
+
+All Node unit suites are browser-free and offline (Node `vm` + shims), print pass/fail counts, and exit non-zero on failure. Run one suite from the repo root with:
 
 ```
-node tests/caption-selftest.mjs    # parsing, cue assembly, cue lookup
-node tests/caption-wiring-test.mjs # fetch paths and fallbacks
-node tests/caption-capture-test.mjs # page-side hook arming and release
-node tests/caption-session-test.mjs # enable() ownership, loading cancel, stale drain, ratechange/popstate, seek abort, memo clear
+node tests/<name>.mjs
 ```
 
-PDF paragraph recovery has eight:
+Run every unit suite on Windows (PowerShell; the bash loops in older docs will not run in pwsh):
 
-```
-node tests/pdf-paragraphs-test.mjs # line rebuild, hyphen healing, 2-column, quality
-node tests/pdf-extract-test.mjs    # real vendored pdf.js -> paragraphs (fixture PDF)
-node tests/pdf-wiring-test.mjs     # FETCH_PDF wiring (qualified isPdfUrl, %PDF guard)
-node tests/pdf-bbox-test.mjs       # per-paragraph bounding boxes
-node tests/pdf-layout-test.mjs     # wrapping + fit-to-box sizing
-node tests/pdf-write-test.mjs      # PDF writer structure
-node tests/pdf-head-test.mjs       # FR-12 content-type + wiring
-node tests/pdf-head-functional-test.mjs # FR-12 HEAD probe vs a local server
-```
-
-Settings defaults and options page UX have two guards:
-
-```
-node tests/settings-keys-test.mjs  # settings/defaults.js keys vs. keys the scripts read
-node tests/options-ux-test.mjs     # unsaved state, confirm dialog, OCR disclosure, a11y, i18n
+```powershell
+$failed = @()
+Get-ChildItem tests -Filter *.mjs | Where-Object { $_.Name -notmatch 'source|fixture' } | ForEach-Object {
+  node $_.FullName | Out-Null
+  if ($LASTEXITCODE -ne 0) { $failed += $_.Name }
+}
+if ($failed.Count -gt 0) { Write-Output ("FAILED: " + ($failed -join ', ')); exit 1 }
+Write-Output "ALL UNIT SUITES PASSED"
 ```
 
-Background prompt handling, adaptive cache, glossary matching/learning, and translation cancellation have six suites:
+Notable suites:
+
+- **Wiring and invariants:** `scriptlists-test.mjs` (manifest/entry/content script/HTML lists), `no-undef-test.mjs` (free identifiers), `settings-keys-test.mjs`, `i18n-consistency-test.mjs`.
+- **Background and cache:** `background-*`, `cache-adaptive-test.mjs`, `cache-browser-test.mjs`, `cache-store-test.mjs` (IndexedDB upgrade/backfill/fallbacks).
+- **Content and features:** `image-translation-test.mjs`, `image-translation-flow-test.mjs` (OCR→translation→overlay, cache, errors, cancellation), `hover-translation-test.mjs`, `selection-translation-test.mjs`, `compose-*-test.mjs`, `caption-*-test.mjs` / `caption-selftest.mjs`, `mail-*-test.mjs` (Gmail + Outlook), `pdf-*-test.mjs`, `popup-*-test.mjs`, `options-*-test.mjs`, `translator-test.mjs`.
+- **Shared UI and helpers:** `components-ui-test.mjs`, `languages-test.mjs`, `core-utils-test.mjs`, `provider-*-test.mjs`, `commands-*-test.mjs`.
+
+### End-to-end (Playwright)
+
+`tests/e2e/run-e2e.py` runs the unpacked extension in headless Chromium against an embedded mock LLM server and fixture HTTP server — no network or real model required. It covers extension load, Options/translator/popup pages, page/bilingual/auto translation, image translation (OCR, overlay, Escape, cache reuse), PDF viewer (text + scanned OCR, cache/failure retry, navigation/search/sidebar/exports, auto-redirect), compose translation, cache/glossary, hover/selection, Gmail/Outlook mail banners, and YouTube captions.
 
 ```
-node tests/background-prompt-test.mjs   # response parsing, ID remap, truncation, cleanup
-node tests/background-glossary-test.mjs # term boundaries, target gating, cache signature
-node tests/background-cancel-test.mjs   # requestId TRANSLATE + CANCEL_TRANSLATE abort path
-node tests/cache-adaptive-test.mjs      # 2-tier adaptive admission, hit/LRU eviction, v1->v2 migration
-node tests/glossary-candidates-test.mjs # candidate noise filtering, drift detection, batch apply/dismiss
-node tests/glossary-phase3-test.mjs     # domain profiles, >40-term prioritization, 60-day stale pruning
+python tests/e2e/run-e2e.py
 ```
 
-Shared language/model helpers have one suite:
-
-```
-node tests/languages-test.mjs # request-format detection and host permission patterns
-```
-
-Keyboard shortcuts have one guard:
-
-```
-node tests/commands-wiring-test.mjs    # manifest commands vs. background/content wiring
-node tests/commands-background-test.mjs # command listener behaviour against a fake browser API
-```
-
-Compose translation has browser-free suites for policy, sessions, long-draft splitting, adapters, UI, controller integration, and script wiring:
-
-```
-for test in tests/compose-*.mjs; do node "$test" || exit 1; done
-```
+Requires Python 3 with `playwright`. Use `E2E_HEADED=1` for a visible browser and `E2E_BROWSER=/path/to/chromium` to override the bundled Chromium. The YouTube and PDF auto-redirect checks launch temporary extension copies whose manifests grant the required host permissions. Each check reports `ok`/`FAIL` and the process exits non-zero on failure.
 
 ## YouTube caption translation
 
@@ -309,6 +339,7 @@ Read papers and technical PDFs in your language, on-device. PDF text is sent onl
 - **Scope**: local PDFs (file picker / drag & drop in the viewer) and PDF tab URLs ending in `.pdf` (arXiv `/pdf/<id>` links included). Extensionless URLs that serve `application/pdf` are detected with a HEAD probe (FR-12). Scanned PDFs are supported via local vision-model OCR (configured in Options → PDF)
 - **Usage**: open a PDF tab and click **Translate this PDF** in the popup — the viewer opens in a new tab and starts translating. Without file-URL access, open the file from the viewer's drop zone instead
 - **Display**: each page renders as a white sheet. **Overlay** (default) paints the translation at every paragraph's original position so the page looks like the original, in Japanese; **Original** shows the source PDF; **Bilingual** adds a parallel text block. Zoom and dark mode included
+- **Auto-redirect (opt-in, off by default)**: enable **Open online PDFs in translator viewer automatically** in Options → PDF to send PDF tabs straight to the translation viewer; the toolbar link reopens the built-in viewer at any time
 - **How it works**: Mozilla pdf.js (Apache-2.0, vendored under `vendor/pdfjs/`) renders pages and extracts text; paragraphs are rebuilt (line joins, hyphen healing, two-column detection) and translated through the existing TRANSLATE pipeline, so the cache and glossary apply as usual
 - **Export**: **Save translated PDF** paints the translation onto each page and downloads a PDF. It is image-based (JPEG per page), so exported text is not selectable; long translations are auto-shrunk to fit the original text box
 - **Note**: selectable-text export with embedded CJK fonts is a possible future enhancement
