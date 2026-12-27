@@ -544,6 +544,7 @@ def start_mock_llm_server(state: MockState):
 
 
 def start_fixture_server(png_bytes: bytes):
+    online_pdf = make_text_pdf()
     page_html = f"""<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><title>Locallate E2E Test Page</title></head>
@@ -657,6 +658,16 @@ def start_fixture_server(png_bytes: bytes):
                 self.end_headers()
                 try:
                     self.wfile.write(png_bytes)
+                except ConnectionError:
+                    pass
+                return
+            if path in ("/online-doc", "/online-doc.pdf"):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/pdf")
+                self.send_header("Content-Length", str(len(online_pdf)))
+                self.end_headers()
+                try:
+                    self.wfile.write(online_pdf)
                 except ConnectionError:
                     pass
                 return
@@ -3181,6 +3192,153 @@ def main() -> int:
                 yt_page.close()
             finally:
                 yt_context.close()
+
+            # -------------------------------------------------------------
+            # E2E-16: PDF auto-redirect (FR-13) via declarativeNetRequest
+            # -------------------------------------------------------------
+            print("16. PDF auto-redirect (declarativeNetRequest):")
+            redirect_ext = Path(tempfile.mkdtemp(prefix="locallate-ext-redirect-", dir=tmp_dir)) / "ext"
+            shutil.copytree(
+                REPO_ROOT,
+                redirect_ext,
+                ignore=shutil.ignore_patterns(
+                    ".git", "tests", "docs", "assets", ".commandcode",
+                    "*.md", "__pycache__", "*.pyc"
+                ),
+            )
+            redirect_manifest_path = redirect_ext / "manifest.json"
+            redirect_manifest = json.loads(redirect_manifest_path.read_text(encoding="utf-8"))
+            redirect_hosts = redirect_manifest.setdefault("host_permissions", [])
+            if "<all_urls>" not in redirect_hosts:
+                redirect_hosts.append("<all_urls>")
+            redirect_manifest.pop("optional_host_permissions", None)
+            redirect_manifest_path.write_text(
+                json.dumps(redirect_manifest, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+
+            redirect_args = [
+                "--no-sandbox",
+                "--disable-gpu",
+                f"--disable-extensions-except={redirect_ext}",
+                f"--load-extension={redirect_ext}",
+            ]
+            if not headed:
+                redirect_args.insert(0, "--headless=new")
+            redirect_launch_kwargs = {
+                "user_data_dir": str(tmp_dir / "redirect-profile"),
+                "headless": False,
+                "ignore_default_args": [
+                    "--disable-extensions",
+                    "--disable-component-extensions-with-background-pages",
+                ],
+                "args": redirect_args,
+            }
+            if exe:
+                redirect_launch_kwargs["executable_path"] = exe
+            redirect_context = p.chromium.launch_persistent_context(**redirect_launch_kwargs)
+            try:
+                redir_sw = (
+                    redirect_context.service_workers[0]
+                    if redirect_context.service_workers
+                    else redirect_context.wait_for_event("serviceworker", timeout=15000)
+                )
+                redir_ext_id = redir_sw.url.split("/")[2]
+                sync_result = redir_sw.evaluate(
+                    """async (llmUrl) => {
+                        await self.LctBgSettings.getSettings();
+                        await new Promise(r => setTimeout(r, 300));
+                        await self.LctBgSettings.saveSettings({
+                            provider: 'lmstudio',
+                            lmstudioUrl: llmUrl,
+                            selectedModel: 'mock-translate-model',
+                            requestFormat: 'default',
+                            sourceLanguage: 'en',
+                            targetLanguage: 'ja',
+                            cacheMode: 'off',
+                            useGlossary: false,
+                            pdfOcrEnabled: false,
+                            pdfAutoRedirect: true
+                        });
+                        const res = await self.LctBgPdfRedirect.syncPdfRedirectRules();
+                        const rules = await chrome.declarativeNetRequest.getDynamicRules();
+                        return { res, ruleIds: rules.map(r => r.id) };
+                    }""",
+                    llm_url,
+                )
+                check(
+                    "Enabling PDF auto-redirect installs a DNR redirect rule",
+                    sync_result["res"].get("ok") is True
+                    and sync_result["res"].get("enabled") is True
+                    and sync_result["res"].get("mode") in ("response-headers", "url-pattern")
+                    and 9001 in sync_result["ruleIds"],
+                    sync_result,
+                )
+
+                redirect_path = (
+                    "/online-doc"
+                    if sync_result["res"].get("mode") == "response-headers"
+                    else "/online-doc.pdf"
+                )
+                redir_page = redirect_context.new_page()
+                redir_errors = []
+                redir_page.on("pageerror", lambda err: redir_errors.append(str(err)))
+                try:
+                    redir_page.goto(f"{fixture_url}{redirect_path}", wait_until="domcontentloaded")
+                except Exception:
+                    pass
+                deadline = time.time() + 20
+                while time.time() < deadline:
+                    if (
+                        f"chrome-extension://{redir_ext_id}/pdf/viewer.html" in redir_page.url
+                        and "redirected=1" in redir_page.url
+                    ):
+                        break
+                    redir_page.wait_for_timeout(100)
+                redirected_url = redir_page.url
+                check(
+                    "Online PDF redirects to the extension viewer",
+                    f"chrome-extension://{redir_ext_id}/pdf/viewer.html" in redirected_url
+                    and "redirected=1" in redirected_url,
+                    {"url": redirected_url, "mode": sync_result["res"].get("mode")},
+                )
+                redir_page.wait_for_function(
+                    """() => Array.from(document.querySelectorAll('.pdf-overlay-box'))
+                        .some(b => (b.textContent || '').includes('【訳'))""",
+                    timeout=20000,
+                )
+                redir_boxes = redir_page.evaluate(
+                    "() => Array.from(document.querySelectorAll('.pdf-overlay-box')).map(b => b.textContent.trim()).filter(Boolean)"
+                )
+                redir_link_text = redir_page.locator("#pdfOriginalLink").inner_text().strip()
+                check(
+                    "Redirected viewer renders the translated PDF and shows the built-in-viewer link",
+                    len(redir_boxes) >= 2
+                    and all("【訳" in t for t in redir_boxes)
+                    and "元の組み込みビューアで開く" in redir_link_text
+                    and len(redir_errors) == 0,
+                    {"boxes": redir_boxes, "link": redir_link_text, "errors": redir_errors},
+                )
+
+                clear_result = redir_sw.evaluate(
+                    """async () => {
+                        await self.LctBgSettings.saveSettings({ pdfAutoRedirect: false });
+                        const res = await self.LctBgPdfRedirect.syncPdfRedirectRules();
+                        const rules = await chrome.declarativeNetRequest.getDynamicRules();
+                        return { res, ruleIds: rules.map(r => r.id) };
+                    }"""
+                )
+                check(
+                    "Disabling PDF auto-redirect clears the dynamic rules",
+                    clear_result["res"].get("ok") is True
+                    and clear_result["res"].get("enabled") is False
+                    and 9001 not in clear_result["ruleIds"]
+                    and 9002 not in clear_result["ruleIds"],
+                    clear_result,
+                )
+                redir_page.close()
+            finally:
+                redirect_context.close()
     finally:
         llm_server.shutdown()
         fixture_server.shutdown()
