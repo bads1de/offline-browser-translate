@@ -32,7 +32,8 @@ function loadCacheModule(indexedDBImpl) {
     ctx.self = ctx;
     ctx.globalThis = ctx;
     vm.createContext(ctx);
-    vm.runInContext(read('cache.js'), ctx);
+    vm.runInContext(read('cache/store.js'), ctx);
+    vm.runInContext(read('cache/cache.js'), ctx);
     return ctx;
 }
 
@@ -223,7 +224,7 @@ console.log('3. Background & Options wiring:');
 {
     const bgMsg = read('background/messages.js');
     const optsHtml = read('options/options.html');
-    const optsJs = read('options/options.js');
+    const cacheJs = read('options/cache.js');
     const glossaryJs = read('options/glossary.js');
     const optsI18n = read('options/i18n.js');
 
@@ -243,10 +244,10 @@ console.log('3. Background & Options wiring:');
         && optsHtml.includes('id="cacheBrowser"')
         && optsHtml.includes('id="cacheSearchInput"')
         && optsHtml.includes('id="deleteShownCache"'));
-    check('options.js wires inline glossary quick-fix form and registerCacheEntryToGlossary',
-        optsJs.includes('function registerCacheEntryToGlossary')
-        && optsJs.includes("type: 'ADD_GLOSSARY_TERM'")
-        && optsJs.includes('cache-glossary-form')
+    check('options/cache.js wires inline glossary quick-fix form and registerCacheEntryToGlossary',
+        cacheJs.includes('function registerCacheEntryToGlossary')
+        && cacheJs.includes("type: 'ADD_GLOSSARY_TERM'")
+        && cacheJs.includes('cache-glossary-form')
         && glossaryJs.includes('function syncGlossaryEditorTerm'));
     check('options/i18n.js defines cache browser & glossary quick-fix strings in both en and ja',
         optsI18n.includes("'cache.browseOpen': '🔍 Browse cache'")
@@ -370,6 +371,7 @@ console.log('4. Options cache browser truncated-scan hint:');
     ctx.globalThis = ctx;
     vm.createContext(ctx);
     vm.runInContext(read('options/options.js'), ctx);
+    vm.runInContext(read('options/cache.js'), ctx);
 
     const elements = vm.runInContext('elements', ctx);
     elements.cacheBrowser = makeEl('div');

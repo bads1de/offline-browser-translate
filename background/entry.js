@@ -17,7 +17,8 @@ if (typeof importScripts === 'function') {
         // Shared, non-background scripts
         '/settings/defaults.js',
         '/languages.js',
-        '/cache.js',
+        '/cache/store.js',
+        '/cache/cache.js',
         '/hash.js',
         '/provider-transport.js',
         '/pdf/paragraphs.js',

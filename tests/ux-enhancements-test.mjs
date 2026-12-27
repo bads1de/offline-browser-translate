@@ -301,6 +301,7 @@ console.log('2. Image translation object-fit & overlay toolbar:');
     };
     sandbox.window = sandbox;
     vm.createContext(sandbox);
+    vm.runInContext(read('content/image-overlay.js'), sandbox);
     vm.runInContext(read('content/image.js'), sandbox);
 
     const { computeRenderedImageRect } = sandbox.LctImageOverlay;

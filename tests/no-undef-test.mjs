@@ -148,7 +148,8 @@ const GROUP_GLOBALS = new Map([
         'streamedAppliedCount', 'MIN_TEXT_LENGTH', 'textNodeMap',
         'segmentToNodeIdMap', 'suppressFloatingBtn', 'suppressCancelMessage',
         'floatingButtonEnabled', 'hoverTranslateEnabled', 'hoverTranslateKey',
-        'pageTranslationMode', 'activeBatchRequestIds', 'pageTranslationGeneration'
+        'pageTranslationMode', 'activeBatchRequestIds', 'pageTranslationGeneration',
+        'imageTranslationGeneration'
     ])],
     ['options/', new Set([
         'currentSettings', 'settingsClient', 'modelPicker',
@@ -157,6 +158,7 @@ const GROUP_GLOBALS = new Map([
         'glossaryEditorLoaded', 'glossaryTargetLangPicker',
         'glossaryEditorTargetLang', 'GLOSSARY_RENDER_MAX',
         'CACHE_BROWSER_PAGE_SIZE', 'cacheBrowserState',
+        'cacheModePicker', 'cachePersistentAvailable',
         'els', 'elements', 'state', 'uiLanguage'
     ])],
     ['popup/', new Set([

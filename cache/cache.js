@@ -25,14 +25,12 @@
  *    before falling back to oldest `lastHitAt` (LRU).
  *
  * Loaded in the background context (service worker on Chrome, event-page script
- * on Firefox). Exposes its API on the global object: cacheKey, parseCacheKey,
- * cacheGetMany, cacheSetMany, cacheClear, cacheCount, cachePersistentAvailable,
- * cacheList, cacheDeleteMany, cacheFlushMeta.
+ * on Firefox) after cache/store.js, which owns the IndexedDB schema/connection
+ * (LctCacheStore). Exposes its API on the global object: cacheKey, parseCacheKey,
+ * cacheGetMany, cacheSetMany, cacheClear, cacheCount, cacheStats,
+ * cachePersistentAvailable, cacheList, cacheDeleteMany, cacheFlushMeta.
  */
 (function () {
-    const DB_NAME = 'llm-translator-cache';
-    const STORE = 'translations';
-    const DB_VERSION = 2;
     const MAX_ENTRIES = 100000;          // soft cap for IndexedDB; trimmed asynchronously when exceeded
     const MEM_MAX = 50000;               // cap for the in-memory layer (bounds RAM use)
     const CACHE_PERSIST_MAX_CHARS = 600; // long one-off paragraphs stay in memory only
@@ -46,7 +44,6 @@
     // In-memory layer: key -> { v, ts, lastHitAt, hits, domains, tier }.
     const mem = new Map();
     let idbDisabled = false;   // flipped on once IndexedDB proves unusable
-    let dbPromise = null;
     let approxCount = null;    // in-memory IDB entry count; avoids a COUNT on every write
     let trimInFlight = false;  // prevents concurrent over-cap trim cursors
 
@@ -79,64 +76,13 @@
         if (mem.size > MEM_MAX) mem.delete(mem.keys().next().value); // drop oldest
     }
 
+    // Delegate to the store layer; a connection/upgrade failure disables
+    // IndexedDB for this context so subsequent reads/writes stay in memory.
     function openDB() {
-        if (dbPromise) return dbPromise;
-        dbPromise = new Promise((resolve, reject) => {
-            const req = indexedDB.open(DB_NAME, DB_VERSION);
-            req.onupgradeneeded = () => {
-                const db = req.result;
-                let store;
-                if (!db.objectStoreNames.contains(STORE)) {
-                    store = db.createObjectStore(STORE, { keyPath: 'k' });
-                    store.createIndex('ts', 'ts', { unique: false });
-                    store.createIndex('lastHitAt', 'lastHitAt', { unique: false });
-                } else if (req.transaction) {
-                    store = req.transaction.objectStore(STORE);
-                    if (store.indexNames && typeof store.indexNames.contains === 'function') {
-                        if (!store.indexNames.contains('ts')) {
-                            store.createIndex('ts', 'ts', { unique: false });
-                        }
-                        if (!store.indexNames.contains('lastHitAt')) {
-                            store.createIndex('lastHitAt', 'lastHitAt', { unique: false });
-                        }
-                    }
-                    // Backfill missing lastHitAt on legacy v1 records so they enter
-                    // the lastHitAt index (IndexedDB omits records with undefined index keys).
-                    if (typeof store.openCursor === 'function') {
-                        const migrateCur = store.openCursor();
-                        migrateCur.onsuccess = () => {
-                            const c = migrateCur.result;
-                            if (!c) return;
-                            const val = c.value;
-                            if (val && typeof val.lastHitAt !== 'number') {
-                                val.lastHitAt = (typeof val.ts === 'number' && val.ts > 0) ? val.ts : Date.now();
-                                if (typeof val.hits !== 'number' || val.hits <= 0) val.hits = 1;
-                                if (!Array.isArray(val.domains)) val.domains = [];
-                                c.update(val);
-                            }
-                            c.continue();
-                        };
-                    }
-                }
-            };
-            req.onsuccess = () => resolve(req.result);
-            // If the DB can't be opened/upgraded (e.g. hardened browsers that
-            // block IndexedDB), disable it for this context and fall back to memory.
-            req.onerror = () => { dbPromise = null; idbDisabled = true; reject(req.error); };
+        return LctCacheStore.openDB().catch((err) => {
+            idbDisabled = true;
+            throw err;
         });
-        return dbPromise;
-    }
-
-    function openIndex(store, preferred, fallback) {
-        if (store.indexNames && typeof store.indexNames.contains === 'function') {
-            if (store.indexNames.contains(preferred)) return store.index(preferred);
-            if (fallback && store.indexNames.contains(fallback)) return store.index(fallback);
-        }
-        try {
-            return store.index(preferred);
-        } catch (e) {
-            return store.index(fallback || 'ts');
-        }
     }
 
     // Composite, collision-free key (NUL-separated).
@@ -187,8 +133,8 @@
         pendingMetaKeys.clear();
         if (batch.length === 0) return Promise.resolve(0);
         return openDB().then(db => new Promise((resolve, reject) => {
-            const t = db.transaction(STORE, 'readwrite');
-            const store = t.objectStore(STORE);
+            const t = db.transaction(LctCacheStore.STORE, 'readwrite');
+            const store = t.objectStore(LctCacheStore.STORE);
             for (const [k, rec] of batch) store.put(toIdbRecord(k, rec));
             t.oncomplete = () => resolve(batch.length);
             t.onerror = () => reject(t.error);
@@ -261,7 +207,7 @@
         }
         if (missing.length === 0 || !persistent || idbDisabled) return Promise.resolve(out);
         return openDB().then(db => new Promise((resolve) => {
-            const store = db.transaction(STORE, 'readonly').objectStore(STORE);
+            const store = db.transaction(LctCacheStore.STORE, 'readonly').objectStore(LctCacheStore.STORE);
             let remaining = missing.length;
             const done = () => { if (--remaining === 0) resolve(out); };
             missing.forEach((key) => {
@@ -330,8 +276,8 @@
 
         if (toPersist.length === 0) return Promise.resolve();
         return openDB().then(db => new Promise((resolve, reject) => {
-            const t = db.transaction(STORE, 'readwrite');
-            const store = t.objectStore(STORE);
+            const t = db.transaction(LctCacheStore.STORE, 'readwrite');
+            const store = t.objectStore(LctCacheStore.STORE);
             for (const [k, rec] of toPersist) {
                 pendingMetaKeys.delete(k);
                 store.put(toIdbRecord(k, rec));
@@ -365,8 +311,8 @@
                 // do not appear in the `lastHitAt` index) oldest-first via `ts`.
                 const runLegacyPass = () => new Promise((resolve) => {
                     if (toDelete <= 0) { resolve(); return; }
-                    const store = db.transaction(STORE, 'readwrite').objectStore(STORE);
-                    const idx = openIndex(store, 'ts', 'lastHitAt');
+                    const store = db.transaction(LctCacheStore.STORE, 'readwrite').objectStore(LctCacheStore.STORE);
+                    const idx = LctCacheStore.openIndex(store, 'ts', 'lastHitAt');
                     const cur = idx.openCursor();
                     cur.onsuccess = () => {
                         const c = cur.result;
@@ -386,8 +332,8 @@
                 // Pass 1: delete decayed (60+ days unhit) or low-hit (hits <= 1) entries oldest-first.
                 const runPass = (strictLowHitOnly) => new Promise((resolve) => {
                     if (toDelete <= 0) { resolve(); return; }
-                    const store = db.transaction(STORE, 'readwrite').objectStore(STORE);
-                    const idx = openIndex(store, 'lastHitAt', 'ts');
+                    const store = db.transaction(LctCacheStore.STORE, 'readwrite').objectStore(LctCacheStore.STORE);
+                    const idx = LctCacheStore.openIndex(store, 'lastHitAt', 'ts');
                     const cur = idx.openCursor();
                     cur.onsuccess = () => {
                         const c = cur.result;
@@ -424,7 +370,7 @@
         }
         if (idbDisabled) return Promise.resolve();
         return openDB().then(db => new Promise((resolve, reject) => {
-            const r = db.transaction(STORE, 'readwrite').objectStore(STORE).clear();
+            const r = db.transaction(LctCacheStore.STORE, 'readwrite').objectStore(LctCacheStore.STORE).clear();
             r.onsuccess = () => { approxCount = 0; resolve(); };
             r.onerror = () => reject(r.error);
         })).catch(() => { /* memory already cleared */ });
@@ -436,7 +382,7 @@
         const persistent = options.persistent !== false;
         if (!persistent || idbDisabled) return Promise.resolve(mem.size);
         return openDB().then(db => new Promise((resolve, reject) => {
-            const r = db.transaction(STORE, 'readonly').objectStore(STORE).count();
+            const r = db.transaction(LctCacheStore.STORE, 'readonly').objectStore(LctCacheStore.STORE).count();
             r.onsuccess = () => resolve(r.result);
             r.onerror = () => reject(r.error);
         })).catch(() => mem.size);
@@ -518,7 +464,7 @@
         // and stop as soon as `limit` items are collected, avoiding full-store scans.
         if (!q && !sortByHits) {
             return ready.then(() => openDB()).then(db => new Promise((resolve) => {
-                const store = db.transaction(STORE, 'readonly').objectStore(STORE);
+                const store = db.transaction(LctCacheStore.STORE, 'readonly').objectStore(LctCacheStore.STORE);
                 const countReq = store.count();
                 const items = [];
                 let total = null;
@@ -581,7 +527,7 @@
 
         // Filtered or hits-sorted scan with bounded scan limit so large stores stay responsive.
         return ready.then(() => openDB()).then(db => new Promise((resolve) => {
-            const store = db.transaction(STORE, 'readonly').objectStore(STORE);
+            const store = db.transaction(LctCacheStore.STORE, 'readonly').objectStore(LctCacheStore.STORE);
             const cur = store.index('ts').openCursor(null, 'prev');
             const matched = [];
             let scanned = 0;
@@ -621,8 +567,8 @@
         }
         if (!persistent || idbDisabled) return Promise.resolve({ deleted: memDeleted });
         return openDB().then(db => new Promise((resolve, reject) => {
-            const t = db.transaction(STORE, 'readwrite');
-            const store = t.objectStore(STORE);
+            const t = db.transaction(LctCacheStore.STORE, 'readwrite');
+            const store = t.objectStore(LctCacheStore.STORE);
             for (const k of list) store.delete(k);
             t.oncomplete = () => {
                 if (approxCount !== null) approxCount = Math.max(0, approxCount - list.length);

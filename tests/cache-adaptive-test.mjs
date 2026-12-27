@@ -127,7 +127,8 @@ function loadCacheModule(indexedDBImpl) {
     ctx.self = ctx;
     ctx.globalThis = ctx;
     vm.createContext(ctx);
-    vm.runInContext(read('cache.js'), ctx);
+    vm.runInContext(read('cache/store.js'), ctx);
+    vm.runInContext(read('cache/cache.js'), ctx);
     return ctx;
 }
 

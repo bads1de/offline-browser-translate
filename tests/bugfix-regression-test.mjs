@@ -555,7 +555,8 @@ console.log('Bug #6: cache.js transient write error and maybeTrim count accuracy
     const cacheCtx = { indexedDB: fakeIndexedDB, Date, Promise, Map, Math, String };
     cacheCtx.globalThis = cacheCtx;
     vm.createContext(cacheCtx);
-    vm.runInContext(read('cache.js'), cacheCtx);
+    vm.runInContext(read('cache/store.js'), cacheCtx);
+    vm.runInContext(read('cache/cache.js'), cacheCtx);
 
     // 1) Transient write error should NOT permanently disable IDB
     await cacheCtx.cacheSetMany([['k1', 'v1']]);

@@ -676,7 +676,7 @@ async function translate(textItems, targetLanguage, settings, onPartial = null, 
     // batches, pages, and sessions. promptSig folds in the resolved prompt
     // templates + structured-output mode + temperature so changing any of them
     // doesn't serve stale output. When the cache is off/unavailable we key by raw
-    // text, which still de-dups within the request. cacheKey/cache* come from cache.js.
+    // text, which still de-dups within the request. cacheKey/cache* come from cache/cache.js.
     const cacheEnabled = settings.cacheMode !== 'off'
         && typeof cacheGetMany === 'function' && typeof cacheKey === 'function';
     const isPersistent = settings.cacheMode === 'persistent';

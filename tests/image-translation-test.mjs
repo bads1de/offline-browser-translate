@@ -421,9 +421,10 @@ const injectionSource = read('background/content-injection.js');
 
 check('content message router handles TRANSLATE_IMAGE',
     /case 'TRANSLATE_IMAGE':[\s\S]{0,120}?startImageTranslation\(message\)/.test(contentSources));
-check('content scripts include hash.js, pdf/ocr.js and content/image.js',
+check('content scripts include hash.js, pdf/ocr.js, content/image-overlay.js and content/image.js',
     injectionSource.includes("'hash.js'")
     && injectionSource.includes("'pdf/ocr.js'")
+    && injectionSource.includes("'content/image-overlay.js'")
     && injectionSource.includes("'content/image.js'"));
 check('background translateImageInTab sends TRANSLATE_IMAGE',
     /async function translateImageInTab[\s\S]{0,500}?type: 'TRANSLATE_IMAGE'/.test(bgSources));
@@ -443,7 +444,7 @@ check('options i18n covers the image translation strings in both languages',
     && (read('options/i18n.js').match(/'pdf\.imageTranslationTitle'/g) || []).length === 2
     && (read('options/i18n.js').match(/'pdf\.imageTranslationDesc'/g) || []).length === 2);
 check('image overlay uses a closed shadow root and the PDF OCR parser',
-    read('content/image.js').includes("attachShadow({ mode: 'closed' })")
+    read('content/image-overlay.js').includes("attachShadow({ mode: 'closed' })")
     && read('content/image.js').includes('LctPdfOcr.parseOcrOutput')
     && read('content/image.js').includes("type: 'OCR_PAGE'")
     && read('content/image.js').includes('LctTranslateClient.translate'));

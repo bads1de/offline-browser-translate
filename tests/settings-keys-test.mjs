@@ -17,10 +17,12 @@ const read = rel => fs.readFileSync(path.join(repo, rel), 'utf8');
 const SCRIPTS = [
     ...backgroundModuleFiles(),
     ...contentFiles(),
-    'cache.js',
+    'cache/store.js',
+    'cache/cache.js',
     'options/options.js',
     'options/prompts.js',
     'options/glossary.js',
+    'options/cache.js',
     'options/autotranslate.js',
     'options/events.js',
     'popup/popup.js',
