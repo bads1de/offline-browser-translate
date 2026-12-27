@@ -70,8 +70,8 @@ async function startTranslation() {
         }
 
         // Check if page is a restricted URL
-        if (tab.url && (tab.url.startsWith('about:') || tab.url.startsWith('chrome:') ||
-            tab.url.startsWith('moz-extension:') || tab.url.startsWith('chrome-extension:'))) {
+        const restrictedPrefixes = ['about:', 'chrome:', 'moz-extension:', 'chrome-extension:'];
+        if (tab.url && restrictedPrefixes.some(prefix => tab.url.startsWith(prefix))) {
             throw new Error('Cannot translate browser internal pages.');
         }
 

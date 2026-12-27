@@ -136,5 +136,90 @@ check('extractJsonArray handles nested braces in strings',
     JSON.stringify(O.extractJsonArray('pre [{"text":"a } b"}] post')) === JSON.stringify([{ text: 'a } b' }]));
 check('extractJsonArray returns null without JSON', O.extractJsonArray('no json here') === null);
 
+// --- Shared OCR request/retry flow ---------------------------------------------------
+{
+    let prompts = [];
+    const parsed = await O.requestParsedOcr(async (promptText) => {
+        prompts.push(promptText);
+        return { ok: true, content: JSON.stringify([{ bbox: [80, 80, 480, 104], text: 'Hello' }]) };
+    }, { profile: 'dots-json', prompt: 'STRUCTURED', width: 800, height: 400 });
+    check('requestParsedOcr parses a valid response without retrying',
+        prompts.length === 1 && prompts[0] === 'STRUCTURED'
+        && parsed.lines.length === 1 && parsed.lines[0].text === 'Hello');
+}
+{
+    let prompts = [];
+    const parsed = await O.requestParsedOcr(async (promptText) => {
+        prompts.push(promptText);
+        return prompts.length === 1
+            ? { ok: true, content: '' }
+            : { ok: true, content: 'Recovered line' };
+    }, { profile: 'dots-json', prompt: 'STRUCTURED', width: 800, height: 400 });
+    check('requestParsedOcr retries with the generic prompt on an empty result',
+        prompts.length === 2 && prompts[1] === O.PROFILES.generic.prompt
+        && parsed.lines.length === 1 && parsed.lines[0].text === 'Recovered line');
+}
+{
+    let prompts = [];
+    let error = '';
+    try {
+        await O.requestParsedOcr(async (promptText) => {
+            prompts.push(promptText);
+            return { ok: true, finishReason: 'length', content: 'cut off' };
+        }, { profile: 'dots-json', prompt: 'STRUCTURED', width: 800, height: 400, messages: { truncated: 'TRUNCATED' } });
+    } catch (e) {
+        error = e.message;
+    }
+    check('requestParsedOcr rejects truncated output without retrying',
+        error === 'TRUNCATED' && prompts.length === 1);
+}
+{
+    let error = '';
+    try {
+        await O.requestParsedOcr(async () => ({ ok: false, error: 'vision failed' }),
+            { profile: 'dots-json', prompt: 'STRUCTURED', width: 800, height: 400 });
+    } catch (e) {
+        error = e.message;
+    }
+    check('requestParsedOcr surfaces the background OCR error', error === 'vision failed');
+}
+{
+    let calls = 0;
+    let cancelled = false;
+    const parsed = await O.requestParsedOcr(async () => {
+        calls++;
+        cancelled = true;
+        return { ok: true, content: '[]' };
+    }, {
+        profile: 'dots-json',
+        prompt: 'STRUCTURED',
+        width: 800,
+        height: 400,
+        isCancelled: () => cancelled
+    });
+    check('requestParsedOcr returns null when cancelled after a request',
+        parsed === null && calls === 1);
+}
+{
+    let calls = 0;
+    let error = '';
+    try {
+        await O.requestParsedOcr(async () => {
+            calls++;
+            return { ok: true, content: '' };
+        }, {
+            profile: 'dots-json',
+            prompt: 'STRUCTURED',
+            width: 800,
+            height: 400,
+            messages: { empty: 'EMPTY' }
+        });
+    } catch (e) {
+        error = e.message;
+    }
+    check('requestParsedOcr rejects after the retry yields no lines',
+        error === 'EMPTY' && calls === 2);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

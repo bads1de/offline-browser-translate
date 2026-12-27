@@ -41,6 +41,7 @@ const expected = [
     'compose/controller.js',
     'content/core.js',
     'content/dom.js',
+    'content/selection-dom.js',
     'content/widget.js',
     'content/page.js',
     'content/messages.js',

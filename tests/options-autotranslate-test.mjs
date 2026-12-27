@@ -142,6 +142,16 @@ console.log('1. normalizeSiteEntry:');
 
 console.log('2. applyAllSitesFeature (<all_urls> grant & revoke lifecycle):');
 {
+    const hKeys = createHarness();
+    const allSitesKeys = [
+        'floatingButton', 'hoverTranslateEnabled', 'autoTranslatePages',
+        'youtubeCaptionAutoEnable', 'composeTranslationEnabled',
+        'pdfAutoRedirect', 'imageTranslationEnabled'
+    ];
+    check('hasAnyAllSitesFeature recognises every all-sites setting',
+        allSitesKeys.every(key => hKeys.ctx.hasAnyAllSitesFeature({ [key]: true }))
+        && hKeys.ctx.hasAnyAllSitesFeature({}) === false);
+
     const hDeny = createHarness({ grantPermission: false });
     const deniedOk = await hDeny.ctx.applyAllSitesFeature('floatingButton', true);
     check('applyAllSitesFeature returns false without persisting when permission is denied',

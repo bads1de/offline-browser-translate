@@ -349,7 +349,10 @@ async function resolveTranslateContext(targetLanguage, settings) {
     const format = resolveRequestFormat(settings, modelId);
     const isPlainText = PLAIN_TEXT_FORMATS.has(format);
     const plamoMode = format === 'plamo' || /plamo/i.test(modelId || '');
-    const template = PROMPT_TEMPLATES[format] || PROMPT_TEMPLATES.default;
+    const formatTemplate = PROMPT_TEMPLATES[format];
+    const template = (formatTemplate && (formatTemplate.system || formatTemplate.user))
+        ? formatTemplate
+        : PROMPT_TEMPLATES.default;
 
     // A per-format override (edited and saved on the options page) wins over the
     // built-in template for that format. This applies whether the format was

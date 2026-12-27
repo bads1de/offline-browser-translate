@@ -216,33 +216,27 @@ function downscaleImageToOcrBase64(img, maxEdge) {
 }
 
 async function runImageOcr(prepared, profile, prompt, maxTokens) {
-    const request = (promptText) => browserAPI.runtime.sendMessage({
-        type: 'OCR_PAGE',
-        imageBase64: prepared.imageBase64,
-        mimeType: 'image/jpeg',
-        prompt: promptText,
-        maxTokens
-    });
-    const resp = await request(prompt);
-    if (!resp || !resp.ok) {
-        throw new Error((resp && resp.error) || imageText('OCR failed', 'OCR に失敗しました'));
-    }
-    if (resp.finishReason === 'length') {
-        throw new Error(imageText('OCR output was truncated (context limit?)',
-            'OCR の出力が途中で切れました（コンテキスト不足の可能性があります）'));
-    }
-    let parsed = LctPdfOcr.parseOcrOutput(resp.content, profile, prepared.width, prepared.height);
-    if (!parsed.lines.length || LctPdfOcr.realCharCount(parsed.lines.map(l => l.text).join('\n')) < 2) {
-        const retry = await request(LctPdfOcr.PROFILES.generic.prompt);
-        if (retry && retry.ok) {
-            const retryParsed = LctPdfOcr.parseOcrOutput(retry.content, 'generic', prepared.width, prepared.height);
-            if (retryParsed.lines.length) parsed = retryParsed;
+    return LctPdfOcr.requestParsedOcr(
+        (promptText) => browserAPI.runtime.sendMessage({
+            type: 'OCR_PAGE',
+            imageBase64: prepared.imageBase64,
+            mimeType: 'image/jpeg',
+            prompt: promptText,
+            maxTokens
+        }),
+        {
+            profile,
+            prompt,
+            width: prepared.width,
+            height: prepared.height,
+            messages: {
+                failed: imageText('OCR failed', 'OCR に失敗しました'),
+                truncated: imageText('OCR output was truncated (context limit?)',
+                    'OCR の出力が途中で切れました（コンテキスト不足の可能性があります）'),
+                empty: imageText('No text found in the image', '画像から文字を読み取れませんでした')
+            }
         }
-    }
-    if (!parsed.lines.length) {
-        throw new Error(imageText('No text found in the image', '画像から文字を読み取れませんでした'));
-    }
-    return parsed;
+    );
 }
 
 async function runImageTranslation(message, generation) {

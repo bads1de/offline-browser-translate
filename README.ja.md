@@ -214,6 +214,7 @@ TSV 形式の辞書を読み込み（Options → Glossary）、特定の用語�
 ├── translate-client.js    # 共有 TRANSLATE プロトコルクライアント（content・各ページ・PDF ビューア）
 ├── languages.js           # 言語一覧・リクエスト形式判定・権限パターン
 ├── provider-transport.js  # 共有プロバイダー HTTP トランスポート
+├── prompt-templates.js    # バックグラウンドと Options で共有する組み込みプロンプトテンプレート
 ├── hash.js                # 共有 cyrb53 ハッシュ
 ├── i18n.js                # 共有 i18n コア（ページ辞書は各ページ側）
 ├── settings/
@@ -241,6 +242,7 @@ TSV 形式の辞書を読み込み（Options → Glossary）、特定の用語�
 ├── content/               # 注入されるページ側スクリプト断片（この順で読み込み）
 │   ├── core.js            # 起動処理・compose 配線・設定リスナー
 │   ├── dom.js             # テキスト抽出・文分割・差し替え
+│   ├── selection-dom.js   # 選択範囲・Shadow DOM・部分テキストノードのヘルパー
 │   ├── widget.js          # 進捗ピル・トースト・ページ言語判定
 │   ├── page.js            # ページ翻訳・自動翻訳
 │   ├── messages.js        # メッセージルーター

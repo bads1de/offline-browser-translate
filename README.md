@@ -175,6 +175,7 @@ Whole-segment matches take priority over the translation cache, and loading or c
 ├── translate-client.js    # Shared TRANSLATE protocol client (content, pages, PDF viewer)
 ├── languages.js           # Language list, request-format detection, permission patterns
 ├── provider-transport.js  # Shared provider HTTP transport
+├── prompt-templates.js    # Built-in prompt templates shared by background + Options
 ├── hash.js                # Shared cyrb53 hash
 ├── i18n.js                # Shared i18n core (page dictionaries live with each page)
 ├── settings/
@@ -202,6 +203,7 @@ Whole-segment matches take priority over the translation cache, and loading or c
 ├── content/               # Injected page-script fragments (loaded in order)
 │   ├── core.js            # Bootstrap, compose wiring, settings listener
 │   ├── dom.js             # Text extraction, sentence splitting, replacement
+│   ├── selection-dom.js   # Selection ranges, Shadow DOM, partial text-node helpers
 │   ├── widget.js          # Progress pill, toasts, page language
 │   ├── page.js            # Page translation, auto-translate
 │   ├── messages.js        # Runtime message router

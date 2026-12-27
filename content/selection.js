@@ -101,6 +101,19 @@ function hideFloatingBtn() {
     }, 80);
 }
 
+const CYRILLIC_TARGET_LANGUAGES = new Set(['ru', 'uk', 'bg', 'sr', 'be', 'mk']);
+const ARABIC_TARGET_LANGUAGES = new Set(['ar', 'fa', 'ur']);
+const NON_LATIN_SCRIPT_PATTERNS = [
+    /[\u3040-\u30ff]/, // Kana
+    /[\u4e00-\u9fff]/, // Han
+    /[\uac00-\ud7af]/, // Hangul
+    /[\u0400-\u04ff]/, // Cyrillic
+    /[\u0600-\u06ff]/, // Arabic
+    /[\u0590-\u05ff]/, // Hebrew
+    /[\u0e00-\u0e7f]/, // Thai
+    /[\u0370-\u03ff]/  // Greek
+];
+
 function isSelectionLikelySameLanguage(selectedText, targetLang, declaredPageLang) {
     const target = String(targetLang || '').split('-')[0].toLowerCase();
     if (!declaredPageLang || !target || declaredPageLang !== target) return false;
@@ -119,18 +132,14 @@ function isSelectionLikelySameLanguage(selectedText, targetLang, declaredPageLan
     if (target === 'ja') return !(!hasKana && hasLatin);
     if (target === 'zh') return !(!hasHan && hasLatin);
     if (target === 'ko') return !(!hasHangul && hasLatin);
-    if (target === 'ru' || target === 'uk' || target === 'bg' || target === 'sr' || target === 'be' || target === 'mk') {
-        return !(!hasCyrillic && hasLatin);
-    }
-    if (target === 'ar' || target === 'fa' || target === 'ur') return !(!hasArabic && hasLatin);
+    if (CYRILLIC_TARGET_LANGUAGES.has(target)) return !(!hasCyrillic && hasLatin);
+    if (ARABIC_TARGET_LANGUAGES.has(target)) return !(!hasArabic && hasLatin);
     if (target === 'he') return !(!hasHebrew && hasLatin);
     if (target === 'th') return !(!hasThai && hasLatin);
     if (target === 'el') return !(!hasGreek && hasLatin);
 
     // For Latin-script targets (en, fr, de, es, ...), don't suppress when selection contains non-Latin scripts.
-    if (hasKana || hasHan || hasHangul || hasCyrillic || hasArabic || hasHebrew || hasThai || hasGreek) {
-        return false;
-    }
+    if (NON_LATIN_SCRIPT_PATTERNS.some(pattern => pattern.test(text))) return false;
     return true;
 }
 

@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const sharedTemplates = fs.readFileSync(path.join(here, '..', 'prompt-templates.js'), 'utf8');
 const source = fs.readFileSync(path.join(here, '..', 'background', 'prompt.js'), 'utf8');
 
 let pass = 0;
@@ -28,6 +29,7 @@ const context = vm.createContext({
     console,
     LctBgCore: { debugWarn: message => warnings.push(message) }
 });
+vm.runInContext(sharedTemplates, context);
 vm.runInContext(source, context);
 const prompt = context.LctBgPrompt;
 

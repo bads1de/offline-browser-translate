@@ -26,7 +26,9 @@ check('compose source language defaults to auto', defaults.composeSourceLanguage
 check('compose target language defaults to English', defaults.composeTargetLanguage === 'en');
 
 const background = readBackgroundSources();
-const needsMatch = background.match(/function needsContentScript\(settings\) \{[\s\S]*?\n\}/);
+const needsMatch = background.match(
+    /const CONTENT_SCRIPT_FEATURE_KEYS = \[[\s\S]*?\n\];\n\nfunction needsContentScript\(settings\) \{[\s\S]*?\n\}/
+);
 check('background exposes needsContentScript', !!needsMatch);
 if (needsMatch) {
     const needsContentScript = vm.runInContext(needsMatch[0] + '\nneedsContentScript;', vm.createContext({}));

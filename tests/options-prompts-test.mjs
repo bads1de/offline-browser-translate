@@ -63,6 +63,7 @@ function createHarness({ model = 'plamo-2-translate', format = 'auto', customPro
     };
     vm.createContext(ctx);
     vm.runInContext(read('languages.js'), ctx);
+    vm.runInContext(read('prompt-templates.js'), ctx);
     vm.runInContext(read('options/prompts.js'), ctx);
 
     return {

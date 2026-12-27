@@ -15,6 +15,15 @@
     // CJK ideographs / kana / fullwidth forms: join adjacent lines without a space.
     const CJK_RE = /[\u3000-\u9fff\uf900-\ufaff\uff00-\uffef]/;
 
+    // MIME types that indicate a PDF response (FR-12).
+    const PDF_MIME_TYPES = new Set([
+        'application/pdf',
+        'application/x-pdf',
+        'application/acrobat',
+        'text/pdf',
+        'text/x-pdf'
+    ]);
+
     /**
      * FR-1: does this tab URL point at a PDF?
      * Matches *.pdf (case-insensitive, query/fragment included) on http(s)/file,
@@ -273,8 +282,7 @@
     function isPdfContentType(ct) {
         if (typeof ct !== 'string') return false;
         const mime = ct.split(';')[0].trim().toLowerCase();
-        return mime === 'application/pdf' || mime === 'application/x-pdf' ||
-            mime === 'application/acrobat' || mime === 'text/pdf' || mime === 'text/x-pdf';
+        return PDF_MIME_TYPES.has(mime);
     }
 
     scope.LctPdfParagraphs = {

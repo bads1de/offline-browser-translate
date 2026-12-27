@@ -256,8 +256,10 @@
             const domains = mergeDomains(prev && prev.domains, host);
             const sourceLen = parseCacheKey(k).sourceText.length;
             const withinLength = sourceLen <= maxPersistChars;
+            const adaptiveReady = hits >= 2 || domains.length >= 2 || seenBefore
+                || !!(prev && prev.tier === 'hot');
             const allowPersist = persistent && !idbDisabled && withinLength
-                && (admission !== 'adaptive' || hits >= 2 || domains.length >= 2 || seenBefore || (prev && prev.tier === 'hot'));
+                && (admission !== 'adaptive' || adaptiveReady);
 
             const rec = {
                 v,
@@ -414,12 +416,15 @@
 
     function matchesCacheQuery(entry, q) {
         if (!q) return true;
-        return (entry.sourceText && entry.sourceText.toLowerCase().includes(q))
-            || (entry.translatedText && entry.translatedText.toLowerCase().includes(q))
-            || (entry.model && entry.model.toLowerCase().includes(q))
-            || (entry.source && entry.source.toLowerCase().includes(q))
-            || (entry.target && entry.target.toLowerCase().includes(q))
-            || (Array.isArray(entry.domains) && entry.domains.some(d => d.toLowerCase().includes(q)));
+        const haystacks = [
+            entry.sourceText,
+            entry.translatedText,
+            entry.model,
+            entry.source,
+            entry.target,
+            ...(Array.isArray(entry.domains) ? entry.domains : [])
+        ];
+        return haystacks.some(value => typeof value === 'string' && value.toLowerCase().includes(q));
     }
 
     function buildListItem(k, raw) {

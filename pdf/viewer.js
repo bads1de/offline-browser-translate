@@ -760,36 +760,28 @@ async function runOcrPage(pageObj, settings, gen) {
         setOcrBadge(pageObj, 'OCR 中…');
         const image = await renderOcrImage(pageObj, maxEdge);
         pageObj.ocrScale = image.scale;
-        const resp = await browserAPI.runtime.sendMessage({
-            type: 'OCR_PAGE',
-            imageBase64: image.imageBase64,
-            mimeType: 'image/jpeg',
-            prompt,
-            maxTokens
-        });
-        if (gen !== state.generation) return false;
-        if (!resp || !resp.ok) {
-            throw new Error((resp && resp.error) || 'OCR に失敗しました');
-        }
-        if (resp.finishReason === 'length') {
-            throw new Error('OCR の出力が途中で切れました（コンテキスト不足の可能性があります）');
-        }
-        parsed = Ocr.parseOcrOutput(resp.content, profile, image.width, image.height);
-        if (!parsed.lines.length || Ocr.realCharCount(parsed.lines.map(l => l.text).join('\n')) < 2) {
-            const retry = await browserAPI.runtime.sendMessage({
+        parsed = await Ocr.requestParsedOcr(
+            (promptText) => browserAPI.runtime.sendMessage({
                 type: 'OCR_PAGE',
                 imageBase64: image.imageBase64,
                 mimeType: 'image/jpeg',
-                prompt: Ocr.PROFILES.generic.prompt,
+                prompt: promptText,
                 maxTokens
-            });
-            if (gen !== state.generation) return false;
-            if (retry && retry.ok) {
-                const retryParsed = Ocr.parseOcrOutput(retry.content, 'generic', image.width, image.height);
-                if (retryParsed.lines.length) parsed = retryParsed;
+            }),
+            {
+                profile,
+                prompt,
+                width: image.width,
+                height: image.height,
+                isCancelled: () => gen !== state.generation,
+                messages: {
+                    failed: 'OCR に失敗しました',
+                    truncated: 'OCR の出力が途中で切れました（コンテキスト不足の可能性があります）',
+                    empty: 'OCR の結果が空でした'
+                }
             }
-        }
-        if (!parsed.lines.length) throw new Error('OCR の結果が空でした');
+        );
+        if (parsed === null || gen !== state.generation) return false;
         try { await store.putOcr(key, { ...parsed, scale: image.scale }); } catch (e) { /* cache is best-effort */ }
     }
 

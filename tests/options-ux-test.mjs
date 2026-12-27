@@ -177,6 +177,7 @@ const promptCtx = vm.createContext({
         userPrompt: { value: '' }
     }
 });
+vm.runInContext(read('prompt-templates.js'), promptCtx);
 vm.runInContext(read('options/prompts.js'), promptCtx);
 const promptResult = vm.runInContext(`(() => {
     const fallback = PROMPT_TEMPLATES.default;

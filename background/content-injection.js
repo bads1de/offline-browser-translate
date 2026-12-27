@@ -39,6 +39,7 @@ const CONTENT_SCRIPTS = [
     'compose/controller.js',
     'content/core.js',
     'content/dom.js',
+    'content/selection-dom.js',
     'content/widget.js',
     'content/page.js',
     'content/messages.js',
@@ -53,14 +54,18 @@ const CONTENT_SCRIPTS = [
     'captions/session.js'
 ];
 
+// Proactive settings that need the content script injected on every page.
+const CONTENT_SCRIPT_FEATURE_KEYS = [
+    'floatingButton',
+    'hoverTranslateEnabled',
+    'autoTranslatePages',
+    'composeTranslationEnabled',
+    'youtubeCaptionAutoEnable'
+];
+
 function needsContentScript(settings) {
-    return !!(settings && (
-        settings.floatingButton
-        || settings.hoverTranslateEnabled
-        || settings.autoTranslatePages
-        || settings.composeTranslationEnabled
-        || settings.youtubeCaptionAutoEnable
-    ));
+    if (!settings) return false;
+    return CONTENT_SCRIPT_FEATURE_KEYS.some(key => !!settings[key]);
 }
 
 async function syncContentScriptRegistration() {
@@ -187,6 +192,11 @@ async function findSelectionFrameId(tabId) {
             target: { tabId, allFrames: true },
             func: () => {
                 const hasText = (str) => typeof str === 'string' && str.trim().length > 0;
+                const hasInputSelection = (el) => !!el
+                    && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')
+                    && typeof el.selectionStart === 'number'
+                    && typeof el.selectionEnd === 'number'
+                    && el.selectionEnd > el.selectionStart;
                 const sel = window.getSelection();
                 if (sel && (!sel.isCollapsed || hasText(sel.toString()))) return true;
                 if (sel && typeof sel.getComposedRanges === 'function') {
@@ -211,11 +221,7 @@ async function findSelectionFrameId(tabId) {
                     } catch (_) {}
                 }
                 const active = document.activeElement;
-                if (active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')
-                    && typeof active.selectionStart === 'number' && typeof active.selectionEnd === 'number'
-                    && active.selectionEnd > active.selectionStart) {
-                    return true;
-                }
+                if (hasInputSelection(active)) return true;
                 if (active && active.shadowRoot && typeof active.shadowRoot.getSelection === 'function') {
                     const srSel = active.shadowRoot.getSelection();
                     if (srSel && (!srSel.isCollapsed || hasText(srSel.toString()))) return true;

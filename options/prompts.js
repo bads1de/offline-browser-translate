@@ -17,41 +17,8 @@ const FORMAT_DESCRIPTIONS = {
     custom: 'formatDesc.custom'
 };
 
-// Prompt templates for each format
-const PROMPT_TEMPLATES = {
-    default: {
-        system: `You are a professional translator. Translate the given texts to {{targetLanguage}}. 
-Respond ONLY with a JSON object in this exact format:
-{"translations": [{"id": 0, "text": "translated text"}, {"id": 1, "text": "another translation"}]}
-Maintain the original meaning, tone, and formatting. Do not add explanations.`,
-        user: `Translate the following texts to {{targetLanguage}}:\n{{texts}}`
-    },
-    simple: {
-        system: `You are a translator. Translate to {{targetLanguage}}. Output JSON only:
-{"translations": [{"id": N, "text": "translation"}]}`,
-        user: `Translate to {{targetLanguage}}:\n{{texts}}`
-    },
-    hunyuan: {
-        system: '',
-        user: `Translate the following segment into {{targetLanguage}}, without additional explanation.\n{{texts}}`
-    },
-    plamo: {
-        system: '',
-        user: `{{texts}}`
-    },
-    translategemma: {
-        system: '',
-        user: `You are a professional {{sourceLang}} ({{sourceCode}}) to {{targetLang}} ({{targetCode}}) translator. Your goal is to accurately convey the meaning and nuances of the original {{sourceLang}} text while adhering to {{targetLang}} grammar, vocabulary, and cultural sensitivities.
-Produce only the {{targetLang}} translation, without any additional explanations or commentary. Please translate the following {{sourceLang}} text into {{targetLang}}:
-
-
-{{texts}}`
-    },
-    custom: {
-        system: '',
-        user: ''
-    }
-};
+// Built-in templates shared with the background worker (prompt-templates.js).
+const PROMPT_TEMPLATES = LctPromptTemplates;
 
 // Highlight variables in text
 function highlightVariables(text) {

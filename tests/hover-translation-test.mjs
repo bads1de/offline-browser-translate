@@ -439,7 +439,9 @@ console.log('3. Solo modifier tap & combo guards:');
 console.log('4. Background content-injection wiring:');
 {
     const background = readBackgroundSources();
-    const needsMatch = background.match(/function needsContentScript\(settings\) \{[\s\S]*?\n\}/);
+    const needsMatch = background.match(
+        /const CONTENT_SCRIPT_FEATURE_KEYS = \[[\s\S]*?\n\];\n\nfunction needsContentScript\(settings\) \{[\s\S]*?\n\}/
+    );
     check('background exposes needsContentScript', !!needsMatch);
     if (needsMatch) {
         const needsContentScript = vm.runInContext(needsMatch[0] + '\nneedsContentScript;', vm.createContext({}));

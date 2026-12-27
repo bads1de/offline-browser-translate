@@ -93,6 +93,7 @@ function createPipelineHarness({
     ctx.globalThis = ctx;
     vm.createContext(ctx);
     vm.runInContext(read('languages.js'), ctx);
+    vm.runInContext(read('prompt-templates.js'), ctx);
     vm.runInContext(read('background/prompt.js'), ctx);
     vm.runInContext(read('background/translate.js'), ctx);
 

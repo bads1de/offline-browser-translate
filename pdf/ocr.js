@@ -326,6 +326,46 @@
         return Math.max(800, Math.min(2400, edge));
     }
 
+    /**
+     * Send one OCR request, parse it, and retry once with the generic prompt
+     * when the structured result is empty or too short. Shared by the PDF
+     * viewer and the right-click image translation flow.
+     *
+     * sendOcr(promptText) must return the background OCR_PAGE response promise.
+     * Returns null when isCancelled() becomes true after a request.
+     */
+    async function requestParsedOcr(sendOcr, {
+        profile,
+        prompt,
+        width,
+        height,
+        isCancelled = null,
+        messages = {}
+    } = {}) {
+        const cancelled = () => typeof isCancelled === 'function' && isCancelled();
+        const resp = await sendOcr(prompt);
+        if (cancelled()) return null;
+        if (!resp || !resp.ok) {
+            throw new Error((resp && resp.error) || messages.failed || 'OCR failed');
+        }
+        if (resp.finishReason === 'length') {
+            throw new Error(messages.truncated || 'OCR output was truncated (context limit?)');
+        }
+        let parsed = parseOcrOutput(resp.content, profile, width, height);
+        if (!parsed.lines.length || realCharCount(parsed.lines.map(line => line.text).join('\n')) < 2) {
+            const retry = await sendOcr(PROFILES.generic.prompt);
+            if (cancelled()) return null;
+            if (retry && retry.ok) {
+                const retryParsed = parseOcrOutput(retry.content, 'generic', width, height);
+                if (retryParsed.lines.length) parsed = retryParsed;
+            }
+        }
+        if (!parsed.lines.length) {
+            throw new Error(messages.empty || 'No text found');
+        }
+        return parsed;
+    }
+
     scope.LctPdfOcr = {
         DEFAULT_MAX_EDGE,
         DEFAULT_MAX_TOKENS,
@@ -342,6 +382,7 @@
         boxToItem,
         linesToItems,
         parseOcrOutput,
+        requestParsedOcr,
         hashText,
         cacheKey,
         clampMaxEdge,

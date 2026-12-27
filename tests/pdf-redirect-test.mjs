@@ -348,12 +348,14 @@ console.log('PDF auto-redirect:');
         optionsJoined.includes('currentSettings.pdfAutoRedirect'));
     check('options sends SYNC_PDF_REDIRECT',
         optionsJoined.includes('SYNC_PDF_REDIRECT'));
-    check('autotranslate.js permission removal guards both composeTranslationEnabled and pdfAutoRedirect',
-        read('options/autotranslate.js').includes('!currentSettings.composeTranslationEnabled')
-        && read('options/autotranslate.js').includes('!currentSettings.pdfAutoRedirect'));
-    check('events.js reset permission removal guards both composeTranslationEnabled and pdfAutoRedirect',
-        read('options/events.js').includes('!currentSettings.composeTranslationEnabled')
-        && read('options/events.js').includes('!currentSettings.pdfAutoRedirect'));
+    check('shared <all_urls> permission release guards composeTranslationEnabled and pdfAutoRedirect',
+        read('options/autotranslate.js').includes('function hasAnyAllSitesFeature')
+        && read('options/autotranslate.js').includes('const ALL_SITES_FEATURE_KEYS = [')
+        && read('options/autotranslate.js').includes("'composeTranslationEnabled'")
+        && read('options/autotranslate.js').includes("'pdfAutoRedirect'")
+        && read('options/autotranslate.js').includes('function releaseAllSitesPermissionIfUnused'));
+    check('events.js reset permission removal goes through the shared release helper',
+        read('options/events.js').includes('releaseAllSitesPermissionIfUnused()'));
 
     const translations = vm.runInContext(
         read('options/i18n.js') + '\nOPTIONS_I18N;',

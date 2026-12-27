@@ -709,6 +709,10 @@
         return autoEnable;
     }
 
+    function isSettledCaptionToggle(res) {
+        return !!(res && !res.cancelled && ((res.ok && res.enabled) || !res.transient));
+    }
+
     async function handleNavigation() {
         if (!isWatchPage()) {
             pendingNavLang = null;
@@ -724,9 +728,7 @@
             if (pendingNavLang) {
                 const retryLang = pendingNavLang;
                 const res = await enable(retryLang);
-                if (res && !res.cancelled && ((res.ok && res.enabled) || !res.transient)) {
-                    pendingNavLang = null;
-                }
+                if (isSettledCaptionToggle(res)) pendingNavLang = null;
                 return;
             }
             if (autoEnable) {
@@ -742,9 +744,7 @@
         pendingNavLang = language;
         teardown();
         const res = await enable(language);
-        if (res && !res.cancelled && ((res.ok && res.enabled) || !res.transient)) {
-            pendingNavLang = null;
-        }
+        if (isSettledCaptionToggle(res)) pendingNavLang = null;
     }
 
     document.addEventListener('yt-navigate-finish', handleNavigation, { passive: true });

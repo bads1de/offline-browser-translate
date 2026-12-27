@@ -7,6 +7,16 @@
 
 // Setup event listeners
 function setupEventListeners() {
+    initGeneralControls();
+    initProviderControls();
+    initSettingsActions();
+    initCacheEvents();
+    initGlossaryEvents();
+    initPdfOcrEvents();
+    initTemplateEvents();
+}
+
+function initGeneralControls() {
     // Temperature slider
     elements.temperature.addEventListener('input', (e) => {
         elements.temperatureValue.textContent = e.target.value;
@@ -49,7 +59,9 @@ function setupEventListeners() {
         e.preventDefault();
         e.returnValue = '';
     });
+}
 
+function initProviderControls() {
     // (Request format selection is handled by requestFormatPicker.onChange.)
     // (Model selection is handled by modelPicker.onChange.)
 
@@ -70,7 +82,9 @@ function setupEventListeners() {
         await loadModels(true);
         await saveCurrentSettings();
     };
+}
 
+function initSettingsActions() {
     // Save settings
     elements.saveSettings.addEventListener('click', async () => {
         if (elements.saveSettings.disabled) return;
@@ -113,16 +127,7 @@ function setupEventListeners() {
             currentSettings = await persistSettings(currentSettings);
             await browserAPI.runtime.sendMessage({ type: 'SYNC_CONTENT_SCRIPT' });
             await browserAPI.runtime.sendMessage({ type: 'SYNC_PDF_REDIRECT' });
-            if (!currentSettings.floatingButton && !currentSettings.hoverTranslateEnabled
-                && !currentSettings.autoTranslatePages && !currentSettings.youtubeCaptionAutoEnable
-                && !currentSettings.composeTranslationEnabled && !currentSettings.pdfAutoRedirect
-                && !currentSettings.imageTranslationEnabled) {
-                try {
-                    await browserAPI.permissions.remove({ origins: ['<all_urls>'] });
-                } catch (e) {
-                    // Permission may already be absent
-                }
-            }
+            await releaseAllSitesPermissionIfUnused();
             // The reset also restores uiLanguage ('auto'), so re-resolve the UI
             // language before repainting.
             setUiLanguage(resolveUiLanguage());
@@ -139,7 +144,9 @@ function setupEventListeners() {
             elements.resetSettings.disabled = false;
         }
     });
+}
 
+function initCacheEvents() {
     // Clear translation cache
     if (elements.clearCache) {
         elements.clearCache.addEventListener('click', async () => {
@@ -213,7 +220,9 @@ function setupEventListeners() {
             loadCacheBrowserPage(cacheBrowserState.offset + CACHE_BROWSER_PAGE_SIZE);
         });
     }
+}
 
+function initGlossaryEvents() {
     // Glossary: collapse/expand the editor immediately when toggled
     if (elements.useGlossary) {
         elements.useGlossary.addEventListener('change', updateGlossaryVisibility);
@@ -237,11 +246,6 @@ function setupEventListeners() {
         elements.pruneStaleGlossary.addEventListener('click', () => {
             pruneSelectedStaleGlossary();
         });
-    }
-
-    // PDF OCR: show/hide the model and profile fields immediately (saved on Save)
-    if (elements.pdfOcrEnabled) {
-        elements.pdfOcrEnabled.addEventListener('change', updatePdfOcrVisibility);
     }
 
     // Glossary: filter the visible rows
@@ -386,7 +390,16 @@ function setupEventListeners() {
             URL.revokeObjectURL(url);
         });
     }
+}
 
+function initPdfOcrEvents() {
+    // PDF OCR: show/hide the model and profile fields immediately (saved on Save)
+    if (elements.pdfOcrEnabled) {
+        elements.pdfOcrEnabled.addEventListener('change', updatePdfOcrVisibility);
+    }
+}
+
+function initTemplateEvents() {
     // Copy LM Studio template
     elements.copyTemplate.addEventListener('click', () => {
         const template = `{{ bos_token }}

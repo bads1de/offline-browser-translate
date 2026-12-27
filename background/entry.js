@@ -21,6 +21,7 @@ if (typeof importScripts === 'function') {
         '/cache/cache.js',
         '/hash.js',
         '/provider-transport.js',
+        '/prompt-templates.js',
         '/pdf/paragraphs.js',
         '/pdf/ocr.js',
         '/pdf/pdf-store.js',

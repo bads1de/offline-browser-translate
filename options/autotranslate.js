@@ -16,6 +16,34 @@
 // asks the background to work out whether the script should still be registered.
 // ============================================================================
 
+// Settings that require the shared <all_urls> grant.
+const ALL_SITES_FEATURE_KEYS = [
+    'floatingButton',
+    'hoverTranslateEnabled',
+    'autoTranslatePages',
+    'youtubeCaptionAutoEnable',
+    'composeTranslationEnabled',
+    'pdfAutoRedirect',
+    'imageTranslationEnabled'
+];
+
+function hasAnyAllSitesFeature(settings = currentSettings) {
+    const active = settings || {};
+    return ALL_SITES_FEATURE_KEYS.some(key => !!active[key]);
+}
+
+// Return the shared permission only once no all-sites feature still needs it.
+async function releaseAllSitesPermissionIfUnused(settings = currentSettings) {
+    if (hasAnyAllSitesFeature(settings)) return false;
+    try {
+        await browserAPI.permissions.remove({ origins: ['<all_urls>'] });
+        return true;
+    } catch (e) {
+        // Permission may already be absent
+        return false;
+    }
+}
+
 // True once the setting is saved and (if needed) the permission is granted.
 async function applyAllSitesFeature(settingKey, enabled) {
     if (enabled) {
@@ -27,17 +55,7 @@ async function applyAllSitesFeature(settingKey, enabled) {
     currentSettings = await persistSettings(currentSettings);
     await browserAPI.runtime.sendMessage({ type: 'SYNC_CONTENT_SCRIPT' });
 
-    // Only hand the permission back when nothing else is still using it.
-    if (!enabled && !currentSettings.floatingButton && !currentSettings.hoverTranslateEnabled
-        && !currentSettings.autoTranslatePages && !currentSettings.youtubeCaptionAutoEnable
-        && !currentSettings.composeTranslationEnabled && !currentSettings.pdfAutoRedirect
-        && !currentSettings.imageTranslationEnabled) {
-        try {
-            await browserAPI.permissions.remove({ origins: ['<all_urls>'] });
-        } catch (e) {
-            // Permission may already be absent
-        }
-    }
+    if (!enabled) await releaseAllSitesPermissionIfUnused();
     return true;
 }
 
@@ -189,26 +207,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 currentSettings = await persistSettings(currentSettings);
                 elements.pdfAutoRedirect.checked = false;
                 updateDirtyState();
-                if (!currentSettings.floatingButton && !currentSettings.hoverTranslateEnabled
-                    && !currentSettings.autoTranslatePages && !currentSettings.youtubeCaptionAutoEnable
-                    && !currentSettings.composeTranslationEnabled && !currentSettings.imageTranslationEnabled) {
-                    try { await browserAPI.permissions.remove({ origins: ['<all_urls>'] }); } catch (_) {}
-                }
+                await releaseAllSitesPermissionIfUnused();
                 showToast(t('toast.pdfRedirectFailed'), 'error');
                 return;
             }
 
-            if (!enabled && !currentSettings.floatingButton && !currentSettings.hoverTranslateEnabled
-                && !currentSettings.autoTranslatePages && !currentSettings.youtubeCaptionAutoEnable
-                && !currentSettings.composeTranslationEnabled && !currentSettings.imageTranslationEnabled) {
-                try {
-                    await browserAPI.permissions.remove({ origins: ['<all_urls>'] });
-                } catch (err) {
-                    // Permission may already be absent
-                }
-            }
-
             if (!enabled) {
+                await releaseAllSitesPermissionIfUnused();
                 showToast(t('toast.pdfRedirectDisabled'));
             } else if (syncRes && syncRes.mode === 'url-pattern') {
                 showToast(t('toast.pdfRedirectEnabledUrlFallback'));

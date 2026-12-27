@@ -437,15 +437,18 @@ check('options exposes the imageTranslationEnabled toggle and stores it',
     && read('options/options.js').includes('imageTranslationEnabled:'));
 check('options shares the <all_urls> grant and returns it when nothing uses it',
     read('options/autotranslate.js').includes("applyAllSitesFeature('imageTranslationEnabled'")
-    && read('options/autotranslate.js').includes('!currentSettings.imageTranslationEnabled')
-    && read('options/events.js').includes('!currentSettings.imageTranslationEnabled'));
+    && read('options/autotranslate.js').includes('function hasAnyAllSitesFeature')
+    && read('options/autotranslate.js').includes('const ALL_SITES_FEATURE_KEYS = [')
+    && read('options/autotranslate.js').includes("'imageTranslationEnabled'")
+    && read('options/autotranslate.js').includes('function releaseAllSitesPermissionIfUnused')
+    && read('options/events.js').includes('releaseAllSitesPermissionIfUnused()'));
 check('options i18n covers the image translation strings in both languages',
     read('options/i18n.js').includes("'pdf.imageTranslationTitle'")
     && (read('options/i18n.js').match(/'pdf\.imageTranslationTitle'/g) || []).length === 2
     && (read('options/i18n.js').match(/'pdf\.imageTranslationDesc'/g) || []).length === 2);
 check('image overlay uses a closed shadow root and the PDF OCR parser',
     read('content/image-overlay.js').includes("attachShadow({ mode: 'closed' })")
-    && read('content/image.js').includes('LctPdfOcr.parseOcrOutput')
+    && read('content/image.js').includes('LctPdfOcr.requestParsedOcr')
     && read('content/image.js').includes("type: 'OCR_PAGE'")
     && read('content/image.js').includes('LctTranslateClient.translate'));
 

@@ -157,16 +157,22 @@
         return best;
     }
 
+    function isFiniteNumber(value) {
+        return typeof value === 'number' && Number.isFinite(value);
+    }
+
+    function isPositiveNumber(value) {
+        return isFiniteNumber(value) && value > 0;
+    }
+
     /**
      * Compute thumbnail canvas pixel dimensions keeping aspect ratio within maxWidth.
      */
     function computeThumbnailSize(vpWidth, vpHeight, maxWidth) {
-        const cap = (typeof maxWidth === 'number' && Number.isFinite(maxWidth) && maxWidth >= 1)
+        const cap = (isFiniteNumber(maxWidth) && maxWidth >= 1)
             ? Math.round(maxWidth)
             : 140;
-        if (typeof vpWidth !== 'number' || typeof vpHeight !== 'number'
-            || !Number.isFinite(vpWidth) || !Number.isFinite(vpHeight)
-            || vpWidth <= 0 || vpHeight <= 0) {
+        if (!isPositiveNumber(vpWidth) || !isPositiveNumber(vpHeight)) {
             return { width: cap, height: Math.max(1, Math.round(cap * 1.414)) };
         }
         const width = cap;
