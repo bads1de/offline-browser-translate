@@ -237,6 +237,8 @@ Whole-segment matches take priority over the translation cache, and loading or c
 │   ├── viewer.js          # pdf.js wiring, translation queue, modes
 │   ├── navigation.js      # Page jump parsing, outline, redirect URL helpers
 │   ├── sidebar.js         # Outline tree and lazy thumbnail sidebar
+│   ├── search.js          # In-document search bar, highlighting, and navigation
+│   ├── ocr-viewer.js      # Scanned-page OCR pipeline for the viewer
 │   ├── viewer-helpers.js  # Pure viewer helpers (priority chunks, search, export)
 │   ├── paragraphs.js      # Text items -> reading-order paragraphs
 │   ├── layout.js          # CJK wrapping + fit-to-box font sizing

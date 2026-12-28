@@ -26,6 +26,8 @@ const PdfWrite = window.LctPdfWrite;
 const Helpers = window.LctPdfViewerHelpers;
 const Nav = window.LctPdfNavigation;
 const Sidebar = window.LctPdfSidebar;
+const Search = window.LctPdfSearch;
+const OcrViewer = window.LctPdfOcrViewer;
 const store = window.LctPdfStore;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (localStorage.getItem('lctPdfDebug') === '1') console.log('[pdf-viewer]', ...a); };
@@ -65,6 +67,38 @@ const state = {
     searchMatches: [],
     searchIndex: -1
 };
+
+if (Search) {
+    Search.configure({
+        state,
+        $,
+        helpers: Helpers,
+        toHelperPages,
+        syncLayoutOffsets,
+        renderPage
+    });
+}
+
+if (OcrViewer) {
+    OcrViewer.configure({
+        state,
+        Ocr,
+        paragraphs: P,
+        store,
+        browserAPI,
+        hasExt,
+        dbg,
+        $,
+        showBanner,
+        getSettings,
+        renderPageToCanvas,
+        createParaRef,
+        applyMode,
+        getAnchorPageNumber,
+        setProgressText,
+        updateProgressUI
+    });
+}
 
 init();
 
@@ -132,7 +166,7 @@ function setupToolbar() {
     });
     setupSidebar();
     setupPageNav();
-    setupSearch();
+    if (Search) Search.setupSearch();
     syncLayoutOffsets();
     window.addEventListener('resize', () => {
         clearTimeout(state.resizeTimer);
@@ -147,7 +181,7 @@ function setupToolbar() {
 function syncLayoutOffsets() {
     const toolbar = document.querySelector('.pdf-toolbar');
     const bar = $('pdfSearchBar');
-    if (toolbar && bar && !bar.hidden) syncSearchBarOffset();
+    if (toolbar && bar && !bar.hidden && Search) Search.syncSearchBarOffset();
     const toolbarH = toolbar ? toolbar.offsetHeight : 0;
     const searchH = (bar && !bar.hidden) ? bar.offsetHeight : 0;
     const total = toolbarH + searchH;
@@ -375,7 +409,7 @@ function applyMode(mode, silent) {
     renderVisible();
     if (mode === 'overlay') for (const p of state.pages) if (p.rendered) layoutOverlay(p);
     if (state.searchMatches.length && state.searchIndex >= 0) {
-        activateMatch(state.searchIndex, { scroll: false });
+        if (Search) Search.activateMatch(state.searchIndex, { scroll: false });
     }
 }
 
@@ -484,7 +518,7 @@ async function openDoc(bytes, meta) {
     if (bytes.byteLength > MAX_PDF_BYTES) { showBanner('error', 'PDF が大きすぎます (100MB 超)。読み込めません。'); return; }
     state.pdfHash = Ocr ? Ocr.hashText(bytes) : '';
     state.ocrRunning = false;
-    closeSearch();
+    if (Search) Search.closeSearch();
     hideBanner();
     state.doc = null; state.pages = []; state.paraMap = new Map(); state.totalParas = 0;
     state.generation++; state.translating = false;
@@ -650,191 +684,8 @@ async function afterLoad() {
         });
     }
     if (!hasExt) { showBanner('info', '拡張機能の外で開いているため翻訳はできません (表示のみ)。'); return; }
-    await ensureOcrPages();
+    if (OcrViewer) await OcrViewer.ensureOcrPages();
     startTranslation();
-}
-
-// ---------------------------------------------------------------------------
-// Scanned-page OCR (docs/pdf-ocr-requirements.md FR-1..FR-8)
-// The OCR pass runs to completion before translation starts, so a
-// single-slot server never swaps models page by page.
-// ---------------------------------------------------------------------------
-function ocrEnabled(settings) {
-    return !!(hasExt && Ocr && settings && settings.pdfOcrEnabled && settings.pdfOcrModel);
-}
-
-function setOcrBadge(pageObj, label) {
-    if (!pageObj.head) return;
-    let badge = pageObj.head.querySelector('.pdf-ocr-badge');
-    if (!label) { if (badge) badge.remove(); return; }
-    if (!badge) {
-        badge = document.createElement('span');
-        badge.className = 'pdf-ocr-badge';
-        pageObj.head.appendChild(badge);
-    }
-    badge.textContent = label;
-}
-
-let ocrContextLengthPromise = null;
-
-function getOcrContextLength() {
-    if (!ocrContextLengthPromise) {
-        ocrContextLengthPromise = (async () => {
-            try {
-                const resp = await browserAPI.runtime.sendMessage({ type: 'GET_MODEL_CONTEXT' });
-                return (resp && Number(resp.contextLength) > 0) ? Number(resp.contextLength) : null;
-            } catch (e) {
-                return null;
-            }
-        })();
-    }
-    return ocrContextLengthPromise;
-}
-
-async function resolveOcrMaxEdge(settings) {
-    if (!Ocr.isAutoMaxEdge(settings && settings.pdfOcrMaxEdge)) {
-        return Ocr.clampMaxEdge(settings.pdfOcrMaxEdge);
-    }
-    const ctx = await getOcrContextLength();
-    return Ocr.resolveMaxEdge(settings, ctx);
-}
-
-function ocrCacheKey(pageObj, settings, maxEdge) {
-    return Ocr.cacheKey(
-        state.pdfHash, pageObj.i, settings.pdfOcrModel,
-        Ocr.resolveProfile(settings), maxEdge
-    );
-}
-
-async function renderOcrImage(pageObj, maxEdge) {
-    const vp1 = pageObj.page.getViewport({ scale: 1 });
-    const scale = Math.min(2, maxEdge / Math.max(vp1.width, vp1.height));
-    const viewport = pageObj.page.getViewport({ scale });
-    const canvas = await renderPageToCanvas(pageObj.page, viewport);
-    return { imageBase64: canvas.toDataURL('image/jpeg', 0.85).split(',')[1] || '', width: canvas.width, height: canvas.height, scale };
-}
-
-function applyOcrResult(pageObj, parsed) {
-    const vp = pageObj.vp;
-    const items = parsed.positioned
-        ? parsed.lines.filter(l => l.box).map(l => Ocr.boxToItem(l.box, l.text, pageObj.ocrScale || 1, vp.height))
-        : Ocr.linesToItems(parsed.lines.map(l => l.text), vp.width, vp.height);
-    const ex = P.extractParagraphs(items, vp);
-    // Drop the page's (near-empty) text-layer paragraphs and rebuild its refs.
-    for (const ref of pageObj.paras) {
-        state.paraMap.delete(ref.key);
-        ref.paraEl.remove();
-        ref.box.remove();
-    }
-    state.totalParas -= pageObj.paras.length;
-    const textCol = pageObj.el.querySelector('.pdf-text');
-    const overlay = pageObj.overlay;
-    const paras = [];
-    ex.paragraphs.forEach((p, idx) => {
-        const key = `${pageObj.i}:${idx}`;
-        paras.push(createParaRef(pageObj, key, p, {
-            overlay, textCol, vp,
-            showBox: parsed.positioned,
-            source: 'ocr'
-        }));
-    });
-    pageObj.paras = paras;
-    pageObj.ocrPositioned = parsed.positioned;
-    state.totalParas += paras.length;
-}
-
-async function runOcrPage(pageObj, settings, gen) {
-    const profile = Ocr.resolveProfile(settings);
-    const prompt = (Ocr.PROFILES[profile] || Ocr.PROFILES.generic).prompt;
-    const maxEdge = await resolveOcrMaxEdge(settings);
-    const maxTokens = Number(settings.pdfOcrMaxTokens) || Ocr.DEFAULT_MAX_TOKENS;
-    const key = ocrCacheKey(pageObj, settings, maxEdge);
-
-    let cached = null;
-    try { cached = await store.getOcr(key); } catch (e) { cached = null; }
-    if (gen !== state.generation) return false;
-
-    let parsed = cached && cached.lines ? cached : null;
-    if (!parsed) {
-        pageObj.ocrState = 'running';
-        setOcrBadge(pageObj, 'OCR 中…');
-        const image = await renderOcrImage(pageObj, maxEdge);
-        pageObj.ocrScale = image.scale;
-        parsed = await Ocr.requestParsedOcr(
-            (promptText) => browserAPI.runtime.sendMessage(
-                Ocr.buildOcrRequest(image.imageBase64, promptText, maxTokens)
-            ),
-            {
-                profile,
-                prompt,
-                width: image.width,
-                height: image.height,
-                isCancelled: () => gen !== state.generation,
-                messages: {
-                    failed: 'OCR に失敗しました',
-                    truncated: 'OCR の出力が途中で切れました（コンテキスト不足の可能性があります）',
-                    empty: 'OCR の結果が空でした'
-                }
-            }
-        );
-        if (parsed === null || gen !== state.generation) return false;
-        try { await store.putOcr(key, { ...parsed, scale: image.scale }); } catch (e) { /* cache is best-effort */ }
-    }
-
-    if (gen !== state.generation) return false;
-    pageObj.ocrScale = (cached && cached.scale) || pageObj.ocrScale || 1;
-    applyOcrResult(pageObj, parsed);
-    pageObj.ocrState = 'done';
-    pageObj.el.dataset.ocr = 'done';
-    setOcrBadge(pageObj, parsed.positioned ? 'OCR' : 'OCR・位置なし');
-    if (!parsed.positioned) applyMode('bilingual', false);
-    return true;
-}
-
-async function ensureOcrPages() {
-    if (state.ocrRunning) return;
-    let settings;
-    try { settings = await getSettings(); } catch (e) { settings = null; }
-    if (!ocrEnabled(settings)) {
-        const anyPending = state.pages.some(p => p.ocrPending);
-        if (anyPending) {
-            showBanner('info', 'テキスト層のないページがあります。OCR を有効化するには設定画面で OCR モデルを選んでください。', {
-                label: '設定を開く',
-                onClick: () => { browserAPI.runtime.openOptionsPage && browserAPI.runtime.openOptionsPage(); }
-            });
-        }
-        return;
-    }
-    const targets = state.pages.filter(p => p.ocrPending && p.ocrState !== 'done' && p.ocrState !== 'failed');
-    if (!targets.length) return;
-
-    state.ocrRunning = true;
-    const gen = state.generation;
-    const ordered = [...targets].sort((a, b) => {
-        const anchor = getAnchorPageNumber();
-        return Math.abs(a.i - anchor) - Math.abs(b.i - anchor);
-    });
-    let done = 0;
-    try {
-        for (const pageObj of ordered) {
-            if (gen !== state.generation) break;
-            setProgressText(`OCR ${done + 1}/${ordered.length} ページ…`);
-            try {
-                await runOcrPage(pageObj, settings, gen);
-            } catch (e) {
-                pageObj.ocrState = 'failed';
-                pageObj.el.dataset.ocr = 'failed';
-                setOcrBadge(pageObj, 'OCR 失敗');
-                const reason = (e && e.message) || String(e);
-                dbg('OCR failed for page', pageObj.i, reason);
-                showBanner('error', `OCR に失敗しました (ページ ${pageObj.i}): ${reason}`);
-            }
-            done++;
-        }
-    } finally {
-        state.ocrRunning = false;
-        updateProgressUI();
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -928,149 +779,6 @@ function layoutOverlay(p) {
 }
 
 // ---------------------------------------------------------------------------
-// Search
-// ---------------------------------------------------------------------------
-function setupSearch() {
-    $('pdfSearchToggle').addEventListener('click', () => {
-        if (!state.doc) return;
-        const bar = $('pdfSearchBar');
-        if (bar.hidden) openSearch();
-        else closeSearch();
-    });
-    $('pdfSearchClose').addEventListener('click', closeSearch);
-    $('pdfSearchInput').addEventListener('input', e => runSearch(e.target.value, { scroll: true }));
-    $('pdfSearchInput').addEventListener('keydown', e => {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            jumpToMatch(e.shiftKey ? -1 : 1);
-        } else if (e.key === 'Escape') {
-            e.preventDefault();
-            closeSearch();
-        }
-    });
-    $('pdfSearchPrev').addEventListener('click', () => jumpToMatch(-1));
-    $('pdfSearchNext').addEventListener('click', () => jumpToMatch(1));
-    window.addEventListener('keydown', e => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && state.doc) {
-            e.preventDefault();
-            openSearch();
-        }
-    });
-}
-
-function syncSearchBarOffset() {
-    const toolbar = document.querySelector('.pdf-toolbar');
-    const bar = $('pdfSearchBar');
-    if (toolbar && bar) bar.style.top = toolbar.offsetHeight + 'px';
-}
-
-function openSearch() {
-    const bar = $('pdfSearchBar');
-    bar.hidden = false;
-    syncLayoutOffsets();
-    const input = $('pdfSearchInput');
-    input.focus();
-    input.select();
-    if (input.value) runSearch(input.value, { scroll: false });
-}
-
-function closeSearch() {
-    const bar = $('pdfSearchBar');
-    if (bar) bar.hidden = true;
-    syncLayoutOffsets();
-    const input = $('pdfSearchInput');
-    if (input) input.value = '';
-    const count = $('pdfSearchCount');
-    if (count) count.textContent = '';
-    state.searchQuery = '';
-    state.searchMatches = [];
-    state.searchIndex = -1;
-    clearSearchHighlights();
-}
-
-function clearSearchHighlights() {
-    for (const el of document.querySelectorAll('.pdf-search-match, .pdf-search-active')) {
-        el.classList.remove('pdf-search-match', 'pdf-search-active');
-    }
-}
-
-function runSearch(query, { keepActiveKey = false, scroll = true } = {}) {
-    const prevKey = (keepActiveKey && state.searchIndex >= 0 && state.searchMatches[state.searchIndex])
-        ? state.searchMatches[state.searchIndex].key
-        : null;
-    state.searchQuery = query;
-    clearSearchHighlights();
-    const matches = Helpers.findParagraphMatches(toHelperPages(), query);
-    state.searchMatches = matches;
-
-    for (const m of matches) {
-        const ref = state.paraMap.get(m.key);
-        if (!ref) continue;
-        if (ref.box) ref.box.classList.add('pdf-search-match');
-        if (ref.paraEl) ref.paraEl.classList.add('pdf-search-match');
-    }
-
-    const countEl = $('pdfSearchCount');
-    if (!matches.length) {
-        state.searchIndex = -1;
-        if (countEl) countEl.textContent = (typeof query === 'string' && query.trim()) ? '0 件' : '';
-        return;
-    }
-
-    let nextIdx = 0;
-    if (prevKey) {
-        const found = matches.findIndex(m => m.key === prevKey);
-        if (found >= 0) nextIdx = found;
-    }
-    activateMatch(nextIdx, { scroll });
-}
-
-function jumpToMatch(delta) {
-    if (!state.searchMatches.length) return;
-    const next = state.searchIndex < 0 ? 0 : state.searchIndex + delta;
-    activateMatch(next, { scroll: true });
-}
-
-function activateMatch(idx, { scroll = true } = {}) {
-    const len = state.searchMatches.length;
-    if (!len) return;
-    const normalized = ((idx % len) + len) % len;
-    state.searchIndex = normalized;
-
-    for (const el of document.querySelectorAll('.pdf-search-active')) {
-        el.classList.remove('pdf-search-active');
-    }
-
-    const match = state.searchMatches[normalized];
-    const ref = state.paraMap.get(match.key);
-    const countEl = $('pdfSearchCount');
-    if (countEl) countEl.textContent = `${normalized + 1} / ${len}`;
-    if (!ref) return;
-
-    const boxVisible = state.mode === 'overlay'
-        && !!ref.box
-        && ref.trans.dataset.state !== 'pending'
-        && !!ref.bbox
-        && ref.box.style.display !== 'none';
-
-    if (ref.box) ref.box.classList.add('pdf-search-active');
-    if (ref.paraEl) ref.paraEl.classList.add('pdf-search-active');
-    if (!boxVisible) {
-        if (ref.page && ref.page.sheet) ref.page.sheet.classList.add('pdf-search-active');
-    }
-
-    if (scroll && ref.page) {
-        renderPage(ref.page);
-        let target = ref.page.el;
-        if (state.mode === 'bilingual' && ref.paraEl) target = ref.paraEl;
-        else if (boxVisible) target = ref.box;
-        if (target && typeof target.scrollIntoView === 'function') {
-            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Translation
 // ---------------------------------------------------------------------------
 function toHelperPages() {
@@ -1113,7 +821,7 @@ async function getSettings() {
 async function startTranslation() {
     if (state.translating || state.ocrRunning) return;
     if (!hasExt) { showBanner('error', '拡張機能の外では翻訳できません。'); return; }
-    await ensureOcrPages();
+    if (OcrViewer) await OcrViewer.ensureOcrPages();
     let settings;
     try { settings = await getSettings(); }
     catch (e) { showBanner('error', '設定を取得できませんでした: ' + (e && e.message || e)); return; }
@@ -1160,7 +868,7 @@ async function startTranslation() {
             for (const c of chunk) { const ref = state.paraMap.get(c.key); if (ref) { markFailed(ref); touched.add(ref.page); } }
         }
         for (const pg of touched) layoutOverlay(pg);
-        if (state.searchQuery) runSearch(state.searchQuery, { keepActiveKey: true, scroll: false });
+        if (Search && state.searchQuery) Search.runSearch(state.searchQuery, { keepActiveKey: true, scroll: false });
         state.consecutiveFailures = (failed === chunk.length) ? state.consecutiveFailures + 1 : 0;
         if (state.consecutiveFailures >= 2) { state.llmFailBanner = true; showBanner('error', '翻訳に失敗しました。ローカル LLM を確認してください。'); }
         else if (state.llmFailBanner && failed < chunk.length) { state.llmFailBanner = false; hideBanner(); }
@@ -1269,4 +977,4 @@ async function exportPdf() {
 }
 
 // Debug-only test hook (set localStorage.lctPdfDebug='1').
-if (localStorage.getItem('lctPdfDebug') === '1') window.__pdfViewer = { state, exportPdf, exportTxt, applyMode, layoutOverlay, runSearch, getAnchorPageNumber };
+if (localStorage.getItem('lctPdfDebug') === '1') window.__pdfViewer = { state, exportPdf, exportTxt, applyMode, layoutOverlay, runSearch: Search.runSearch, getAnchorPageNumber };

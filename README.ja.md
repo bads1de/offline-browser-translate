@@ -276,6 +276,8 @@ TSV 形式の辞書を読み込み（Options → Glossary）、特定の用語�
 │   ├── viewer.js          # pdf.js 配線、翻訳キュー、モード切替
 │   ├── navigation.js      # ページ番号ジャンプ、目次、リダイレクト URL ヘルパー
 │   ├── sidebar.js         # 目次ツリー・遅延サムネイルサイドバー
+│   ├── search.js          # 文書内検索バー・ハイライト・一致移動
+│   ├── ocr-viewer.js      # ビューア向けスキャン PDF OCR パイプライン
 │   ├── viewer-helpers.js  # ビューア純粋ロジック（優先チャンク、検索、書き出し）
 │   ├── paragraphs.js      # テキストアイテム → 読み順段落復元
 │   ├── layout.js          # CJK ラップ + ボックス収めフォントサイズ
