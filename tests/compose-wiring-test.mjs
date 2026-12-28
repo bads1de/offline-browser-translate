@@ -40,6 +40,7 @@ const expected = [
     'compose/ui.js',
     'compose/controller.js',
     'content/core.js',
+    'content/text-extract.js',
     'content/dom.js',
     'content/selection-dom.js',
     'content/widget.js',

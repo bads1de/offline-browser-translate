@@ -202,6 +202,7 @@ Whole-segment matches take priority over the translation cache, and loading or c
 │   └── lifecycle.js       # Install, context menu, shortcuts
 ├── content/               # Injected page-script fragments (loaded in order)
 │   ├── core.js            # Bootstrap, compose wiring, settings listener
+│   ├── text-extract.js    # Shared normalized block text extraction
 │   ├── dom.js             # Text extraction, sentence splitting, replacement
 │   ├── selection-dom.js   # Selection ranges, Shadow DOM, partial text-node helpers
 │   ├── widget.js          # Progress pill, toasts, page language

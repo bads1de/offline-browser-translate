@@ -241,6 +241,7 @@ TSV 形式の辞書を読み込み（Options → Glossary）、特定の用語�
 │   └── lifecycle.js       # インストール・コンテキストメニュー・ショートカット
 ├── content/               # 注入されるページ側スクリプト断片（この順で読み込み）
 │   ├── core.js            # 起動処理・compose 配線・設定リスナー
+│   ├── text-extract.js    # ブロック本文抽出の共通正規化
 │   ├── dom.js             # テキスト抽出・文分割・差し替え
 │   ├── selection-dom.js   # 選択範囲・Shadow DOM・部分テキストノードのヘルパー
 │   ├── widget.js          # 進捗ピル・トースト・ページ言語判定

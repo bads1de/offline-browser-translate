@@ -214,6 +214,7 @@ console.log('1. Hover translation cancel & bulk clear:');
     sandbox.window.addEventListener = () => {};
     vm.createContext(sandbox);
     vm.runInContext(read('translate-client.js'), sandbox);
+    vm.runInContext(read('content/text-extract.js'), sandbox);
     vm.runInContext(read('content/hover.js'), sandbox);
 
     // Start translating p1 (stays in flight)

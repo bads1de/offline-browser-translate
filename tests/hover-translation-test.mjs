@@ -231,7 +231,7 @@ function createHoverHarness({ htmlLang = 'en', sendMessage, initialSettings } = 
     ctx.globalThis = ctx;
 
     const vmCtx = vm.createContext(ctx);
-    for (const file of ['translate-client.js', 'content/core.js', 'content/hover.js']) {
+    for (const file of ['translate-client.js', 'content/core.js', 'content/text-extract.js', 'content/hover.js']) {
         vm.runInContext(read(file), vmCtx, { filename: file });
     }
     vm.runInContext(

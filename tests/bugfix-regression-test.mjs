@@ -240,6 +240,7 @@ function createContentHarness({ onTranslate, onCancel } = {}) {
     ctx.window.document = document;
     ctx.globalThis = ctx;
     vm.createContext(ctx);
+    vm.runInContext(read('content/text-extract.js'), ctx);
     vm.runInContext(read('content/dom.js'), ctx);
     vm.runInContext(read('content/widget.js'), ctx);
     vm.runInContext('showToast = () => {};', ctx);

@@ -174,7 +174,7 @@ function createHarness() {
     ctx.globalThis = ctx;
 
     const vmCtx = vm.createContext(ctx);
-    for (const file of ['content/core.js', 'content/dom.js']) {
+    for (const file of ['content/core.js', 'content/text-extract.js', 'content/dom.js']) {
         vm.runInContext(read(file), vmCtx, { filename: file });
     }
     vm.runInContext('pageTranslationMode = "bilingual";', vmCtx);

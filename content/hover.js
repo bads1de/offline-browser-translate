@@ -125,22 +125,7 @@ function isInsideSkippedElement(el) {
 }
 
 function extractHoverText(block) {
-    if (!block) return '';
-    let out = '';
-    const walk = (node) => {
-        if (!node) return;
-        if (node.nodeType === 3) {
-            out += node.nodeValue || '';
-            return;
-        }
-        if (node.nodeType !== 1) return;
-        if (node.classList && (node.classList.contains('lct-hover-translation') || node.classList.contains('lct-bilingual-translation'))) return;
-        if (node.getAttribute && node.getAttribute('translate') === 'no') return;
-        if (HOVER_SKIP_TAGS.has(node.tagName)) return;
-        for (const child of node.childNodes || []) walk(child);
-    };
-    walk(block);
-    return out.replace(/\s+/g, ' ').trim();
+    return extractNormalizedBlockText(block, HOVER_SKIP_TAGS);
 }
 
 function hasNestedBlockText(el) {

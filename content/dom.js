@@ -296,22 +296,7 @@ function removeBilingualTranslations() {
 }
 
 function extractBlockText(block) {
-    if (!block) return '';
-    let out = '';
-    const walk = (node) => {
-        if (!node) return;
-        if (node.nodeType === 3) {
-            out += node.textContent || '';
-            return;
-        }
-        if (node.nodeType !== 1) return;
-        if (SKIP_TAGS.has(node.tagName)) return;
-        if (node.classList && (node.classList.contains('lct-bilingual-translation') || node.classList.contains('lct-hover-translation'))) return;
-        if (node.getAttribute && node.getAttribute('translate') === 'no') return;
-        for (const child of (node.childNodes || [])) walk(child);
-    };
-    walk(block);
-    return out.replace(/\s+/g, ' ').trim();
+    return extractNormalizedBlockText(block, SKIP_TAGS);
 }
 
 function hasNestedBilingualBlock(el) {
