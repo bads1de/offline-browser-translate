@@ -554,6 +554,13 @@ async function runBatchAttempts(ctx, settings, targetLanguage, pending, results,
     return pending;
 }
 
+// Stream one finished item to the caller's onPartial callback. Best-effort:
+// a broken/throwing callback must never abort the translation run.
+function emitPartial(onPartial, id, text) {
+    if (!onPartial) return;
+    try { onPartial({ id, text }); } catch (e) { /* streaming is best-effort */ }
+}
+
 // Run the PLaMo block batches, resolving what it can in `results` and
 // returning the items that still need the exact per-item path.
 async function runPlamoBatches(ctx, settings, targetLanguage, pending, results, onPartial, options = {}) {
@@ -599,9 +606,7 @@ async function runPlamoBatches(ctx, settings, targetLanguage, pending, results, 
                     return;
                 }
                 results.set(item.id, translated);
-                if (onPartial) {
-                    try { onPartial({ id: item.id, text: translated }); } catch (e) { /* streaming is best-effort */ }
-                }
+                emitPartial(onPartial, item.id, translated);
             });
         } catch (e) {
             if (isAbortError(e)) throw e;
@@ -622,9 +627,7 @@ async function runPerItemFallback(ctx, settings, targetLanguage, pending, result
                 : await translatePlainItem(ctx.provider, settings, ctx.modelId, item.text, ctx.baseVars, options);
             if (text && !isSuspiciousTranslation(text)) {
                 results.set(item.id, text);
-                if (onPartial) {
-                    try { onPartial({ id: item.id, text }); } catch (e) { /* streaming is best-effort */ }
-                }
+                emitPartial(onPartial, item.id, text);
             }
         } catch (e) {
             if (isAbortError(e)) throw e;
@@ -659,6 +662,36 @@ async function persistResults(cacheEnabled, missGroups, results, { isPersistent 
         if (newHashes) recordSeenHashes(newHashes);
     } catch (e) {
         debugWarn('[Background] cache write failed:', e && e.message);
+    }
+}
+
+// Observe translated short segments for personal glossary candidates (opt-in, local-only).
+function observeGlossaryCandidates(cacheEnabled, settings, unresolvedGroups, results, targetLanguage, host, exactIndex) {
+    if (!cacheEnabled || !settings.cacheAutoCandidates || !root.LctBgCandidates
+        || typeof root.LctBgCandidates.observeTranslations !== 'function') {
+        return;
+    }
+    const observedPairs = [];
+    for (const g of unresolvedGroups) {
+        if (results.has(g.item.id)) {
+            observedPairs.push({ source: g.item.text, translated: results.get(g.item.id) });
+        }
+    }
+    if (observedPairs.length === 0) return;
+    const existingKeys = exactIndex ? new Set(exactIndex.keys()) : null;
+    root.LctBgCandidates.observeTranslations(observedPairs, {
+        targetLang: targetLanguage,
+        host,
+        existingGlossary: existingKeys
+    }).catch(() => {});
+}
+
+// Fan each group's translation out to every member sharing its source text.
+function fanOutGroupResults(groups, results) {
+    for (const g of groups.values()) {
+        if (!results.has(g.item.id)) continue;
+        const text = results.get(g.item.id);
+        for (const id of g.ids) results.set(id, text);
     }
 }
 
@@ -772,31 +805,9 @@ async function translate(textItems, targetLanguage, settings, onPartial = null, 
         host
     });
 
-    // Observe translated short segments for personal glossary candidates (opt-in, local-only).
-    if (cacheEnabled && settings.cacheAutoCandidates && root.LctBgCandidates
-        && typeof root.LctBgCandidates.observeTranslations === 'function') {
-        const observedPairs = [];
-        for (const g of unresolvedGroups) {
-            if (results.has(g.item.id)) {
-                observedPairs.push({ source: g.item.text, translated: results.get(g.item.id) });
-            }
-        }
-        if (observedPairs.length > 0) {
-            const existingKeys = exactIndex ? new Set(exactIndex.keys()) : null;
-            root.LctBgCandidates.observeTranslations(observedPairs, {
-                targetLang: targetLanguage,
-                host,
-                existingGlossary: existingKeys
-            }).catch(() => {});
-        }
-    }
+    observeGlossaryCandidates(cacheEnabled, settings, unresolvedGroups, results, targetLanguage, host, exactIndex);
 
-    // Fan each group's translation out to every member sharing its source text.
-    for (const g of groups.values()) {
-        if (!results.has(g.item.id)) continue;
-        const text = results.get(g.item.id);
-        for (const id of g.ids) results.set(id, text);
-    }
+    fanOutGroupResults(groups, results);
 
     // Build the final array in original order. Items that never succeeded are
     // returned with an error so the content script keeps their original text.
