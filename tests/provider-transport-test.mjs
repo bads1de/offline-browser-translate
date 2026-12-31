@@ -214,7 +214,8 @@ function check(name, condition, detail) {
         /importScripts\([^)]*provider-transport\.js/.test(read('background/entry.js')));
     check('wiring: background uses the shared transport',
         (readBackgroundSources().match(/ProviderTransport\.postJson\(/g) || []).length >= 2 &&
-        !/\bfetch\(/.test(read('background/translate.js')));
+        !/\bfetch\(/.test(read('background/translate.js')) &&
+        !/\bfetch\(/.test(read('background/provider-calls.js')));
     check('wiring: provider-specific recovery behavior remains',
         readBackgroundSources().includes("Ollama returned 403 Forbidden") &&
         readBackgroundSources().includes('Server rejected structured output; retrying without response_format'));

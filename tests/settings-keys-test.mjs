@@ -20,6 +20,7 @@ const SCRIPTS = [
     'cache/store.js',
     'cache/cache.js',
     'options/options.js',
+    'options/pickers.js',
     'options/prompts.js',
     'options/glossary.js',
     'options/cache.js',

@@ -115,7 +115,7 @@ const BUILTIN_GLOBALS = new Set([
 const KNOWN_CROSS_FILE_GLOBALS = new Set([
     // background worker namespaces and shared-script globals (cache.js,
     // languages.js, settings/defaults.js install these on the global object)
-    'LctBgCore', 'LctBgPrompt', 'LctBgTranslate', 'LctBgProviders',
+    'LctBgCore', 'LctBgPrompt', 'LctBgProviderCalls', 'LctBgTranslate', 'LctBgProviders',
     'LctBgSettings', 'LctBgGlossary', 'LctBgCandidates', 'LctBgContentInjection', 'LctBgCaptions',
     'LctBgPdfBridge', 'LctBgPdfRedirect', 'LctBgMessages', 'LctPdfStore',
     'LctPdfParagraphs', 'LctSettingsDefaults',
@@ -153,7 +153,10 @@ const GROUP_GLOBALS = new Map([
         'imageTranslationGeneration'
     ])],
     ['options/', new Set([
-        'currentSettings', 'settingsClient', 'modelPicker',
+        'currentSettings', 'settingsClient', 'modelPicker', 'langPicker',
+        'pdfOcrModelPicker', 'sourceLanguagePicker',
+        'composeSourceLanguagePicker', 'composeTargetLanguagePicker',
+        'uiLanguagePicker', 'ALL_SIMPLE_SELECTS',
         'providerPicker', 'requestFormatPicker', 'neverLanguagePicker',
         'promptDrafts', 'activePromptFormat', 'glossaryEditorRows',
         'glossaryEditorLoaded', 'glossaryTargetLangPicker',
@@ -244,7 +247,7 @@ for (const file of files) {
 }
 
 // Sanity: the harvester really saw the shared providers.
-for (const expected of ['LctBgCore', 'LctBgPrompt', 'LctBgTranslate']) {
+for (const expected of ['LctBgCore', 'LctBgPrompt', 'LctBgProviderCalls', 'LctBgTranslate']) {
     check(`harvested global ${expected}`, providedGlobals.has(expected));
 }
 

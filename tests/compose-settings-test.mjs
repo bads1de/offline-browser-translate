@@ -61,7 +61,7 @@ for (const id of [
 
 // The options page is split across a core script plus feature modules; scan
 // all of them for the compose wiring these checks guard.
-const options = ['options.js', 'prompts.js', 'glossary.js', 'cache.js', 'autotranslate.js', 'events.js']
+const options = ['options.js', 'pickers.js', 'prompts.js', 'glossary.js', 'cache.js', 'autotranslate.js', 'events.js']
     .map(file => read('options/' + file))
     .join('\n');
 check('options reads the compose enabled setting', options.includes('currentSettings.composeTranslationEnabled'));

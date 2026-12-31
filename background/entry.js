@@ -33,6 +33,7 @@ if (typeof importScripts === 'function') {
         '/background/glossary.js',
         '/background/glossary-candidates.js',
         '/background/prompt.js',
+        '/background/provider-calls.js',
         '/background/translate.js',
         '/background/content-injection.js',
         '/background/captions-bridge.js',

@@ -192,6 +192,7 @@ Whole-segment matches take priority over the translation cache, and loading or c
 │   ├── glossary.js        # Glossary matching and prompt hints
 │   ├── glossary-candidates.js # Opt-in term candidates, domain profiles, stale-term stats
 │   ├── prompt.js          # Prompt templates, response parsing
+│   ├── provider-calls.js  # Low-level Ollama/OpenAI HTTP calls, OCR request, localhost guard
 │   ├── translate.js       # Translation pipeline, batching, cache, glossary
 │   ├── content-injection.js # Content script registration, entry points
 │   ├── captions-bridge.js # YouTube caption bridge
@@ -240,6 +241,9 @@ Whole-segment matches take priority over the translation cache, and loading or c
 │   ├── sidebar.js         # Outline tree and lazy thumbnail sidebar
 │   ├── search.js          # In-document search bar, highlighting, and navigation
 │   ├── ocr-viewer.js      # Scanned-page OCR pipeline for the viewer
+│   ├── renderer.js        # Canvas rendering, thumbnails, overlay layout
+│   ├── translate-runner.js # Viewport-priority translation queue and cancellation
+│   ├── export.js          # Plain-text and rasterized PDF export
 │   ├── viewer-helpers.js  # Pure viewer helpers (priority chunks, search, export)
 │   ├── paragraphs.js      # Text items -> reading-order paragraphs
 │   ├── layout.js          # CJK wrapping + fit-to-box font sizing
@@ -261,7 +265,8 @@ Whole-segment matches take priority over the translation cache, and loading or c
 │   ├── options.html       # Options page
 │   ├── options.css        # Options styles
 │   ├── i18n.js            # Options en/ja strings
-│   ├── options.js         # Options core (pickers, settings, apply/save)
+│   ├── options.js         # Options core (settings load/apply/save, dirty state, dialog)
+│   ├── pickers.js         # Language/model/simple-select pickers and model loader
 │   ├── prompts.js         # Prompt template editor
 │   ├── glossary.js        # Glossary editor, candidates, insights
 │   ├── cache.js           # Cache controls, stats bar, cache browser

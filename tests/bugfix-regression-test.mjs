@@ -454,9 +454,9 @@ console.log('Bug #4: Options search excludes hidden menus and hidden wrappers');
 // ============================================================================
 console.log('Bug #5: assertLocalhostUrl IPv6 loopback support');
 {
-    const translateSrc = read('background/translate.js');
-    const match = translateSrc.match(/function assertLocalhostUrl\(rawUrl\) \{[\s\S]*?\n\}/);
-    check('assertLocalhostUrl exists in background/translate.js', !!match);
+    const providerCallsSrc = read('background/provider-calls.js');
+    const match = providerCallsSrc.match(/function assertLocalhostUrl\(rawUrl\) \{[\s\S]*?\n\}/);
+    check('assertLocalhostUrl exists in background/provider-calls.js', !!match);
 
     if (match) {
         const assertLocalhostUrl = vm.runInContext(`(${match[0]})`, vm.createContext({ URL }));

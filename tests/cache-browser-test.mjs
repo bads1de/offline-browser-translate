@@ -371,6 +371,7 @@ console.log('4. Options cache browser truncated-scan hint:');
     ctx.globalThis = ctx;
     vm.createContext(ctx);
     vm.runInContext(read('options/options.js'), ctx);
+    vm.runInContext(read('options/pickers.js'), ctx);
     vm.runInContext(read('options/cache.js'), ctx);
 
     const elements = vm.runInContext('elements', ctx);

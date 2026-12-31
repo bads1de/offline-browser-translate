@@ -28,18 +28,16 @@ const Nav = window.LctPdfNavigation;
 const Sidebar = window.LctPdfSidebar;
 const Search = window.LctPdfSearch;
 const OcrViewer = window.LctPdfOcrViewer;
+const Renderer = window.LctPdfRenderer;
+const TranslateRunner = window.LctPdfTranslateRunner;
+const Export = window.LctPdfExport;
 const store = window.LctPdfStore;
 const $ = id => document.getElementById(id);
 const dbg = (...a) => { if (localStorage.getItem('lctPdfDebug') === '1') console.log('[pdf-viewer]', ...a); };
 
-const FONT = '"Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Noto Sans JP", "Meiryo", system-ui, sans-serif';
-const measureCtx = document.createElement('canvas').getContext('2d');
-const measureWith = ctx => (text, size) => { ctx.font = size + 'px ' + FONT; return ctx.measureText(text).width; };
-
 const MODE_KEY = 'pdfViewMode';
 const THEME_KEY = 'pdfTheme';
 const MAX_PDF_BYTES = 100 * 1024 * 1024;
-const CHUNK_SIZE = 8;
 const MODES = ['overlay', 'original', 'bilingual'];
 
 const state = {
@@ -68,6 +66,14 @@ const state = {
     searchIndex: -1
 };
 
+if (Renderer) {
+    Renderer.configure({
+        state,
+        Layout,
+        dbg
+    });
+}
+
 if (Search) {
     Search.configure({
         state,
@@ -75,7 +81,7 @@ if (Search) {
         helpers: Helpers,
         toHelperPages,
         syncLayoutOffsets,
-        renderPage
+        renderPage: p => Renderer.renderPage(p)
     });
 }
 
@@ -91,12 +97,48 @@ if (OcrViewer) {
         $,
         showBanner,
         getSettings,
-        renderPageToCanvas,
+        renderPageToCanvas: (page, vp, opts) => Renderer.renderPageToCanvas(page, vp, opts),
         createParaRef,
         applyMode,
         getAnchorPageNumber,
         setProgressText,
         updateProgressUI
+    });
+}
+
+if (TranslateRunner) {
+    TranslateRunner.configure({
+        state,
+        Helpers,
+        OcrViewer,
+        Search,
+        Renderer,
+        browserAPI,
+        hasExt,
+        dbg,
+        showBanner,
+        hideBanner,
+        getSettings,
+        toHelperPages,
+        getAnchorPageNumber,
+        updateProgressUI,
+        setProgressText
+    });
+}
+
+if (Export) {
+    Export.configure({
+        state,
+        Helpers,
+        Layout,
+        PdfWrite,
+        Renderer,
+        hasExt,
+        $,
+        getSettings,
+        toHelperPages,
+        showBanner,
+        setProgressText
     });
 }
 
@@ -155,10 +197,10 @@ function setupToolbar() {
         applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', false);
     });
     $('openPdfBtn').addEventListener('click', () => $('pdfFileInput').click());
-    $('pdfStartBtn').addEventListener('click', startTranslation);
-    $('pdfCancelBtn').addEventListener('click', cancelTranslation);
-    $('pdfExportTxtBtn').addEventListener('click', exportTxt);
-    $('pdfExportBtn').addEventListener('click', exportPdf);
+    $('pdfStartBtn').addEventListener('click', () => TranslateRunner.startTranslation());
+    $('pdfCancelBtn').addEventListener('click', () => TranslateRunner.cancelTranslation());
+    $('pdfExportTxtBtn').addEventListener('click', () => Export.exportTxt());
+    $('pdfExportBtn').addEventListener('click', () => Export.exportPdf());
     $('pdfOriginalLink').addEventListener('click', e => {
         if (!hasExt || !state.meta.url || !/^https?:/i.test(state.meta.url)) return;
         e.preventDefault();
@@ -172,8 +214,8 @@ function setupToolbar() {
         clearTimeout(state.resizeTimer);
         state.resizeTimer = setTimeout(() => {
             syncLayoutOffsets();
-            markUnrendered();
-            renderVisible();
+            Renderer.markUnrendered();
+            Renderer.renderVisible();
         }, 200);
     });
 }
@@ -203,45 +245,11 @@ function setupSidebar() {
         },
         onSelectPage: pageNum => goToPage(pageNum),
         onToggle: () => {
-            markUnrendered();
-            renderVisible();
+            Renderer.markUnrendered();
+            Renderer.renderVisible();
         },
-        renderThumbnail: renderPageThumbnail
+        renderThumbnail: (pageObj, canvas, width, height) => Renderer.renderPageThumbnail(pageObj, canvas, width, height)
     });
-}
-
-async function renderPageThumbnail(pageObj, canvas, width, height) {
-    if (!pageObj || !canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    canvas.width = width;
-    canvas.height = height;
-    if (pageObj.rendered && pageObj.canvas && pageObj.canvas.width > 0) {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(pageObj.canvas, 0, 0, width, height);
-        return;
-    }
-    const scale = width / pageObj.vp.width;
-    const viewport = pageObj.page.getViewport({ scale });
-    await renderPageToCanvas(pageObj.page, viewport, { canvas, width, height });
-}
-
-// Render a PDF page onto a white-background canvas. pdf.js leaves the canvas
-// transparent, so composite onto white (background sampling and JPEG export
-// both need an opaque paper color).
-async function renderPageToCanvas(page, viewport, { canvas = null, width = null, height = null } = {}) {
-    const cv = canvas || document.createElement('canvas');
-    cv.width = Math.max(1, width != null ? width : Math.floor(viewport.width));
-    cv.height = Math.max(1, height != null ? height : Math.floor(viewport.height));
-    const ctx = cv.getContext('2d');
-    const tmp = document.createElement('canvas');
-    tmp.width = cv.width; tmp.height = cv.height;
-    await page.render({ canvasContext: tmp.getContext('2d'), viewport }).promise;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, cv.width, cv.height);
-    ctx.drawImage(tmp, 0, 0);
-    return cv;
 }
 
 function setupPageNav() {
@@ -310,7 +318,7 @@ function goToPage(pageNumber, { behavior = 'smooth' } = {}) {
     const n = Math.min(total, Math.max(1, Math.floor(Number(pageNumber) || 1)));
     const pageObj = state.pages[n - 1];
     if (!pageObj) return;
-    renderPage(pageObj);
+    Renderer.renderPage(pageObj);
     if (pageObj.el && typeof pageObj.el.scrollIntoView === 'function') {
         pageObj.el.scrollIntoView({ behavior, block: 'start' });
     }
@@ -405,9 +413,9 @@ function applyMode(mode, silent) {
     if (!silent) localStorage.setItem(MODE_KEY, mode);
     document.body.dataset.pdfMode = mode;
     document.querySelectorAll('.pdf-mode-switch button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
-    markUnrendered();
-    renderVisible();
-    if (mode === 'overlay') for (const p of state.pages) if (p.rendered) layoutOverlay(p);
+    Renderer.markUnrendered();
+    Renderer.renderVisible();
+    if (mode === 'overlay') for (const p of state.pages) if (p.rendered) Renderer.layoutOverlay(p);
     if (state.searchMatches.length && state.searchIndex >= 0) {
         if (Search) Search.activateMatch(state.searchIndex, { scroll: false });
     }
@@ -424,8 +432,8 @@ function setScale(s) {
     state.scale = Math.min(2.5, Math.max(0.5, s));
     $('zoomLabel').textContent = Math.round(state.scale * 100) + '%';
     $('pdfPages').style.setProperty('--pdf-scale', state.scale);
-    markUnrendered();
-    renderVisible();
+    Renderer.markUnrendered();
+    Renderer.renderVisible();
 }
 
 // ---------------------------------------------------------------------------
@@ -666,7 +674,7 @@ async function afterLoad() {
     }
     syncLayoutOffsets();
     applyMode(state.mode, true);
-    setupObserver();
+    Renderer.setupObserver();
     updateProgressUI();
     let total = 0;
     for (const p of state.pages) total += p.paras.length;
@@ -685,101 +693,11 @@ async function afterLoad() {
     }
     if (!hasExt) { showBanner('info', '拡張機能の外で開いているため翻訳はできません (表示のみ)。'); return; }
     if (OcrViewer) await OcrViewer.ensureOcrPages();
-    startTranslation();
+    TranslateRunner.startTranslation();
 }
 
 // ---------------------------------------------------------------------------
-// Canvas rendering (all modes) + overlay layout
-// ---------------------------------------------------------------------------
-function setupObserver() {
-    if (state.observer) state.observer.disconnect();
-    state.observer = new IntersectionObserver(entries => {
-        for (const en of entries) {
-            if (!en.isIntersecting) continue;
-            const p = state.pages.find(x => x.canvasWrap === en.target);
-            if (p) renderPage(p);
-        }
-    }, { rootMargin: '400px' });
-    for (const p of state.pages) state.observer.observe(p.canvasWrap);
-}
-
-function markUnrendered() { for (const p of state.pages) p.rendered = false; }
-
-async function renderVisible() {
-    for (const p of state.pages) {
-        const r = p.canvasWrap.getBoundingClientRect();
-        if (r.bottom > -400 && r.top < window.innerHeight + 400) await renderPage(p);
-    }
-}
-
-async function renderPage(p) {
-    if (p.rendered) return;
-    const wrapW = p.canvasWrap.clientWidth;
-    if (!wrapW) return;
-    const dpr = window.devicePixelRatio || 1;
-    const scale = (wrapW / p.vp.width) * state.scale * dpr;
-    const viewport = p.page.getViewport({ scale });
-    p.canvas.width = Math.max(1, Math.floor(viewport.width));
-    p.canvas.height = Math.max(1, Math.floor(viewport.height));
-    try {
-        await renderPageToCanvas(p.page, viewport, { canvas: p.canvas });
-        p.rendered = true;
-        layoutOverlay(p);
-        if (state.sidebar) state.sidebar.syncThumbnailFromMain(p);
-    } catch (e) {
-        if (e && e.name === 'RenderingCancelledException') return;
-        dbg('render failed for page', p.i, e && e.message);
-    }
-}
-
-function sampleBg(ctx, canvas, vp, bbox) {
-    if (!canvas.width || !canvas.height) return { bg: '#ffffff', color: '#111' };
-    const dk = canvas.width / vp.width;
-    const H = vp.height;
-    // Sample the four corners (in the bbox padding zone, usually paper) and keep
-    // the lightest, so a corner landing on a dark glyph does not poison the mask.
-    const pts = [
-        [bbox.x0 + 1, bbox.top - 1], [bbox.x1 - 1, bbox.top - 1],
-        [bbox.x0 + 1, bbox.bottom + 1], [bbox.x1 - 1, bbox.bottom + 1]
-    ];
-    let best = [255, 255, 255], bestLum = -1;
-    for (const [px, py] of pts) {
-        const sx = Math.max(0, Math.min(canvas.width - 1, Math.floor(px * dk)));
-        const sy = Math.max(0, Math.min(canvas.height - 1, Math.floor((H - py) * dk)));
-        try {
-            const d = ctx.getImageData(sx, sy, 1, 1).data;
-            const lum = 0.299 * d[0] + 0.587 * d[1] + 0.114 * d[2];
-            if (lum > bestLum) { bestLum = lum; best = [d[0], d[1], d[2]]; }
-        } catch (e) { /* ignore */ }
-    }
-    const lum = (0.299 * best[0] + 0.587 * best[1] + 0.114 * best[2]) / 255;
-    return { bg: `rgb(${best[0]},${best[1]},${best[2]})`, color: lum > 0.5 ? '#111' : '#f5f5f5' };
-}
-
-function layoutOverlay(p) {
-    if (state.mode !== 'overlay') return;
-    const k = p.canvasWrap.clientWidth / p.vp.width;   // CSS px per PDF unit
-    if (!k) return;
-    const measure = measureWith(measureCtx);
-    for (const ref of p.paras) {
-        const box = ref.box;
-        const st = ref.trans.dataset.state;
-        if (st === 'pending' || !ref.bbox) { box.style.display = 'none'; continue; }
-        box.style.display = 'block';
-        const { bg, color } = sampleBg(p.ctx, p.canvas, p.vp, ref.bbox);
-        box.style.background = bg;
-        box.style.color = color;
-        const bw = box.clientWidth - 2, bh = box.clientHeight - 2;
-        if (bw <= 0 || bh <= 0) continue;
-        const fit = Layout.fitText(measure, ref.trans.textContent, bw, bh, ref.fontSize * k, 5, 1.2);
-        box.style.fontSize = fit.size + 'px';
-        box.style.lineHeight = String(fit.lineHeight);
-        box.textContent = fit.lines.join('\n');
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Translation
+// Shared view helpers
 // ---------------------------------------------------------------------------
 function toHelperPages() {
     return state.pages.map(p => ({
@@ -818,163 +736,5 @@ async function getSettings() {
     return state.settings;
 }
 
-async function startTranslation() {
-    if (state.translating || state.ocrRunning) return;
-    if (!hasExt) { showBanner('error', '拡張機能の外では翻訳できません。'); return; }
-    if (OcrViewer) await OcrViewer.ensureOcrPages();
-    let settings;
-    try { settings = await getSettings(); }
-    catch (e) { showBanner('error', '設定を取得できませんでした: ' + (e && e.message || e)); return; }
-    if (!settings || !settings.selectedModel) { showBanner('error', 'モデルが選択されていません。拡張機能のポップアップでモデルを選んでください。'); return; }
-    const initialRemaining = Helpers.pickNextChunk(toHelperPages(), getAnchorPageNumber(), state.totalParas || 1);
-    if (!initialRemaining.length) { updateProgressUI(); return; }
-
-    state.translating = true;
-    state.consecutiveFailures = 0;
-    const gen = ++state.generation;
-    const attempted = new Set();
-    updateProgressUI();
-
-    let chunkIdx = 0;
-    while (gen === state.generation) {
-        const anchor = getAnchorPageNumber();
-        const chunk = Helpers.pickNextChunk(toHelperPages(), anchor, CHUNK_SIZE, attempted);
-        if (!chunk.length) break;
-        for (const c of chunk) attempted.add(c.key);
-        chunkIdx++;
-
-        let resp = null;
-        try {
-            resp = await window.LctTranslateClient.translate(
-                message => browserAPI.runtime.sendMessage(message),
-                chunk.map(c => ({ id: c.key, text: c.text })),
-                { targetLanguage: settings.targetLanguage, sourceLanguage: settings.sourceLanguage }
-            );
-        } catch (e) { dbg('TRANSLATE failed:', e && e.message); }
-        if (gen !== state.generation) break;
-
-        let failed = 0;
-        const touched = new Set();
-        if (resp && Array.isArray(resp.translations)) {
-            for (const t of resp.translations) {
-                const ref = typeof t.id === 'string' ? state.paraMap.get(t.id) : null;
-                if (!ref) continue;
-                if (t.error || !t.text) { failed++; markFailed(ref); }
-                else { ref.trans.textContent = t.text; ref.trans.dataset.state = 'done'; ref.box.dataset.state = 'done'; }
-                touched.add(ref.page);
-            }
-        } else {
-            failed = chunk.length;
-            for (const c of chunk) { const ref = state.paraMap.get(c.key); if (ref) { markFailed(ref); touched.add(ref.page); } }
-        }
-        for (const pg of touched) layoutOverlay(pg);
-        if (Search && state.searchQuery) Search.runSearch(state.searchQuery, { keepActiveKey: true, scroll: false });
-        state.consecutiveFailures = (failed === chunk.length) ? state.consecutiveFailures + 1 : 0;
-        if (state.consecutiveFailures >= 2) { state.llmFailBanner = true; showBanner('error', '翻訳に失敗しました。ローカル LLM を確認してください。'); }
-        else if (state.llmFailBanner && failed < chunk.length) { state.llmFailBanner = false; hideBanner(); }
-        updateProgressUI();
-        dbg(`chunk ${chunkIdx}: ${chunk.length - failed}/${chunk.length} ok`);
-    }
-    if (gen === state.generation) {
-        state.translating = false;
-        updateProgressUI();
-        for (const p of state.pages) layoutOverlay(p);
-    }
-}
-
-function markFailed(ref) {
-    ref.trans.textContent = ref.orig.textContent;
-    ref.trans.dataset.state = 'error';
-    ref.box.dataset.state = 'error';
-}
-
-function cancelTranslation() {
-    state.generation++;
-    state.translating = false;
-    updateProgressUI();
-    setProgressText('キャンセルしました');
-}
-
-// ---------------------------------------------------------------------------
-// Export: paint Japanese onto each page and write a PDF (no dependencies)
-// ---------------------------------------------------------------------------
-async function exportTxt() {
-    if (!state.doc) return;
-    if (!state.settings && hasExt) {
-        try { await getSettings(); } catch (_) {}
-    }
-    const text = Helpers.formatPagesAsText(toHelperPages(), { mode: state.mode });
-    if (!text) {
-        showBanner('info', '保存できるテキストがありません。');
-        return;
-    }
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = Helpers.buildExportFilename(state.meta.name, state.settings && state.settings.targetLanguage, 'txt');
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    setProgressText('テキストを保存しました');
-}
-
-async function exportPdf() {
-    if (!state.doc) return;
-    if (!state.settings && hasExt) {
-        try { await getSettings(); } catch (_) {}
-    }
-    const btn = $('pdfExportBtn');
-    btn.disabled = true;
-    const gen = state.generation;
-    setProgressText('訳 PDF を作成中…');
-    try {
-        const exportScale = 2;
-        const pages = [];
-        for (const p of state.pages) {
-            if (gen !== state.generation) break;
-            const viewport = p.page.getViewport({ scale: exportScale });
-            const cv = await renderPageToCanvas(p.page, viewport);
-            const ctx = cv.getContext('2d');
-            const k = exportScale, H = p.vp.height;
-            const measure = measureWith(ctx);
-            for (const ref of p.paras) {
-                if (ref.trans.dataset.state !== 'done' || !ref.bbox) continue;
-                const b = ref.bbox;
-                const x = b.x0 * k, y = (H - b.top) * k, w = (b.x1 - b.x0) * k, h = (b.top - b.bottom) * k;
-                const { bg, color } = sampleBg(ctx, cv, p.vp, b);
-                ctx.fillStyle = bg;
-                ctx.fillRect(x, y, w, h);
-                ctx.fillStyle = color;
-                const fit = Layout.fitText(measure, ref.trans.textContent, w - 2, h - 2, ref.fontSize * k, 5, 1.2);
-                ctx.font = fit.size + 'px ' + FONT;
-                ctx.textBaseline = 'top';
-                let ty = y + 1;
-                for (const line of fit.lines) { ctx.fillText(line, x + 1, ty); ty += fit.size * fit.lineHeight; }
-            }
-            const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.92));
-            const jpeg = new Uint8Array(await blob.arrayBuffer());
-            pages.push({ jpeg, width: p.vp.width, height: p.vp.height, pxWidth: cv.width, pxHeight: cv.height });
-            setProgressText(`訳 PDF を作成中… ${pages.length}/${state.pages.length}`);
-        }
-        if (!pages.length) { setProgressText('PDF 作成をキャンセルしました'); return; }
-        const pdf = PdfWrite.buildPdfFromImages(pages);
-        const blob = new Blob([pdf], { type: 'application/pdf' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = Helpers.buildExportFilename(state.meta.name, state.settings && state.settings.targetLanguage, 'pdf');
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-        setProgressText(`訳 PDF を保存しました (${pages.length} ページ)`);
-    } catch (e) {
-        showBanner('error', 'PDF の作成に失敗しました: ' + (e && e.message || e));
-        setProgressText('PDF 作成失敗');
-    } finally {
-        btn.disabled = false;
-    }
-}
-
 // Debug-only test hook (set localStorage.lctPdfDebug='1').
-if (localStorage.getItem('lctPdfDebug') === '1') window.__pdfViewer = { state, exportPdf, exportTxt, applyMode, layoutOverlay, runSearch: Search.runSearch, getAnchorPageNumber };
+if (localStorage.getItem('lctPdfDebug') === '1') window.__pdfViewer = { state, exportPdf: Export.exportPdf, exportTxt: Export.exportTxt, applyMode, layoutOverlay: Renderer.layoutOverlay, runSearch: Search.runSearch, getAnchorPageNumber };

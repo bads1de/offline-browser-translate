@@ -231,6 +231,7 @@ TSV 形式の辞書を読み込み（Options → Glossary）、特定の用語�
 │   ├── glossary.js        # 用語集マッチングとプロンプトヒント
 │   ├── glossary-candidates.js # 用語候補収集・ドメイン別プロファイル・未参照統計
 │   ├── prompt.js          # プロンプトテンプレートと応答パース
+│   ├── provider-calls.js  # Ollama/OpenAI 互換の低レベル HTTP 呼び出し・OCR・localhost 検証
 │   ├── translate.js       # 翻訳パイプライン・バッチ・キャッシュ・用語集
 │   ├── content-injection.js # コンテンツスクリプト登録・各エントリポイント
 │   ├── captions-bridge.js # YouTube 字幕ブリッジ
@@ -279,6 +280,9 @@ TSV 形式の辞書を読み込み（Options → Glossary）、特定の用語�
 │   ├── sidebar.js         # 目次ツリー・遅延サムネイルサイドバー
 │   ├── search.js          # 文書内検索バー・ハイライト・一致移動
 │   ├── ocr-viewer.js      # ビューア向けスキャン PDF OCR パイプライン
+│   ├── renderer.js        # Canvas 描画・サムネイル・オーバーレイ配置
+│   ├── translate-runner.js # 可視ページ優先の翻訳キューとキャンセル制御
+│   ├── export.js          # TXT およびラスター訳 PDF の書き出し
 │   ├── viewer-helpers.js  # ビューア純粋ロジック（優先チャンク、検索、書き出し）
 │   ├── paragraphs.js      # テキストアイテム → 読み順段落復元
 │   ├── layout.js          # CJK ラップ + ボックス収めフォントサイズ
@@ -300,7 +304,8 @@ TSV 形式の辞書を読み込み（Options → Glossary）、特定の用語�
 │   ├── options.html       # 設定画面
 │   ├── options.css        # 設定画面のスタイル
 │   ├── i18n.js            # 設定画面の en/ja 文字列
-│   ├── options.js         # 設定画面のコア（ピッカー・設定読み書き）
+│   ├── options.js         # 設定画面のコア（設定読み書き・未保存検知・確認ダイアログ）
+│   ├── pickers.js         # 言語・モデル・シンプル選択ピッカーとモデル一覧取得
 │   ├── prompts.js         # プロンプトテンプレート編集
 │   ├── glossary.js        # 用語集エディタ・候補・インサイト
 │   ├── cache.js           # キャッシュ操作・統計バー・キャッシュブラウザ
