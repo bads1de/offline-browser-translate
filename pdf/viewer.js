@@ -37,7 +37,8 @@ const dbg = (...a) => { if (localStorage.getItem('lctPdfDebug') === '1') console
 
 const MODE_KEY = 'pdfViewMode';
 const THEME_KEY = 'pdfTheme';
-const MAX_PDF_BYTES = 100 * 1024 * 1024;
+const MAX_PDF_BYTES = 250 * 1024 * 1024;
+const AUTO_START_MAX_PAGES = 50;
 const MODES = ['overlay', 'original', 'bilingual'];
 
 const state = {
@@ -48,6 +49,7 @@ const state = {
     pages: [],
     paraMap: new Map(),
     totalParas: 0,
+    pageRange: null,
     translating: false,
     generation: 0,
     consecutiveFailures: 0,
@@ -56,6 +58,7 @@ const state = {
     mode: 'overlay',
     scale: 1,
     currentPage: 1,
+    memoryOnly: false,
     sidebar: null,
     scrollTicking: false,
     redirected: false,
@@ -122,7 +125,8 @@ if (TranslateRunner) {
         toHelperPages,
         getAnchorPageNumber,
         updateProgressUI,
-        setProgressText
+        setProgressText,
+        saveProgress
     });
 }
 
@@ -200,7 +204,21 @@ function setupToolbar() {
     $('pdfStartBtn').addEventListener('click', () => TranslateRunner.startTranslation());
     $('pdfCancelBtn').addEventListener('click', () => TranslateRunner.cancelTranslation());
     $('pdfExportTxtBtn').addEventListener('click', () => Export.exportTxt());
+    $('pdfExportMdBtn').addEventListener('click', () => Export.exportMd());
+    $('pdfExportHtmlBtn').addEventListener('click', () => Export.exportHtml());
     $('pdfExportBtn').addEventListener('click', () => Export.exportPdf());
+    const rangeInput = $('pdfPageRange');
+    if (rangeInput) {
+        rangeInput.addEventListener('input', () => {
+            if (!Helpers || typeof Helpers.parsePageRange !== 'function') return;
+            const parsed = Helpers.parsePageRange(rangeInput.value, state.pages.length || Infinity);
+            rangeInput.classList.toggle('invalid', !parsed.ok);
+            if (parsed.ok) {
+                state.pageRange = parsed.set;
+                updateProgressUI();
+            }
+        });
+    }
     $('pdfOriginalLink').addEventListener('click', e => {
         if (!hasExt || !state.meta.url || !/^https?:/i.test(state.meta.url)) return;
         e.preventDefault();
@@ -458,9 +476,15 @@ async function handleFile(file) {
     setProgressText('ファイルを読み込んでいます…');
     try {
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const id = await store.savePdf(bytes, { name: file.name });
-        history.replaceState(null, '', '?id=' + encodeURIComponent(id));
-        await openDoc(bytes, { name: file.name, url: '' });
+        let memoryOnly = false;
+        try {
+            const id = await store.savePdf(bytes, { name: file.name });
+            history.replaceState(null, '', '?id=' + encodeURIComponent(id));
+        } catch (saveErr) {
+            memoryOnly = true;
+            dbg('savePdf skipped (memory fallback):', saveErr && saveErr.message);
+        }
+        await openDoc(bytes, { name: file.name, url: '', memoryOnly });
     } catch (e) {
         showBanner('error', 'ファイルを読み込めませんでした: ' + (e && e.message || e));
     }
@@ -502,9 +526,11 @@ function hideBanner() { $('pdfBanner').hidden = true; }
 function setProgressText(text) { $('pdfProgressText').textContent = text; }
 
 function updateProgressUI() {
-    const total = state.totalParas;
-    let answered = 0, errors = 0;
+    const allowed = state.pageRange || null;
+    let total = 0, answered = 0, errors = 0;
     for (const ref of state.paraMap.values()) {
+        if (allowed && ref.page && !allowed.has(ref.page.i)) continue;
+        total++;
         const s = ref.trans.dataset.state;
         if (s !== 'pending') answered++;
         if (s === 'error') errors++;
@@ -523,14 +549,17 @@ function updateProgressUI() {
 // Document loading
 // ---------------------------------------------------------------------------
 async function openDoc(bytes, meta) {
-    if (bytes.byteLength > MAX_PDF_BYTES) { showBanner('error', 'PDF が大きすぎます (100MB 超)。読み込めません。'); return; }
+    if (bytes.byteLength > MAX_PDF_BYTES) { showBanner('error', 'PDF が大きすぎます (250MB 超)。読み込めません。'); return; }
     state.pdfHash = Ocr ? Ocr.hashText(bytes) : '';
     state.ocrRunning = false;
+    state.pageRange = null;
+    if ($('pdfPageRange')) { $('pdfPageRange').value = ''; $('pdfPageRange').classList.remove('invalid'); }
     if (Search) Search.closeSearch();
     hideBanner();
     state.doc = null; state.pages = []; state.paraMap = new Map(); state.totalParas = 0;
     state.generation++; state.translating = false;
     state.currentPage = 1;
+    state.memoryOnly = !!(meta && meta.memoryOnly);
     state.redirected = !!(meta && meta.redirected);
     $('pdfPages').innerHTML = '';
     $('pdfEmpty').hidden = true;
@@ -650,7 +679,99 @@ async function buildPages(doc) {
         for (const r of paras) r.page = pageObj;
         state.pages.push(pageObj);
         state.totalParas += ex.paragraphs.length;
+
+        if (i % 10 === 0 || i === N) {
+            setProgressText(`PDF を解析中… ${i} / ${N} ページ`);
+            $('pdfProgressBar').style.width = (i / N * 100).toFixed(1) + '%';
+            await new Promise(resolve => setTimeout(resolve, 0));
+        }
     }
+}
+
+async function progressKey() {
+    if (!state.pdfHash) return '';
+    let settings = state.settings;
+    if (!settings && hasExt) {
+        try { settings = await getSettings(); } catch (_) { settings = null; }
+    }
+    const src = (settings && settings.sourceLanguage) || 'auto';
+    const tgt = (settings && settings.targetLanguage) || 'ja';
+    return `${state.pdfHash}:${src}:${tgt}`;
+}
+
+async function saveProgress() {
+    if (!store || typeof store.putTranslationProgress !== 'function') return;
+    const key = await progressKey();
+    if (!key) return;
+    const entries = {};
+    let doneCount = 0;
+    for (const [k, ref] of state.paraMap.entries()) {
+        if (ref.trans.dataset.state === 'done' && ref.trans.textContent.trim() !== '') {
+            entries[k] = {
+                orig: ref.orig.textContent,
+                text: ref.trans.textContent
+            };
+            doneCount++;
+        }
+    }
+    if (!doneCount) return;
+    await store.putTranslationProgress({
+        key,
+        name: state.meta.name || '',
+        pdfHash: state.pdfHash,
+        sourceLang: (state.settings && state.settings.sourceLanguage) || 'auto',
+        targetLang: (state.settings && state.settings.targetLanguage) || 'ja',
+        totalParas: state.totalParas,
+        doneCount,
+        entries
+    });
+}
+
+async function clearProgress() {
+    if (state.translating && TranslateRunner) TranslateRunner.cancelTranslation();
+    if (!store || typeof store.deleteTranslationProgress !== 'function') return;
+    const key = await progressKey();
+    if (key) {
+        try { await store.deleteTranslationProgress(key); } catch (_) {}
+    }
+    for (const ref of state.paraMap.values()) {
+        ref.trans.textContent = '';
+        ref.trans.dataset.state = 'pending';
+        ref.box.dataset.state = 'pending';
+    }
+    for (const p of state.pages) Renderer.layoutOverlay(p);
+    updateProgressUI();
+    hideBanner();
+}
+
+async function restoreProgress() {
+    if (!store || typeof store.getTranslationProgress !== 'function') return 0;
+    const key = await progressKey();
+    if (!key) return 0;
+    let saved = null;
+    try { saved = await store.getTranslationProgress(key); } catch (_) { return 0; }
+    if (!saved || !saved.entries) return 0;
+    let restored = 0;
+    const touched = new Set();
+    for (const [k, val] of Object.entries(saved.entries)) {
+        const ref = state.paraMap.get(k);
+        if (!ref || ref.trans.dataset.state !== 'pending') continue;
+        let text = '';
+        if (typeof val === 'string') {
+            text = val;
+        } else if (val && typeof val === 'object' && typeof val.text === 'string') {
+            if (typeof val.orig === 'string' && val.orig !== ref.orig.textContent) continue;
+            text = val.text;
+        }
+        if (!text.trim()) continue;
+        ref.trans.textContent = text;
+        ref.trans.dataset.state = 'done';
+        ref.box.dataset.state = 'done';
+        touched.add(ref.page);
+        restored++;
+    }
+    for (const pg of touched) Renderer.layoutOverlay(pg);
+    return restored;
 }
 
 async function afterLoad() {
@@ -675,6 +796,7 @@ async function afterLoad() {
     syncLayoutOffsets();
     applyMode(state.mode, true);
     Renderer.setupObserver();
+    const restoredCount = await restoreProgress();
     updateProgressUI();
     let total = 0;
     for (const p of state.pages) total += p.paras.length;
@@ -691,8 +813,25 @@ async function afterLoad() {
             label: '対訳に切り替え', onClick: () => applyMode('bilingual', false)
         });
     }
+    if (restoredCount > 0) {
+        showBanner('info', `前回の途中訳を復元しました (${restoredCount} / ${state.totalParas} 段落)。`, {
+            label: '最初からやり直す',
+            onClick: () => { clearProgress(); }
+        });
+    } else if (state.memoryOnly && state.pages.length <= AUTO_START_MAX_PAGES) {
+        showBanner('info', '大容量 PDF のためブラウザ保存をスキップし、メモリ上で開きました（途中訳の自動保存は有効です）。');
+    }
     if (!hasExt) { showBanner('info', '拡張機能の外で開いているため翻訳はできません (表示のみ)。'); return; }
-    if (OcrViewer) await OcrViewer.ensureOcrPages();
+    if (state.pages.length > AUTO_START_MAX_PAGES) {
+        const prefix = state.memoryOnly ? 'メモリ上で開きました（途中訳の自動保存は有効）。' : '';
+        showBanner('info', `${prefix}大容量 PDF (${state.pages.length} ページ) です。ページ範囲を指定するか「翻訳」を押して開始してください。`);
+        return;
+    }
+    if (OcrViewer) {
+        await OcrViewer.ensureOcrPages();
+        const ocrRestored = await restoreProgress();
+        if (ocrRestored > 0) updateProgressUI();
+    }
     TranslateRunner.startTranslation();
 }
 

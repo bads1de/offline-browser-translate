@@ -178,5 +178,68 @@ check('buildExportFilename sanitizes symbols and leading dot in ext',
         both);
 }
 
+// --- parsePageRange ---------------------------------------------------------
+{
+    check('parsePageRange empty returns ok with null set',
+        H.parsePageRange('', 10).ok && H.parsePageRange('', 10).set === null);
+    const r = H.parsePageRange('１−２、５, 9-99', 10);
+    check('parsePageRange handles full-width, commas, and clamping',
+        r.ok && [...r.set].sort((a, b) => a - b).join(',') === '1,2,5,9,10', r);
+    check('parsePageRange rejects invalid/reversed expressions',
+        !H.parsePageRange('5-2', 10).ok && !H.parsePageRange('abc', 10).ok && !H.parsePageRange('0', 10).ok);
+}
+
+// --- pickNextChunk with allowedPages ----------------------------------------
+{
+    const pages = [1, 2, 3, 4].map(n => ({
+        pageNumber: n,
+        paras: [{ key: `${n}:0`, text: `p${n}`, state: 'pending' }]
+    }));
+    const allowed = new Set([2, 4]);
+    const picked = H.pickNextChunk(pages, 1, 8, new Set(), allowed);
+    check('pickNextChunk respects allowedPages filter',
+        picked.map(c => c.key).join(',') === '2:0,4:0', picked);
+}
+
+// --- formatPagesAsText allowedPages, formatPagesAsMarkdown, formatPagesAsHtml
+{
+    const pages = [
+        {
+            pageNumber: 1,
+            paras: [{ original: '<b>Hello</b> & world', translation: 'こんにちは & 世界', state: 'done' }]
+        },
+        {
+            pageNumber: 2,
+            paras: [{ original: 'Page two', translation: '2ページ目', state: 'done' }]
+        }
+    ];
+    const allowed = new Set([1]);
+    const txt = H.formatPagesAsText(pages, { mode: 'bilingual', allowedPages: allowed });
+    check('formatPagesAsText filters by allowedPages',
+        txt.includes('こんにちは') && !txt.includes('Page two'), txt);
+
+    const md = H.formatPagesAsMarkdown(pages, { mode: 'bilingual', allowedPages: allowed });
+    check('formatPagesAsMarkdown formats bilingual heading and skips excluded pages',
+        md.includes('## ページ 1') && md.includes('<b>Hello</b> & world') && md.includes('こんにちは & 世界') && !md.includes('ページ 2'),
+        md);
+
+    const mdMono = H.formatPagesAsMarkdown(pages, { mode: 'overlay' });
+    check('formatPagesAsMarkdown overlay mode uses translations only',
+        mdMono.includes('こんにちは & 世界') && !mdMono.includes('<b>Hello</b>'), mdMono);
+
+    const html = H.formatPagesAsHtml(pages, { mode: 'bilingual', allowedPages: allowed, title: 'Book <1>' });
+    check('formatPagesAsHtml escapes HTML and filters by allowedPages',
+        html.includes('Book &lt;1&gt;')
+        && html.includes('&lt;b&gt;Hello&lt;/b&gt; &amp; world')
+        && html.includes('こんにちは &amp; 世界')
+        && !html.includes('Page two')
+        && !html.includes('<b>Hello</b>'),
+        html);
+
+    check('formatPagesAsHtml returns empty string when no paragraphs match',
+        H.formatPagesAsHtml([{ pageNumber: 1, paras: [] }], { mode: 'bilingual' }) === ''
+        && H.formatPagesAsHtml(pages, { mode: 'bilingual', allowedPages: new Set([99]) }) === '');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -28,7 +28,7 @@
         if (!state.settings && hasExt) {
             try { await getSettings(); } catch (_) {}
         }
-        const text = Helpers.formatPagesAsText(toHelperPages(), { mode: state.mode });
+        const text = Helpers.formatPagesAsText(toHelperPages(), { mode: state.mode, allowedPages: state.pageRange || null });
         if (!text) {
             showBanner('info', '保存できるテキストがありません。');
             return;
@@ -37,6 +37,44 @@
         const filename = Helpers.buildExportFilename(state.meta.name, state.settings && state.settings.targetLanguage, 'txt');
         downloadBlob(blob, filename);
         setProgressText('テキストを保存しました');
+    }
+
+    async function exportMd() {
+        const { state, Helpers, hasExt, getSettings, toHelperPages, showBanner, setProgressText } = ctx;
+        if (!state.doc) return;
+        if (!state.settings && hasExt) {
+            try { await getSettings(); } catch (_) {}
+        }
+        const text = Helpers.formatPagesAsMarkdown(toHelperPages(), { mode: state.mode, allowedPages: state.pageRange || null });
+        if (!text) {
+            showBanner('info', '保存できる Markdown がありません。');
+            return;
+        }
+        const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+        const filename = Helpers.buildExportFilename(state.meta.name, state.settings && state.settings.targetLanguage, 'md');
+        downloadBlob(blob, filename);
+        setProgressText('Markdown を保存しました');
+    }
+
+    async function exportHtml() {
+        const { state, Helpers, hasExt, getSettings, toHelperPages, showBanner, setProgressText } = ctx;
+        if (!state.doc) return;
+        if (!state.settings && hasExt) {
+            try { await getSettings(); } catch (_) {}
+        }
+        const html = Helpers.formatPagesAsHtml(toHelperPages(), {
+            mode: state.mode,
+            allowedPages: state.pageRange || null,
+            title: state.meta.name || 'PDF Translation'
+        });
+        if (!html) {
+            showBanner('info', '保存できる HTML がありません。');
+            return;
+        }
+        const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        const filename = Helpers.buildExportFilename(state.meta.name, state.settings && state.settings.targetLanguage, 'html');
+        downloadBlob(blob, filename);
+        setProgressText('HTML を保存しました');
     }
 
     // Paint Japanese onto each page and write a PDF (no dependencies).
@@ -51,9 +89,14 @@
         const gen = state.generation;
         setProgressText('訳 PDF を作成中…');
         try {
-            const exportScale = 2;
+            const targetPages = state.pageRange
+                ? state.pages.filter(p => state.pageRange.has(p.i))
+                : state.pages;
+            const lightweight = targetPages.length > 50;
+            const exportScale = lightweight ? 1.5 : 2;
+            const jpegQuality = lightweight ? 0.85 : 0.92;
             const pages = [];
-            for (const p of state.pages) {
+            for (const p of targetPages) {
                 if (gen !== state.generation) break;
                 const viewport = p.page.getViewport({ scale: exportScale });
                 const cv = await Renderer.renderPageToCanvas(p.page, viewport);
@@ -75,10 +118,10 @@
                     let ty = y + 1;
                     for (const line of fit.lines) { canvasCtx.fillText(line, x + 1, ty); ty += fit.size * fit.lineHeight; }
                 }
-                const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.92));
+                const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', jpegQuality));
                 const jpeg = new Uint8Array(await blob.arrayBuffer());
                 pages.push({ jpeg, width: p.vp.width, height: p.vp.height, pxWidth: cv.width, pxHeight: cv.height });
-                setProgressText(`訳 PDF を作成中… ${pages.length}/${state.pages.length}`);
+                setProgressText(`訳 PDF を作成中… ${pages.length}/${targetPages.length}`);
             }
             if (!pages.length) { setProgressText('PDF 作成をキャンセルしました'); return; }
             const pdf = PdfWrite.buildPdfFromImages(pages);
@@ -98,6 +141,8 @@
         configure,
         downloadBlob,
         exportTxt,
+        exportMd,
+        exportHtml,
         exportPdf
     };
 })(typeof window !== 'undefined' ? window : globalThis);

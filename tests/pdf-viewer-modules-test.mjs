@@ -406,6 +406,117 @@ console.log('2. LctPdfTranslateRunner:');
         check('stale in-flight response is ignored after cancelTranslation',
             h.r1.trans.textContent === '' && h.r1.trans.dataset.state === 'pending');
     }
+
+    // pageRange, saveProgress callback, and LctTranslateClient.cancel wiring
+    {
+        const cancelledIds = [];
+        let savedCalls = 0;
+        let receivedAllowed = null;
+        let resolveFlight;
+        let markStarted;
+        const started = new Promise(res => { markStarted = res; });
+        const sentOpts = [];
+
+        const page1 = { i: 1, paras: [] };
+        const page2 = { i: 2, paras: [] };
+        const r1 = { key: '1:0', page: page1, orig: { textContent: 'P1' }, trans: { textContent: '', dataset: { state: 'pending' } }, box: { dataset: { state: 'pending' } } };
+        const r2 = { key: '2:0', page: page2, orig: { textContent: 'P2' }, trans: { textContent: '', dataset: { state: 'pending' } }, box: { dataset: { state: 'pending' } } };
+        page1.paras.push(r1);
+        page2.paras.push(r2);
+
+        const state = {
+            pages: [page1, page2],
+            paraMap: new Map([['1:0', r1], ['2:0', r2]]),
+            totalParas: 2,
+            pageRange: new Set([1]),
+            translating: false,
+            ocrRunning: false,
+            generation: 0,
+            consecutiveFailures: 0,
+            llmFailBanner: false,
+            searchQuery: ''
+        };
+
+        const ctx = {
+            window: null,
+            console,
+            Set, Map, Array, String, Number, Math, Date, Promise,
+            LctTranslateClient: {
+                translate: async (_send, items, opts) => {
+                    sentOpts.push(opts);
+                    return { translations: items.map(it => ({ id: it.id, text: 'TR:' + it.text })) };
+                },
+                cancel: async (_send, id) => {
+                    cancelledIds.push(id);
+                    return true;
+                }
+            }
+        };
+        ctx.window = ctx;
+        ctx.globalThis = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(read('pdf/translate-runner.js'), ctx, { filename: 'pdf/translate-runner.js' });
+        const Runner = ctx.LctPdfTranslateRunner;
+
+        Runner.configure({
+            state,
+            Helpers: {
+                pickNextChunk(pages, _anchor, _limit, attempted = new Set(), allowedPages = null) {
+                    receivedAllowed = allowedPages;
+                    const out = [];
+                    for (const pg of pages) {
+                        if (allowedPages && !allowedPages.has(pg.pageNumber)) continue;
+                        for (const para of pg.paras) {
+                            if (para.state === 'pending' && !attempted.has(para.key)) out.push({ key: para.key, text: para.text });
+                        }
+                    }
+                    return out;
+                }
+            },
+            OcrViewer: null,
+            Search: null,
+            Renderer: { layoutOverlay() {} },
+            browserAPI: { runtime: { sendMessage: async () => ({}) } },
+            hasExt: true,
+            dbg() {},
+            showBanner() {},
+            hideBanner() {},
+            getSettings: async () => ({ selectedModel: 'm1', targetLanguage: 'ja', sourceLanguage: 'en' }),
+            toHelperPages: () => state.pages.map(pg => ({
+                pageNumber: pg.i,
+                paras: pg.paras.map(r => ({ key: r.key, text: r.orig.textContent, state: r.trans.dataset.state }))
+            })),
+            getAnchorPageNumber: () => 1,
+            updateProgressUI() {},
+            setProgressText() {},
+            saveProgress: async () => { savedCalls++; }
+        });
+
+        await Runner.startTranslation();
+        check('startTranslation passes state.pageRange to pickNextChunk and calls saveProgress',
+            receivedAllowed === state.pageRange
+            && r1.trans.textContent === 'TR:P1'
+            && r2.trans.dataset.state === 'pending'
+            && savedCalls === 1
+            && typeof sentOpts[0].requestId === 'string',
+            { savedCalls, r2State: r2.trans.dataset.state, opts: sentOpts[0] });
+
+        // Test cancel forwards active requestId
+        r1.trans.dataset.state = 'pending';
+        r1.trans.textContent = '';
+        ctx.LctTranslateClient.translate = () => new Promise(res => {
+            resolveFlight = res;
+            markStarted();
+        });
+        const pendingRun = Runner.startTranslation();
+        await started;
+        Runner.cancelTranslation();
+        resolveFlight({ translations: [{ id: '1:0', text: 'STALE' }] });
+        await pendingRun;
+        check('cancelTranslation forwards active requestId to LctTranslateClient.cancel',
+            cancelledIds.length === 1 && typeof cancelledIds[0] === 'string',
+            cancelledIds);
+    }
 }
 
 // ============================================================================
@@ -526,6 +637,33 @@ console.log('3. LctPdfExport:');
             h.banners.length === 1 && h.banners[0].kind === 'info' && h.downloads.length === 0);
     }
 
+    // exportHtml: empty HTML shows info banner and does not download
+    {
+        const h = makeExportHarness({ formatText: '' });
+        h.Export.configure({
+            state: h.state,
+            Helpers: {
+                formatPagesAsText: () => '',
+                formatPagesAsMarkdown: () => '',
+                formatPagesAsHtml: () => '',
+                buildExportFilename: (n, l, e) => `${n}-${l}.${e}`
+            },
+            Layout: { fitText: () => ({ size: 10, lineHeight: 1.2, lines: [] }) },
+            PdfWrite: { buildPdfFromImages: () => new Uint8Array([1]) },
+            Renderer: { FONT: 'sans-serif', measureWith: () => () => 8, renderPageToCanvas: async () => ({}), sampleBg: () => ({ bg: '#fff', color: '#111' }) },
+            hasExt: true,
+            $: () => h.exportBtn,
+            getSettings: async () => h.state.settings,
+            toHelperPages: () => [],
+            showBanner: (k, m) => h.banners.push({ kind: k, msg: m }),
+            setProgressText: t => h.progressTexts.push(t)
+        });
+        await h.Export.exportHtml();
+        check('exportHtml shows info banner and does not download when empty',
+            h.banners.length === 1 && h.banners[0].kind === 'info' && h.downloads.length === 0,
+            { banners: h.banners, downloads: h.downloads });
+    }
+
     // exportTxt: non-empty text
     {
         const h = makeExportHarness({ formatText: '原文\n訳文' });
@@ -595,6 +733,68 @@ console.log('3. LctPdfExport:');
             h.banners.some(b => b.kind === 'error' && b.msg.includes('write boom'))
             && h.exportBtn.disabled === false
             && h.progressTexts.includes('PDF 作成失敗'));
+    }
+
+    // exportMd, exportHtml, pageRange filtering, and lightweight scale (>50 pages)
+    {
+        const h = makeExportHarness({ formatText: 'unused' });
+        const scalesSeen = [];
+        h.Export.configure({
+            state: h.state,
+            Helpers: {
+                formatPagesAsText: () => 'TXT',
+                formatPagesAsMarkdown: () => '## ページ 1\n\nテスト',
+                formatPagesAsHtml: () => '<html><body>テスト</body></html>',
+                buildExportFilename: (n, l, e) => `${n.replace(/\.pdf$/i, '')}-${l}.${e}`
+            },
+            Layout: { fitText: () => ({ size: 10, lineHeight: 1.2, lines: ['テスト'] }) },
+            PdfWrite: { buildPdfFromImages: pages => new Uint8Array(pages.length) },
+            Renderer: {
+                FONT: 'sans-serif',
+                measureWith: () => () => 8,
+                renderPageToCanvas: async (_p, vp) => {
+                    scalesSeen.push(vp.width / 100);
+                    return {
+                        width: vp.width, height: vp.height,
+                        getContext: () => ({ fillStyle: '', font: '', textBaseline: '', fillRect() {}, fillText() {} }),
+                        toBlob: cb => cb({ arrayBuffer: async () => new Uint8Array([1]).buffer })
+                    };
+                },
+                sampleBg: () => ({ bg: '#fff', color: '#111' })
+            },
+            hasExt: true,
+            $: () => h.exportBtn,
+            getSettings: async () => h.state.settings,
+            toHelperPages: () => [],
+            showBanner: (k, m) => h.banners.push({ kind: k, msg: m }),
+            setProgressText: t => h.progressTexts.push(t)
+        });
+
+        await h.Export.exportMd();
+        await h.Export.exportHtml();
+        check('exportMd and exportHtml download .md and .html files',
+            h.downloads.some(d => d.download === 'sample-ja.md')
+            && h.downloads.some(d => d.download === 'sample-ja.html'),
+            h.downloads);
+
+        h.state.pages = Array.from({ length: 52 }, (_, idx) => ({
+            i: idx + 1,
+            vp: { width: 100, height: 100 },
+            page: { getViewport: ({ scale }) => ({ width: 100 * scale, height: 100 * scale }) },
+            paras: []
+        }));
+        h.state.pageRange = null;
+        await h.Export.exportPdf();
+        check('exportPdf uses lightweight scale 1.5 when exporting > 50 pages',
+            scalesSeen.length === 52 && scalesSeen[0] === 1.5,
+            { count: scalesSeen.length, firstScale: scalesSeen[0] });
+
+        scalesSeen.length = 0;
+        h.state.pageRange = new Set([1, 3]);
+        await h.Export.exportPdf();
+        check('exportPdf filters pages by state.pageRange and uses scale 2 for <=50 pages',
+            scalesSeen.length === 2 && scalesSeen[0] === 2,
+            { count: scalesSeen.length, firstScale: scalesSeen[0] });
     }
 }
 

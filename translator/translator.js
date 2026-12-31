@@ -211,6 +211,7 @@ function selectLanguage(type, code) {
         closeDropdown('target');
         buildLanguageSelector('target');
     }
+    if (typeof LctTranslatorFileUI !== 'undefined') LctTranslatorFileUI.syncLanguageUI();
 }
 
 function openDropdown(type) {
@@ -292,6 +293,7 @@ function swapLanguages() {
 
     buildLanguageSelector('source');
     buildLanguageSelector('target');
+    if (typeof LctTranslatorFileUI !== 'undefined') LctTranslatorFileUI.syncLanguageUI();
 }
 
 // ============================================================================
@@ -597,6 +599,7 @@ function applyUiLanguage() {
     buildLanguageSelector('source');
     buildLanguageSelector('target');
     updateCharCount();
+    if (typeof LctTranslatorFileUI !== 'undefined') LctTranslatorFileUI.syncLanguageUI();
 }
 
 // ============================================================================
@@ -700,6 +703,32 @@ async function init() {
 
     // Setup events
     setupEventListeners();
+
+    if (typeof LctTranslatorFileUI !== 'undefined') {
+        LctTranslatorFileUI.configure({
+            browserAPI,
+            getLanguages: () => ({ sourceLanguage, targetLanguage }),
+            setLanguages: (src, tgt) => {
+                if (src && (src === AUTO_SOURCE_CODE || LANGUAGES[src])) {
+                    sourceLanguage = src;
+                    els.sourceLangName.textContent = langDisplayName(sourceLanguage);
+                    buildLanguageSelector('source');
+                }
+                if (tgt && LANGUAGES[tgt]) {
+                    targetLanguage = tgt;
+                    els.targetLangName.textContent = langDisplayName(targetLanguage);
+                    buildLanguageSelector('target');
+                }
+                LctTranslatorFileUI.syncLanguageUI();
+            },
+            getLanguageLabel: langDisplayName,
+            swapLanguages,
+            getSelectedModel: () => selectedModel,
+            showToast,
+            t
+        });
+        LctTranslatorFileUI.init();
+    }
 
     // Check provider status & load models
     await checkStatus();

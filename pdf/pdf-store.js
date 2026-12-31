@@ -13,11 +13,14 @@
     'use strict';
 
     const DB_NAME = 'lct-pdf-translate';
-    const DB_VERSION = 2;
+    const DB_VERSION = 3;
     const STORE = 'files';
     const OCR_STORE = 'ocr';
+    const TRANS_STORE = 'translations';
     const MAX_FILES = 8;
     const MAX_OCR_BYTES = 50 * 1024 * 1024;
+    const MAX_TRANS_RECORDS = 30;
+    const MAX_TRANS_BYTES = 50 * 1024 * 1024;
 
     function openDb() {
         return new Promise((resolve, reject) => {
@@ -29,6 +32,9 @@
                 }
                 if (!db.objectStoreNames.contains(OCR_STORE)) {
                     db.createObjectStore(OCR_STORE, { keyPath: 'key' });
+                }
+                if (!db.objectStoreNames.contains(TRANS_STORE)) {
+                    db.createObjectStore(TRANS_STORE, { keyPath: 'key' });
                 }
             };
             req.onsuccess = () => resolve(req.result);
@@ -147,5 +153,76 @@
         db.close();
     }
 
-    scope.LctPdfStore = { savePdf, loadPdf, deletePdf, listPdfs, getOcr, putOcr, deleteOcr };
+    function transEntryBytes(rec) {
+        try { return JSON.stringify(rec).length; }
+        catch (e) { return 0; }
+    }
+
+    async function pruneTranslations(db) {
+        const all = (await asPromise(store(db, 'readonly', TRANS_STORE).getAll())) || [];
+        const sorted = [...all].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        const doomed = [];
+        let kept = 0;
+        let total = 0;
+        for (const rec of sorted) {
+            const bytes = transEntryBytes(rec);
+            if (kept >= MAX_TRANS_RECORDS || (kept > 0 && total + bytes > MAX_TRANS_BYTES)) {
+                doomed.push(rec.key);
+                continue;
+            }
+            kept++;
+            total += bytes;
+        }
+        for (const key of doomed) {
+            await asPromise(store(db, 'readwrite', TRANS_STORE).delete(key));
+        }
+    }
+
+    async function getTranslationProgress(key) {
+        if (!key) return null;
+        const db = await openDb();
+        const rec = await asPromise(store(db, 'readonly', TRANS_STORE).get(key));
+        db.close();
+        return rec || null;
+    }
+
+    async function putTranslationProgress(rec) {
+        if (!rec || !rec.key) return;
+        const db = await openDb();
+        const saved = { ...rec, updatedAt: Date.now() };
+        await asPromise(store(db, 'readwrite', TRANS_STORE).put(saved));
+        await pruneTranslations(db);
+        db.close();
+    }
+
+    async function deleteTranslationProgress(key) {
+        if (!key) return;
+        const db = await openDb();
+        await asPromise(store(db, 'readwrite', TRANS_STORE).delete(key));
+        db.close();
+    }
+
+    async function listTranslationProgress() {
+        const db = await openDb();
+        const all = (await asPromise(store(db, 'readonly', TRANS_STORE).getAll())) || [];
+        db.close();
+        return all
+            .map(r => ({
+                key: r.key,
+                name: r.name || '',
+                pdfHash: r.pdfHash || '',
+                sourceLang: r.sourceLang || 'auto',
+                targetLang: r.targetLang || '',
+                totalParas: r.totalParas || 0,
+                doneCount: r.doneCount || 0,
+                updatedAt: r.updatedAt || 0
+            }))
+            .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    }
+
+    scope.LctPdfStore = {
+        savePdf, loadPdf, deletePdf, listPdfs,
+        getOcr, putOcr, deleteOcr,
+        getTranslationProgress, putTranslationProgress, deleteTranslationProgress, listTranslationProgress
+    };
 })(typeof window !== 'undefined' ? window : globalThis);

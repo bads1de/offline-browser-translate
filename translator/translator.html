@@ -36,92 +36,176 @@
 
         <!-- Main Translator Area -->
         <main class="translator-main">
-            <div class="translator-panels">
-                <!-- Source Panel -->
-                <div class="panel source-panel">
-                    <div class="panel-header">
-                        <div class="lang-selector" id="sourceLangSelector">
-                            <button class="lang-selector-btn" id="sourceLangBtn" type="button">
-                                <span class="lang-name" id="sourceLangName">English</span>
-                                <span class="lang-arrow">▾</span>
-                            </button>
-                            <div class="lang-dropdown" id="sourceLangDropdown">
-                                <div class="lang-search-wrapper">
-                                    <input type="text" class="lang-search" id="sourceLangSearch"
-                                        data-i18n-placeholder="lang.searchPlaceholder" placeholder="Search languages..." autocomplete="off">
+            <div class="mode-tabs" role="tablist">
+                <button class="mode-tab active" id="modeTabText" type="button" role="tab" aria-selected="true"
+                    data-i18n="tabs.text">Text translation</button>
+                <button class="mode-tab" id="modeTabFile" type="button" role="tab" aria-selected="false"
+                    data-i18n="tabs.file">File translation</button>
+            </div>
+
+            <section id="textModeSection" class="mode-section">
+                <div class="translator-panels">
+                    <!-- Source Panel -->
+                    <div class="panel source-panel">
+                        <div class="panel-header">
+                            <div class="lang-selector" id="sourceLangSelector">
+                                <button class="lang-selector-btn" id="sourceLangBtn" type="button">
+                                    <span class="lang-name" id="sourceLangName">English</span>
+                                    <span class="lang-arrow">▾</span>
+                                </button>
+                                <div class="lang-dropdown" id="sourceLangDropdown">
+                                    <div class="lang-search-wrapper">
+                                        <input type="text" class="lang-search" id="sourceLangSearch"
+                                            data-i18n-placeholder="lang.searchPlaceholder" placeholder="Search languages..." autocomplete="off">
+                                    </div>
+                                    <div class="lang-pinned" id="sourceLangPinned"></div>
+                                    <div class="lang-divider"></div>
+                                    <div class="lang-list" id="sourceLangList"></div>
                                 </div>
-                                <div class="lang-pinned" id="sourceLangPinned"></div>
-                                <div class="lang-divider"></div>
-                                <div class="lang-list" id="sourceLangList"></div>
+                            </div>
+                        </div>
+                        <div class="panel-body">
+                            <textarea id="sourceText" class="source-textarea" data-i18n-placeholder="source.placeholder"
+                                placeholder="Enter text to translate..." rows="8"></textarea>
+                            <div class="panel-footer">
+                                <span class="char-count" id="charCount">0 characters</span>
+                                <button class="clear-btn" id="clearBtn" data-i18n-title="clear.title" title="Clear text" hidden>✕</button>
                             </div>
                         </div>
                     </div>
-                    <div class="panel-body">
-                        <textarea id="sourceText" class="source-textarea" data-i18n-placeholder="source.placeholder"
-                            placeholder="Enter text to translate..." rows="8"></textarea>
-                        <div class="panel-footer">
-                            <span class="char-count" id="charCount">0 characters</span>
-                            <button class="clear-btn" id="clearBtn" data-i18n-title="clear.title" title="Clear text" hidden>✕</button>
+
+                    <!-- Swap Button -->
+                    <div class="swap-container">
+                        <button class="swap-btn" id="swapBtn" data-i18n-title="swap.title" title="Swap languages">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M7 16l-4-4 4-4" />
+                                <path d="M17 8l4 4-4 4" />
+                                <line x1="3" y1="12" x2="21" y2="12" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <!-- Target Panel -->
+                    <div class="panel target-panel">
+                        <div class="panel-header">
+                            <div class="lang-selector" id="targetLangSelector">
+                                <button class="lang-selector-btn" id="targetLangBtn" type="button">
+                                    <span class="lang-name" id="targetLangName">Spanish</span>
+                                    <span class="lang-arrow">▾</span>
+                                </button>
+                                <div class="lang-dropdown" id="targetLangDropdown">
+                                    <div class="lang-search-wrapper">
+                                        <input type="text" class="lang-search" id="targetLangSearch"
+                                            data-i18n-placeholder="lang.searchPlaceholder" placeholder="Search languages..." autocomplete="off">
+                                    </div>
+                                    <div class="lang-pinned" id="targetLangPinned"></div>
+                                    <div class="lang-divider"></div>
+                                    <div class="lang-list" id="targetLangList"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="panel-body">
+                            <div class="target-output" id="targetOutput">
+                                <span class="placeholder-text" data-i18n="output.placeholder">Translation will appear here...</span>
+                            </div>
+                            <div class="panel-footer target-footer">
+                                <span class="translation-info" id="translationInfo"></span>
+                                <button class="copy-btn" id="copyBtn" data-i18n="copy.label" data-i18n-title="copy.title" title="Copy translation" hidden>
+                                    📋 Copy
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Swap Button -->
-                <div class="swap-container">
-                    <button class="swap-btn" id="swapBtn" data-i18n-title="swap.title" title="Swap languages">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M7 16l-4-4 4-4" />
-                            <path d="M17 8l4 4-4 4" />
-                            <line x1="3" y1="12" x2="21" y2="12" />
-                        </svg>
+                <!-- Translate Button -->
+                <div class="translate-bar">
+                    <button class="translate-btn" id="translateBtn">
+                        <span class="btn-text" data-i18n="translate.label">Translate</span>
+                        <span class="btn-loading" hidden>
+                            <span class="spinner"></span> <span id="translateLoadingText" data-i18n="translate.loading">Translating...</span>
+                        </span>
                     </button>
+                    <button class="cancel-btn" id="cancelBtn" type="button" data-i18n="translate.cancel" hidden>Cancel</button>
+                    <span class="keyboard-hint">Ctrl + Enter</span>
+                </div>
+            </section>
+
+            <section id="fileModeSection" class="mode-section file-section" hidden>
+                <div class="file-lang-bar">
+                    <span id="fileLangPair" class="file-lang-pair">English → Spanish</span>
+                    <button class="file-swap-btn" id="fileSwapBtn" type="button" data-i18n="file.swapLangs" data-i18n-title="swap.title" title="Swap languages">⇄</button>
                 </div>
 
-                <!-- Target Panel -->
-                <div class="panel target-panel">
-                    <div class="panel-header">
-                        <div class="lang-selector" id="targetLangSelector">
-                            <button class="lang-selector-btn" id="targetLangBtn" type="button">
-                                <span class="lang-name" id="targetLangName">Spanish</span>
-                                <span class="lang-arrow">▾</span>
-                            </button>
-                            <div class="lang-dropdown" id="targetLangDropdown">
-                                <div class="lang-search-wrapper">
-                                    <input type="text" class="lang-search" id="targetLangSearch"
-                                        data-i18n-placeholder="lang.searchPlaceholder" placeholder="Search languages..." autocomplete="off">
-                                </div>
-                                <div class="lang-pinned" id="targetLangPinned"></div>
-                                <div class="lang-divider"></div>
-                                <div class="lang-list" id="targetLangList"></div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="panel-body">
-                        <div class="target-output" id="targetOutput">
-                            <span class="placeholder-text" data-i18n="output.placeholder">Translation will appear here...</span>
-                        </div>
-                        <div class="panel-footer target-footer">
-                            <span class="translation-info" id="translationInfo"></span>
-                            <button class="copy-btn" id="copyBtn" data-i18n="copy.label" data-i18n-title="copy.title" title="Copy translation" hidden>
-                                📋 Copy
-                            </button>
-                        </div>
-                    </div>
+                <div id="fileDropzone" class="file-dropzone">
+                    <p class="file-dropzone-title" data-i18n="file.dropTitle">Drop a file here to translate</p>
+                    <p class="file-dropzone-formats" data-i18n="file.dropFormats">Supported: .srt, .vtt, .md, .txt, .pdf</p>
+                    <button class="file-pick-btn" id="filePickBtn" type="button" data-i18n="file.pickBtn">Choose file...</button>
+                    <input type="file" id="fileInput" accept=".srt,.vtt,.md,.markdown,.txt,.pdf,application/pdf,text/plain,text/markdown,text/vtt" hidden>
                 </div>
-            </div>
 
-            <!-- Translate Button -->
-            <div class="translate-bar">
-                <button class="translate-btn" id="translateBtn">
-                    <span class="btn-text" data-i18n="translate.label">Translate</span>
-                    <span class="btn-loading" hidden>
-                        <span class="spinner"></span> <span id="translateLoadingText" data-i18n="translate.loading">Translating...</span>
-                    </span>
-                </button>
-                <button class="cancel-btn" id="cancelBtn" type="button" data-i18n="translate.cancel" hidden>Cancel</button>
-                <span class="keyboard-hint">Ctrl + Enter</span>
-            </div>
+                <div id="fileWorkspace" class="file-workspace" hidden>
+                    <div class="file-workspace-header">
+                        <div class="file-info">
+                            <strong id="fileName" class="file-name"></strong>
+                            <span id="fileMeta" class="file-meta"></span>
+                        </div>
+                        <div class="file-header-actions">
+                            <button class="file-secondary-btn" id="fileOpenPdfViewerBtn" type="button" data-i18n="file.openPdfViewer" hidden>Open in PDF viewer</button>
+                            <button class="file-secondary-btn" id="fileChangeBtn" type="button" data-i18n="file.changeBtn">Change file</button>
+                        </div>
+                    </div>
+
+                    <div class="file-controls">
+                        <label class="file-control-field">
+                            <span data-i18n="file.rangeLabel">Range</span>
+                            <input type="text" id="fileRangeInput" class="file-input-text"
+                                data-i18n-placeholder="file.rangePlaceholder" placeholder="All (e.g. 1-20, 25)" autocomplete="off">
+                        </label>
+                        <label class="file-control-checkbox">
+                            <input type="checkbox" id="fileBilingualToggle">
+                            <span data-i18n="file.bilingualLabel">Bilingual output</span>
+                        </label>
+                        <label class="file-control-field">
+                            <span data-i18n="file.exportFormatLabel">Format</span>
+                            <select id="fileExportFormat" class="file-select">
+                                <option value="native" data-i18n="file.formatNative">Original format</option>
+                                <option value="md">Markdown (.md)</option>
+                                <option value="txt">Plain text (.txt)</option>
+                                <option value="html">HTML (.html)</option>
+                            </select>
+                        </label>
+                    </div>
+                    <p id="fileRangeError" class="file-error-text" hidden></p>
+
+                    <div class="file-actions">
+                        <button class="translate-btn file-start-btn" id="fileStartBtn" type="button" data-i18n="file.startBtn">Start translation</button>
+                        <button class="file-secondary-btn" id="filePauseBtn" type="button" data-i18n="file.pauseBtn" hidden>Pause</button>
+                        <button class="cancel-btn" id="fileCancelBtn" type="button" data-i18n="translate.cancel" hidden>Cancel</button>
+                        <button class="file-secondary-btn" id="fileRetryBtn" type="button" data-i18n="file.retryFailedBtn" hidden>Retry failed</button>
+                        <button class="file-download-btn" id="fileDownloadBtn" type="button" data-i18n="file.downloadBtn" disabled>Download</button>
+                    </div>
+
+                    <div class="file-progress-card">
+                        <div class="file-progress-row">
+                            <span id="fileProgressText" data-i18n="file.progressReady">Ready</span>
+                            <span id="fileProgressMeta" class="file-progress-meta"></span>
+                        </div>
+                        <div class="file-progress-track">
+                            <div id="fileProgressBar" class="file-progress-fill"></div>
+                        </div>
+                    </div>
+
+                    <div id="filePreviewList" class="file-preview-list"></div>
+                    <button id="filePreviewMoreBtn" class="file-secondary-btn file-preview-more" type="button" data-i18n="file.showMore" hidden>Show more</button>
+                </div>
+
+                <div id="savedJobsSection" class="saved-jobs-section" hidden>
+                    <h2 class="saved-jobs-title" data-i18n="file.savedJobsTitle">Saved jobs</h2>
+                    <div id="savedJobsList" class="saved-jobs-list"></div>
+                </div>
+            </section>
         </main>
 
         <!-- Footer -->
@@ -140,11 +224,18 @@
     <script src="../settings/client.js"></script>
     <script src="../languages.js"></script>
     <script src="../i18n.js"></script>
+    <script src="../hash.js"></script>
     <script src="../components/toast.js"></script>
     <script src="../components/provider-status.js"></script>
     <script src="../compose/split.js"></script>
     <script src="../translate-client.js"></script>
+    <script src="../pdf/paragraphs.js"></script>
+    <script src="../pdf/pdf-store.js"></script>
     <script src="i18n.js"></script>
+    <script src="file-formats.js"></script>
+    <script src="file-store.js"></script>
+    <script src="file-runner.js"></script>
+    <script src="file-ui.js"></script>
     <script src="translator.js"></script>
 </body>
 

@@ -165,7 +165,11 @@
             }
             return;
         }
-        const targets = state.pages.filter(p => p.ocrPending && p.ocrState !== 'done' && p.ocrState !== 'failed');
+        const allowed = state.pageRange || null;
+        const targets = state.pages.filter(p =>
+            p.ocrPending && p.ocrState !== 'done' && p.ocrState !== 'failed'
+            && (!allowed || allowed.has(p.i))
+        );
         if (!targets.length) return;
 
         state.ocrRunning = true;

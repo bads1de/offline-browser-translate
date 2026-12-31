@@ -201,5 +201,49 @@ console.log('3. OCR cache CRUD and MAX_OCR_BYTES (=50MB) pruning:');
         { r1: !!r1, r2: !!r2, r3: !!r3 });
 }
 
+console.log('4. Translation progress store (DB v3) CRUD and pruning:');
+{
+    const h = createHarness();
+    await h.store.putTranslationProgress({
+        key: 'prog-1',
+        name: 'book1.pdf',
+        pdfHash: 'h1',
+        sourceLang: 'en',
+        targetLang: 'ja',
+        totalParas: 10,
+        doneCount: 4,
+        entries: { '1:0': '訳1' }
+    });
+    check('onupgradeneeded creates translations object store',
+        h.fakeIdb.stores.has('translations'));
+    const loaded = await h.store.getTranslationProgress('prog-1');
+    check('putTranslationProgress / getTranslationProgress round-trips entry',
+        loaded && loaded.doneCount === 4 && loaded.entries['1:0'] === '訳1', loaded);
+    check('getTranslationProgress returns null on miss',
+        (await h.store.getTranslationProgress('missing')) === null);
+
+    await h.store.deleteTranslationProgress('prog-1');
+    check('deleteTranslationProgress removes entry',
+        (await h.store.getTranslationProgress('prog-1')) === null);
+
+    // Prune past MAX_TRANS_RECORDS = 30
+    for (let i = 1; i <= 34; i++) {
+        h.advanceTime(1000);
+        await h.store.putTranslationProgress({
+            key: `t-${i}`,
+            name: `b-${i}.pdf`,
+            doneCount: i,
+            entries: { '1:0': `v${i}` }
+        });
+    }
+    const listed = await h.store.listTranslationProgress();
+    check('listTranslationProgress returns newest-first and prunes past 30 records',
+        listed.length === 30
+        && listed[0].key === 't-34'
+        && listed[29].key === 't-5'
+        && !listed.some(r => r.key === 't-1'),
+        { len: listed.length, first: listed[0]?.key, last: listed.at(-1)?.key });
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;

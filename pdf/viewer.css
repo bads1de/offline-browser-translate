@@ -296,6 +296,14 @@ body[data-pdf-mode="original"] .pdf-text { display: none; }
 /* --- progress footer ----------------------------------------------------- */
 .pdf-progress { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--toolbar-bg); border-top: 1px solid var(--border); font-size: 13px; }
 .pdf-progress-bar { flex: 1; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.pdf-page-range {
+  width: 148px; height: 28px; padding: 0 8px;
+  border: 1px solid var(--border); border-radius: 6px;
+  background: var(--panel); color: var(--fg);
+  font-size: 12px;
+}
+.pdf-page-range:focus { outline: none; border-color: var(--accent); }
+.pdf-page-range.invalid { border-color: #d9534f; }
 #pdfProgressBar { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 .pdf-progress button { border: 1px solid var(--border); background: var(--panel); color: var(--fg); border-radius: 6px; padding: 5px 12px; cursor: pointer; font-size: 12px; }
 .pdf-progress button:hover { border-color: var(--accent); }

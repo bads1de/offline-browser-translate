@@ -50,6 +50,9 @@ check('viewer.html loads renderer.js, translate-runner.js, and export.js before 
 
 for (const id of [
     'pdfExportTxtBtn',
+    'pdfExportMdBtn',
+    'pdfExportHtmlBtn',
+    'pdfPageRange',
     'pdfSearchToggle',
     'pdfSearchBar',
     'pdfSearchInput',
@@ -104,7 +107,7 @@ check('activateMatch checks pending state and bbox for box visibility',
 check('startTranslation guards final state reset by generation',
     /if\s*\(\s*gen\s*===\s*state\.generation\s*\)\s*\{\s*state\.translating\s*=\s*false;/.test(translateRunnerJs));
 check('openDoc clears previous banner via hideBanner()',
-    /async function openDoc[\s\S]{0,300}?hideBanner\(\)/.test(js));
+    /async function openDoc[\s\S]{0,500}?hideBanner\(\)/.test(js));
 check('syncSearchBarOffset tracks .pdf-toolbar offsetHeight',
     /function syncSearchBarOffset[\s\S]*?\.pdf-toolbar[\s\S]*?offsetHeight/.test(searchJs));
 

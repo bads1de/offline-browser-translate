@@ -37,6 +37,8 @@
       </div>
       <button type="button" id="pdfSearchToggle" title="PDF 内を検索 (Ctrl+F)">🔍 検索</button>
       <button type="button" id="pdfExportTxtBtn" title="現在の表示モードでテキストを保存">TXT 保存</button>
+      <button type="button" id="pdfExportMdBtn" title="現在の表示モードで Markdown を保存">MD 保存</button>
+      <button type="button" id="pdfExportHtmlBtn" title="現在の表示モードで対訳 HTML を保存">HTML 保存</button>
       <button type="button" id="pdfExportBtn" title="日本語を重ねた PDF を保存">訳 PDF を保存</button>
       <button type="button" id="themeToggle" title="テーマ切替">🌙</button>
       <button type="button" id="openPdfBtn">PDF を開く</button>
@@ -81,6 +83,7 @@
 
   <footer id="pdfProgress" class="pdf-progress" hidden>
     <span id="pdfProgressText">—</span>
+    <input type="text" id="pdfPageRange" class="pdf-page-range" placeholder="全ページ (例: 1-30)" aria-label="翻訳ページ範囲" autocomplete="off">
     <div class="pdf-progress-bar"><div id="pdfProgressBar"></div></div>
     <button type="button" id="pdfStartBtn">翻訳</button>
     <button type="button" id="pdfCancelBtn" hidden>キャンセル</button>

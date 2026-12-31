@@ -20,6 +20,7 @@ A privacy-focused browser extension that translates web pages using local LLMs �
 - 🖼️ **Image Translation (right-click)** - Right-click an image to OCR it and overlay the translation on the page (with original toggle, bilingual panel switch, copy, `object-fit` alignment, and session OCR cache)
 - 🖱️ **Hover Paragraph Translation** - Optional: hover over any paragraph and tap `Ctrl` (configurable to `Alt` / `Shift`) to toggle a bilingual translation below it, re-tap while loading to cancel, or press `Esc` / Restore Original to clear all
 - 📄 **Bilingual Page Translation** - Optional: enable **Bilingual page translation** in Settings → Web Translation to display translations beneath each original paragraph, heading, or list item instead of replacing text in place, with selectable display styles (Default / Subtle / High contrast)
+- 📚 **Whole-File & Large PDF Book Translation** - Upload `.srt`, `.vtt`, `.md`, `.txt`, or `.pdf` files in the Translator page's **File translation** tab with structure preservation, page/cue/paragraph range selection, bilingual export (`.srt`/`.vtt`/`.md`/`.txt`/`.html`), and IndexedDB pause/resume. The PDF viewer also supports up to 250MB PDFs, page ranges, automatic progress saving/resume, and Markdown/HTML export
 
 ## Requirements
 

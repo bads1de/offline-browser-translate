@@ -843,6 +843,88 @@ def main() -> int:
                     "【訳" in out_text and len(tr_errors) == 0,
                     {"out_text": out_text, "errors": tr_errors},
                 )
+
+                # E2E-3b: Whole-file SRT translation (bilingual + saved job resume after reload)
+                tr_page.click("#modeTabFile")
+                srt_path = tmp_dir / "sample-sub.srt"
+                srt_path.write_text(
+                    "1\n00:00:01,000 --> 00:00:03,000\nFirst subtitle line.\n\n"
+                    "2\n00:00:04,000 --> 00:00:06,000\nSecond subtitle line.\n",
+                    encoding="utf-8",
+                )
+                tr_page.set_input_files("#fileInput", str(srt_path))
+                tr_page.wait_for_selector("#fileWorkspace:not([hidden])", timeout=10000)
+                tr_page.check("#fileBilingualToggle")
+                tr_page.click("#fileStartBtn")
+                tr_page.wait_for_function(
+                    "() => Array.from(document.querySelectorAll('.file-preview-trans:not(.pending)')).length === 2",
+                    timeout=15000,
+                )
+                srt_preview = tr_page.locator("#filePreviewList").inner_text()
+                check(
+                    "File tab translates SRT cues and keeps timecode labels",
+                    "00:00:01,000" in srt_preview and "【訳" in srt_preview,
+                    srt_preview,
+                )
+
+                tr_page.reload(wait_until="domcontentloaded")
+                tr_page.wait_for_selector("#modeTabFile", timeout=10000)
+                tr_page.click("#modeTabFile")
+                tr_page.wait_for_selector("#savedJobsSection:not([hidden])", timeout=10000)
+                saved_text = tr_page.locator("#savedJobsList").inner_text()
+                check(
+                    "Reloading Translator page lists saved SRT job for resume",
+                    "sample-sub.srt" in saved_text and "2/2" in saved_text,
+                    saved_text,
+                )
+
+                # E2E-3c: Markdown file preserves fenced code block
+                md_path = tmp_dir / "doc.md"
+                md_path.write_text(
+                    "# Guide Title\n\n```js\nconst untouched = 123;\n```\n\nBody paragraph text.\n",
+                    encoding="utf-8",
+                )
+                tr_page.set_input_files("#fileInput", str(md_path))
+                tr_page.wait_for_function(
+                    "() => document.getElementById('fileName')?.textContent === 'doc.md'",
+                    timeout=10000,
+                )
+                tr_page.click("#fileStartBtn")
+                tr_page.wait_for_function(
+                    "() => Array.from(document.querySelectorAll('.file-preview-trans:not(.pending)')).length === 2",
+                    timeout=15000,
+                )
+                md_preview = tr_page.locator("#filePreviewList").inner_text()
+                check(
+                    "File tab translates Markdown prose and excludes code fence",
+                    "Guide Title" in md_preview
+                    and "Body paragraph text." in md_preview
+                    and "const untouched" not in md_preview,
+                    md_preview,
+                )
+
+                # E2E-3d: PDF upload with page range in File tab
+                tr_page.set_input_files("#fileInput", str(multi_pdf_path))
+                tr_page.wait_for_function(
+                    "() => document.getElementById('fileName')?.textContent === 'multi-text.pdf'",
+                    timeout=15000,
+                )
+                tr_page.fill("#fileRangeInput", "1")
+                tr_page.click("#fileStartBtn")
+                tr_page.wait_for_function(
+                    "() => (document.getElementById('fileProgressText')?.textContent || '').includes('完了') "
+                    "|| (document.getElementById('fileProgressText')?.textContent || '').includes('Completed')",
+                    timeout=20000,
+                )
+                pdf_file_preview = tr_page.locator("#filePreviewList").inner_text()
+                check(
+                    "File tab translates only the selected PDF page range",
+                    "First page alpha" in pdf_file_preview
+                    and "【訳" in pdf_file_preview
+                    and "Second page gamma" not in pdf_file_preview
+                    and len(tr_errors) == 0,
+                    {"preview": pdf_file_preview, "errors": tr_errors},
+                )
                 tr_page.close()
 
                 # -------------------------------------------------------------
@@ -1113,6 +1195,60 @@ def main() -> int:
                     mock_state.ocr_requests == ocr_before_fail + 2 and "OCR" in retry_badge,
                     {"ocr_delta": mock_state.ocr_requests - ocr_before_fail, "badge": retry_badge},
                 )
+
+                # 6f. PDF viewer page range & automatic translation progress restore
+                sw.evaluate("() => self.LctBgSettings.saveSettings({ pdfOcrEnabled: false, cacheMode: 'off' })")
+                load_pdf_in_viewer(pdf_page, multi_pdf_path)
+                pdf_page.wait_for_function(
+                    "() => document.querySelectorAll('.pdf-page').length === 2",
+                    timeout=15000,
+                )
+                # Wait for initial auto-start to finish so saveProgress() commits to IndexedDB
+                pdf_page.wait_for_function(
+                    "() => Array.from(document.querySelectorAll('.pdf-para-translation')).some(b => (b.textContent || '').includes('【訳')) "
+                    "&& (document.getElementById('pdfProgressText')?.textContent || '').includes('完了')",
+                    timeout=20000,
+                )
+                reqs_before_restore = mock_state.translate_requests
+                load_pdf_in_viewer(pdf_page, multi_pdf_path)
+                pdf_page.wait_for_function(
+                    "() => (document.getElementById('pdfBanner')?.textContent || '').includes('前回の途中訳を復元しました')",
+                    timeout=20000,
+                )
+                restore_banner = pdf_page.evaluate("() => document.getElementById('pdfBanner')?.textContent || ''")
+                check(
+                    "Re-opening a translated PDF restores saved progress without re-translating",
+                    "前回の途中訳を復元しました" in restore_banner
+                    and mock_state.translate_requests == reqs_before_restore,
+                    {"banner": restore_banner, "req_delta": mock_state.translate_requests - reqs_before_restore},
+                )
+                # Clear saved progress via banner action, then translate only page 1
+                pdf_page.locator("#pdfBanner button", has_text="最初からやり直す").click()
+                pdf_page.wait_for_function(
+                    "() => Array.from(document.querySelectorAll('.pdf-para-translation')).every(el => el.dataset.state === 'pending')",
+                    timeout=10000,
+                )
+                pdf_page.fill("#pdfPageRange", "1")
+                pdf_page.click("#pdfStartBtn")
+                pdf_page.wait_for_function(
+                    "() => (document.getElementById('pdfProgressText')?.textContent || '').includes('完了')",
+                    timeout=20000,
+                )
+                page_states = pdf_page.evaluate(
+                    """() => ({
+                        p1: Array.from(document.querySelectorAll('.pdf-page:nth-child(1) .pdf-para-translation')).map(el => el.dataset.state),
+                        p2: Array.from(document.querySelectorAll('.pdf-page:nth-child(2) .pdf-para-translation')).map(el => el.dataset.state)
+                    })"""
+                )
+                check(
+                    "PDF viewer page range translates only page 1 and leaves page 2 pending",
+                    len(page_states["p1"]) > 0
+                    and all(s == "done" for s in page_states["p1"])
+                    and len(page_states["p2"]) > 0
+                    and all(s == "pending" for s in page_states["p2"]),
+                    page_states,
+                )
+                sw.evaluate("() => self.LctBgSettings.saveSettings({ pdfOcrEnabled: true, pdfOcrProfile: 'dots-json' })")
                 check("No PDF viewer page errors across OCR checks", len(pdf_errors) == 0, pdf_errors)
                 pdf_page.close()
 
